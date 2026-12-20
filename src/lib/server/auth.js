@@ -1,21 +1,20 @@
 import crypto from 'node:crypto';
-import { loadEnv } from 'vite';
+import { env } from '$env/dynamic/private';
 
 const COOKIE_NAME = 'admin_session';
 
 function readEnv(key) {
+	const fromSvelteEnv = env[key];
+	if (typeof fromSvelteEnv === 'string' && fromSvelteEnv.trim()) {
+		return fromSvelteEnv.trim();
+	}
+
 	const direct = process.env[key];
 	if (typeof direct === 'string' && direct.trim()) {
 		return direct.trim();
 	}
-	try {
-		const mode = process.env.NODE_ENV || 'development';
-		const loaded = loadEnv(mode, process.cwd(), '');
-		const val = loaded[key];
-		return typeof val === 'string' ? val.trim() : '';
-	} catch {
-		return '';
-	}
+
+	return '';
 }
 
 export function getAdminPassword() {
