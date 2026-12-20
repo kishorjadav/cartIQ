@@ -5,9 +5,14 @@ const MEMORY_WHATSAPP = '919008527266';
 
 /**
  * @param {Record<string, any>} row
+ * @param {string[]} [images]
  */
-function toMemoryProduct(row) {
+function toMemoryProduct(row, images) {
 	const price = Number(row.price_inr) || 0;
+	const gallery = Array.from(
+		new Set([row.image_url, ...(images || [])].filter(Boolean))
+	);
+
 	return {
 		id: row.id,
 		slug: row.slug,
@@ -22,7 +27,7 @@ function toMemoryProduct(row) {
 		summary: row.spec,
 		image_url: row.image_url,
 		alt: row.image_alt,
-		images: [row.image_url]
+		images: gallery
 	};
 }
 
@@ -61,6 +66,22 @@ export async function load({ params, url }) {
 		throw error(404, 'Memory product not found');
 	}
 
+	/** @type {string[]} */
+	let secondaryImages = [];
+	try {
+		const mediaRows = await sql`
+			SELECT url, media_type
+			FROM memory_media
+			WHERE product_id = ${row.id}
+			ORDER BY sort_order ASC, created_at ASC
+		`;
+		secondaryImages = mediaRows
+			.filter((m) => m && m.url && m.media_type !== 'video')
+			.map((m) => String(m.url));
+	} catch {
+		secondaryImages = [];
+	}
+
 	const relatedRows = await sql`
 		SELECT
 			id,
@@ -87,7 +108,7 @@ export async function load({ params, url }) {
 		currency: 'INR',
 		whatsappNumber: MEMORY_WHATSAPP,
 		orderRef,
-		product: toMemoryProduct(row),
-		related: relatedRows.map(toMemoryProduct)
+		product: toMemoryProduct(row, secondaryImages),
+		related: relatedRows.map((item) => toMemoryProduct(item))
 	};
 }
