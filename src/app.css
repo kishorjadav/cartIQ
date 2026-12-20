@@ -1,1 +1,91 @@
 @import "tailwindcss";
+
+:root {
+	/* Monochrome olive-charcoal canvas & low-delta glass */
+	--bg-canvas: #171d14;
+	--bg-canvas-deep: #121710;
+	--glass-fill: rgba(255, 255, 255, 0.045);
+	--glass-panel-fill: rgba(255, 255, 255, 0.04);
+	--glass-rim: rgba(226, 235, 222, 0.14);
+	--glass-rim-top: rgba(238, 245, 235, 0.24);
+	--ink-primary: #eef2ec;
+	--ink-muted: #9aa696;
+	--accent-leaf: #8bc27a;
+	--accent-mint: #c7f0b8;
+	--figma-radius-hero: 77px;
+	--figma-blur: 24px;
+}
+
+html,
+body {
+	background:
+		radial-gradient(circle at 50% 18%, rgba(255, 255, 255, 0.03), transparent 55%),
+		linear-gradient(180deg, #1a2117 0%, #151b12 52%, #11160f 100%);
+	color: var(--ink-primary);
+	min-height: 100vh;
+	overflow-x: hidden;
+}
+
+.glass-panel {
+	position: relative;
+	background: var(--glass-panel-fill);
+	backdrop-filter: blur(20px) saturate(115%);
+	-webkit-backdrop-filter: blur(20px) saturate(115%);
+	border: 1px solid var(--glass-rim);
+	border-top-color: var(--glass-rim-top);
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.08),
+		0 18px 40px rgba(0, 0, 0, 0.28);
+}
+
+.figma-hero-glass {
+	position: relative;
+	overflow: hidden;
+	border-radius: var(--figma-radius-hero);
+	background: var(--glass-fill);
+	backdrop-filter: blur(var(--figma-blur)) saturate(115%);
+	-webkit-backdrop-filter: blur(var(--figma-blur)) saturate(115%);
+	border: 1.5px solid rgba(226, 235, 222, 0.2);
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.14),
+		0 22px 48px rgba(0, 0, 0, 0.32);
+}
+
+.glass-card {
+	position: relative;
+	overflow: visible;
+	border-radius: 36px;
+	background: var(--glass-fill);
+	backdrop-filter: blur(22px) saturate(115%);
+	-webkit-backdrop-filter: blur(22px) saturate(115%);
+	border: 1px solid var(--glass-rim);
+	border-top-color: var(--glass-rim-top);
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.1),
+		0 16px 36px rgba(0, 0, 0, 0.26);
+	transition:
+		transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+		border-color 240ms ease,
+		background 240ms ease;
+}
+
+.glass-card:hover {
+	transform: translateY(-4px);
+	background: rgba(255, 255, 255, 0.065);
+	border-color: rgba(226, 235, 222, 0.28);
+}
+
+.glass-pill-btn {
+	background: rgba(255, 255, 255, 0.05);
+	backdrop-filter: blur(12px);
+	-webkit-backdrop-filter: blur(12px);
+	border: 1px solid rgba(226, 235, 222, 0.24);
+	transition:
+		background 180ms ease,
+		border-color 180ms ease;
+}
+
+.glass-pill-btn:hover {
+	background: rgba(255, 255, 255, 0.11);
+	border-color: rgba(226, 235, 222, 0.42);
+}

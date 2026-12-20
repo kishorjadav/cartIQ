@@ -1,0 +1,200 @@
+import { getSql } from '$lib/server/db.js';
+
+function parseList(val) {
+	if (Array.isArray(val)) return val.map((v) => String(v).trim()).filter(Boolean);
+	if (!val) return [];
+	return String(val)
+		.split(/[\n,]+/)
+		.map((v) => v.trim())
+		.filter(Boolean);
+}
+
+function normalizeOffers(offersMap) {
+	const map = offersMap && typeof offersMap === 'object' ? offersMap : {};
+	return {
+		IN: map.IN ?? null,
+		US: map.US ?? null
+	};
+}
+
+function getDescendantCategoryIds(categories, rootId) {
+	const childrenByParent = new Map();
+	for (const cat of categories) {
+		const key = cat.parent_id == null ? null : Number(cat.parent_id);
+		if (!childrenByParent.has(key)) childrenByParent.set(key, []);
+		childrenByParent.get(key).push(Number(cat.id));
+	}
+
+	const ids = new Set([Number(rootId)]);
+	const queue = [Number(rootId)];
+	while (queue.length > 0) {
+		const current = queue.shift();
+		for (const childId of childrenByParent.get(current) ?? []) {
+			if (!ids.has(childId)) {
+				ids.add(childId);
+				queue.push(childId);
+			}
+		}
+	}
+	return [...ids];
+}
+
+export async function load({ url, locals }) {
+	const sql = getSql();
+	if (!sql) {
+		return {
+			connected: false,
+			categories: [],
+			products: [],
+			isAdmin: Boolean(locals?.isAdmin),
+			filters: { main: '', sub: '', q: '' }
+		};
+	}
+
+	const mainParam = (url.searchParams.get('main') || '').trim();
+	const subParam = (url.searchParams.get('sub') || '').trim();
+	const qParam = (url.searchParams.get('q') || '').trim().toLowerCase();
+
+	const [categoryRows, productRows] = await Promise.all([
+		sql`
+			SELECT
+				c.id,
+				c.name,
+				c.slug,
+				c.parent_id,
+				parent.name AS parent_name,
+				parent.slug AS parent_slug
+			FROM categories c
+			LEFT JOIN categories parent ON parent.id = c.parent_id
+			ORDER BY parent.name NULLS FIRST, c.name ASC
+		`,
+		sql`
+			SELECT
+				p.id,
+				p.slug,
+				p.title,
+				p.brand,
+				p.summary,
+				p.image_url,
+				p.gallery_urls,
+				p.skin_types,
+				p.concerns,
+				p.actives,
+				p.category_id,
+				c.name AS category_name,
+				c.slug AS category_slug,
+				c.parent_id AS parent_category_id,
+				parent.name AS parent_category_name,
+				parent.slug AS parent_category_slug,
+				COALESCE(
+					json_object_agg(
+						po.country_code,
+						json_build_object(
+							'country_code', po.country_code,
+							'currency', po.currency,
+							'price', po.price,
+							'amazon_url', po.amazon_url,
+							'asin', po.asin
+						)
+					) FILTER (WHERE po.country_code IS NOT NULL),
+					'{}'::json
+				) AS offers_map
+			FROM products p
+			LEFT JOIN categories c ON c.id = p.category_id
+			LEFT JOIN categories parent ON parent.id = c.parent_id
+			LEFT JOIN product_offers po ON po.product_id = p.id
+			GROUP BY
+				p.id,
+				p.slug,
+				p.title,
+				p.brand,
+				p.summary,
+				p.image_url,
+				p.gallery_urls,
+				p.skin_types,
+				p.concerns,
+				p.actives,
+				p.category_id,
+				c.name,
+				c.slug,
+				c.parent_id,
+				parent.name,
+				parent.slug
+			ORDER BY p.id DESC
+		`
+	]);
+
+	const catById = new Map(categoryRows.map((c) => [Number(c.id), c]));
+	const catBySlug = new Map(categoryRows.map((c) => [String(c.slug), c]));
+
+	const activeMain = mainParam
+		? catBySlug.get(mainParam) || catById.get(Number(mainParam)) || null
+		: null;
+
+	const activeSub = subParam
+		? catBySlug.get(subParam) || catById.get(Number(subParam)) || null
+		: null;
+
+	let allowedCategoryIds = null;
+	if (activeSub) {
+		allowedCategoryIds = getDescendantCategoryIds(categoryRows, activeSub.id);
+	} else if (activeMain) {
+		allowedCategoryIds = getDescendantCategoryIds(categoryRows, activeMain.id);
+	}
+
+	const products = productRows
+		.filter((row) => {
+			if (allowedCategoryIds && !allowedCategoryIds.includes(Number(row.category_id))) {
+				return false;
+			}
+			if (qParam) {
+				const haystack = [
+					row.title,
+					row.brand,
+					row.summary,
+					row.category_name,
+					row.parent_category_name
+				]
+					.filter(Boolean)
+					.join(' ')
+					.toLowerCase();
+				if (!haystack.includes(qParam)) return false;
+			}
+			return true;
+		})
+		.map((row) => {
+			const gallery_urls = parseList(row.gallery_urls);
+			const images = Array.from(new Set([row.image_url, ...gallery_urls].filter(Boolean)));
+			const image_url = row.image_url || images[0] || null;
+			const skin_types = parseList(row.skin_types);
+			const offers = normalizeOffers(row.offers_map);
+
+			return {
+				...row,
+				image_url,
+				gallery_urls,
+				images,
+				skin_types,
+				skinTypes: skin_types,
+				concerns: parseList(row.concerns),
+				actives: parseList(row.actives),
+				offers,
+				price_in: offers.IN?.price ?? null,
+				price_us: offers.US?.price ?? null,
+				amazon_url_in: offers.IN?.amazon_url ?? null,
+				amazon_url_us: offers.US?.amazon_url ?? null
+			};
+		});
+
+	return {
+		connected: true,
+		categories: categoryRows,
+		products,
+		isAdmin: Boolean(locals?.isAdmin),
+		filters: {
+			main: activeMain?.slug || mainParam,
+			sub: activeSub?.slug || subParam,
+			q: url.searchParams.get('q') || ''
+		}
+	};
+}

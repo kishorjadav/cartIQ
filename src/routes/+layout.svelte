@@ -1,26 +1,17 @@
 <script>
-    import Header from "$lib/components/header.svelte";
-    import Footer from "$lib/components/footer.svelte";
+	import { onMount } from 'svelte';
+	import '../app.css';
+	import GlassHeader from '$lib/components/GlassHeader.svelte';
+	import { initRegion } from '$lib/region.js';
 
-  let { children } = $props();
-  import "../app.css";
+	let { data, children } = $props();
+
+	onMount(() => {
+		initRegion(data?.region, data?.regionSource);
+	});
 </script>
 
-
-
-
-
-
-<main>
-  <section>
-   
-    <Header/>
-  </section>
-  <div>
-   {@render children()}
-  </div>
-  <section>
-   
-    <Footer/>
-  </section>
-</main>
+<div class="min-h-screen w-full text-[#eef2ec]">
+	<GlassHeader />
+	{@render children()}
+</div>

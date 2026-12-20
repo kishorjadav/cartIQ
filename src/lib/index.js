@@ -1,1 +1,2 @@
-// Reexport your entry components here
+export * from './region.js';
+export * from './data/seed.js';
