@@ -75,48 +75,54 @@
 		}
 	];
 
+	/** @param {unknown} raw */
+	function toUrlArray(raw) {
+		if (Array.isArray(raw)) return raw;
+		if (typeof raw === 'string') {
+			const s = raw.trim();
+			if (!s) return [];
+			if (s.startsWith('{') && s.endsWith('}')) {
+				return s
+					.slice(1, -1)
+					.split(',')
+					.map((item) => item.replace(/^"+|"+$/g, '').trim());
+			}
+			return s.split(/[\n,]+/).map((item) => item.trim());
+		}
+		return [];
+	}
+
 	$: product = data.product;
 	$: if (product?.slug && product.slug !== lastSlug) {
 		lastSlug = product.slug;
 		activeThumb = 0;
+		brokenSrcs = new Set();
 	}
 
 	$: related = data.related || [];
 	$: productUrls = Array.from(
 		new Set(
-			[
-				product?.image_url,
-				...(Array.isArray(product?.gallery_urls) ? product.gallery_urls : []),
-				...(Array.isArray(product?.images) ? product.images : [])
-			].filter(Boolean)
+			[product?.image_url, ...toUrlArray(product?.gallery_urls)]
+				.map((u) => String(u || '').trim())
+				.filter(Boolean)
 		)
 	);
 
-	$: gallerySlots = (() => {
-		const fallbackPool = related.map((r) => r?.image_url).filter(Boolean);
-		const primary = productUrls[0] || product?.image_url || '';
-		const slots = [];
+	$: gallerySlots = productUrls.slice(0, SLOT_COUNT).map((src, i) => {
+		const mode = slotModes[i % slotModes.length];
+		return {
+			src,
+			label: `${product?.name || 'Item'} — ${mode.label}`,
+			imgClass: i === 0 ? 'object-contain bg-white p-3' : mode.imgClass,
+			filter: i === 0 ? 'none' : mode.filter,
+			transform: i === 0 ? 'scale(1)' : mode.transform,
+			transformOrigin: mode.transformOrigin
+		};
+	});
 
-		for (let i = 0; i < SLOT_COUNT; i++) {
-			const hasOwnUrl = i < productUrls.length;
-			const src = hasOwnUrl
-				? productUrls[i]
-				: fallbackPool[i - productUrls.length] || primary;
-			const mode = slotModes[i % slotModes.length];
-
-			slots.push({
-				src,
-				label: `${product?.name || 'Item'} — ${mode.label}`,
-				imgClass: i === 0 ? 'object-contain bg-white p-3' : mode.imgClass,
-				filter: i === 0 ? 'none' : mode.filter,
-				transform: i === 0 ? 'scale(1)' : mode.transform,
-				transformOrigin: mode.transformOrigin,
-				isSecondaryDb: i > 0 && hasOwnUrl,
-				isFallback: !hasOwnUrl
-			});
-		}
-		return slots;
-	})();
+	$: if (gallerySlots.length > 0 && activeThumb >= gallerySlots.length) {
+		activeThumb = 0;
+	}
 
 	$: activeSlide = gallerySlots[activeThumb] || gallerySlots[0] || {
 		src: product?.image_url || '',
@@ -124,9 +130,7 @@
 		imgClass: 'object-contain bg-white p-3',
 		filter: 'none',
 		transform: 'scale(1)',
-		transformOrigin: '50% 50%',
-		isSecondaryDb: false,
-		isFallback: false
+		transformOrigin: '50% 50%'
 	};
 
 	$: activeFitProfile = fitProfiles.find((f) => f.id === selectedFit) || fitProfiles[0];
@@ -486,7 +490,7 @@
 						</div>
 					</div>
 
-					<!-- Product Stage + 4-Tile Switcher (first on mobile, right on desktop) -->
+					<!-- Product Stage + DB Gallery Switcher (first on mobile, right on desktop) -->
 					<div class="order-1 relative flex flex-col items-center justify-center lg:order-2 lg:mt-32">
 						<div
 							aria-hidden="true"
@@ -536,13 +540,6 @@
 										/>
 									{:else}
 										<span class="text-[10px] font-bold text-[#9aa696]">0{i + 1}</span>
-									{/if}
-									{#if slide.isFallback}
-										<span
-											class="pointer-events-none absolute bottom-0.5 right-0.5 rounded bg-black/75 px-1 text-[8px] font-bold uppercase text-[#dcefd4]"
-										>
-											ALT
-										</span>
 									{/if}
 								</button>
 							{/each}

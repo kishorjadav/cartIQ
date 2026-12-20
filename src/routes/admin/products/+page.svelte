@@ -134,6 +134,13 @@
 			<p class="text-xs text-[#9eb09b]">Connected to Neon Postgres · {products.length} total</p>
 		</div>
 		<div class="flex flex-wrap items-center gap-2">
+		<a
+        href="/admin/gifts"
+        
+        class="inline-flex h-10 items-center rounded-full border border-emerald-400/30 bg-emerald-500/10 px-4 text-xs font-medium text-emerald-100 no-underline transition hover:bg-emerald-500/20"
+      >
+        Gifts
+      </a>
 			<button
 				type="button"
 				on:click={openCreate}
