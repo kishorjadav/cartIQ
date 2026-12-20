@@ -422,7 +422,7 @@
 				class="glass-chip shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-semibold transition"
 				class:glass-chip--active-main={selectedMainCategory === 'all'}
 			>
-				All 
+				All   
 			</button>
 
 			{#each categoryTree as cat (cat._key)}
