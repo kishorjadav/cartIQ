@@ -253,7 +253,8 @@
 			<!-- 1. Hero Section -->
 			<section class="figma-hero-glass relative overflow-hidden rounded-[32px] border border-white/10 p-6 sm:p-10">
 				<div class="grid items-start gap-10 lg:grid-cols-[1.05fr_0.95fr]">
-					<div class="relative z-10 space-y-5">
+					<!-- Details + Checkout Form (bottom on mobile, left on desktop) -->
+					<div class="order-2 relative z-10 space-y-5 lg:order-1">
 						<div class="space-y-2.5">
 							<div class="flex flex-wrap items-center gap-2">
 								<span class="text-xs font-extrabold uppercase tracking-[0.2em] text-[#b9d4ae]">
@@ -485,8 +486,8 @@
 						</div>
 					</div>
 
-					<!-- Right: Product Stage with 4-Tile Glass Switcher -->
-					<div class="relative flex md:mt-32 flex-col items-center justify-center">
+					<!-- Product Stage + 4-Tile Switcher (first on mobile, right on desktop) -->
+					<div class="order-1 relative flex flex-col items-center justify-center lg:order-2 lg:mt-32">
 						<div
 							aria-hidden="true"
 							class="pointer-events-none absolute -right-2 top-1/2 hidden -translate-y-1/2 select-none flex-col items-end text-[clamp(4.5rem,9vw,8rem)] font-black uppercase leading-[0.82] tracking-tighter sm:flex"
@@ -587,7 +588,7 @@
 						</a>
 					</div>
 
-					<div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+					<div class="grid grid-cols-2 gap-6 sm:grid-cols-2 lg:grid-cols-4">
 						{#each related.slice(0, 4) as item (item.id)}
 							<a
 								href={memoryHref(item.slug)}
@@ -614,8 +615,6 @@
 					</div>
 				</section>
 			{/if}
-
-		
 
 			<!-- Feature Promo Banner -->
 			<section class="glass-panel grid items-center gap-6 rounded-[28px] p-8 sm:p-12 md:grid-cols-[1.1fr_0.9fr]">
