@@ -132,7 +132,7 @@
 			class="rounded-full px-3.5 py-1.5 text-sm font-semibold no-underline transition"
 			style={routineActive ? activePillStyle : idlePillStyle}
 		>
-			Routine Lab
+			Custom Gifts
 		</a>
 		<a
 			href="/#catalog"
@@ -269,7 +269,7 @@
 					on:click={() => (drawerOpen = false)}
 					class="rounded-xl px-3 py-2 text-sm font-semibold text-[#121715] no-underline hover:bg-white"
 				>
-					Routine Lab
+					Custom Gifts
 				</a>
 				<a
 					href="/#catalog" data-sveltekit-preload-data="hover"

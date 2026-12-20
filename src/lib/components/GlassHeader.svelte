@@ -46,14 +46,14 @@
 			>
 				Home
 			</a>
-			<a href="/#catalog" class="text-[#b2c0ad] no-underline transition hover:text-white">
+			<!-- <a href="/#catalog" class="text-[#b2c0ad] no-underline transition hover:text-white">
 				Collections ▾
-			</a>
+			</a> -->
 			<a
-				href="/routine"
+				href="/gifts"
 				class="no-underline transition {path.startsWith('/routine') ? 'text-[#e8f5e3]' : 'text-[#b2c0ad] hover:text-white'}"
 			>
-				Routine Lab
+				Custom Gifts
 			</a>
 			<a
 				href="/admin/products"
@@ -136,9 +136,9 @@
 	{#if mobileOpen}
 		<div class="glass-panel mx-auto mt-2 flex w-full max-w-[1280px] flex-col gap-1 rounded-2xl p-3 md:hidden">
 			<a href="/" onclick={() => (mobileOpen = false)} class="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#eef2ec] no-underline hover:bg-white/10">Home</a>
-			<a href="/#catalog" onclick={() => (mobileOpen = false)} class="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#eef2ec] no-underline hover:bg-white/10">Catalog</a>
-			<a href="/routine" onclick={() => (mobileOpen = false)} class="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#eef2ec] no-underline hover:bg-white/10">Routine Lab</a>
-			<a href="/admin/products" onclick={() => (mobileOpen = false)} class="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#dcefd4] no-underline hover:bg-white/10">Admin Products</a>
+			
+			<a href="/gifts" onclick={() => (mobileOpen = false)} class="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#eef2ec] no-underline hover:bg-white/10">Custom Gifts</a>
+			<!-- <a href="/admin/products" onclick={() => (mobileOpen = false)} class="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#dcefd4] no-underline hover:bg-white/10">Admin Products</a> -->
 		</div>
 	{/if}
 </header>
