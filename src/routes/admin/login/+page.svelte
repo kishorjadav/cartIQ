@@ -37,7 +37,7 @@
 				</a>
 			</div>
 
-			<h1 class="text-2xl font-semibold tracking-tight text-[#f3f7f2]">Admin Login</h1>
+			<h1 class="text-2xl font-semibold tracking-tight text-[#f3f7f2]">Admin Login </h1>
 			<p class="mt-1.5 text-sm leading-relaxed text-[#c6d1c2]/75">
 				Manage categories, products, and multi-country Amazon links.
 			</p>
