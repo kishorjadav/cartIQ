@@ -357,9 +357,9 @@
 					<div class="space-y-1.5">
 						<p class="text-xs font-bold uppercase tracking-wider text-[#9aa696]">Daily Spotlight</p>
 						<h3 class="text-lg font-extrabold text-[#eef2ec]">{spotlightProduct.title}</h3>
-						<p class="max-w-md text-xs text-[#9aa696]">
+						<!-- <p class="max-w-md text-xs text-[#9aa696]">
 							{spotlightProduct.summary || 'Lightweight hydration built for humid and indoor routines.'}
-						</p>
+						</p> -->
 					</div>
 					<div class="flex shrink-0 items-center gap-3">
 						{#if spotlightProduct.offers?.[activeRegion]?.price != null}

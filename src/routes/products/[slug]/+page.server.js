@@ -11,39 +11,84 @@ function parseList(val) {
 }
 
 function parseBenefits(val) {
-	if (Array.isArray(val)) {
-		return val.map((v) => String(v ?? '').replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
-	}
-	if (!val) return [];
+	if (val == null) return [];
 
-	const raw = String(val).trim();
-	if (raw.startsWith('[') && raw.endsWith(']')) {
-		try {
-			const parsed = JSON.parse(raw);
-			if (Array.isArray(parsed)) {
-				return parsed.map((v) => String(v ?? '').replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
+	let items = [];
+
+	if (Array.isArray(val)) {
+		items = val;
+	} else {
+		let raw = String(val).trim();
+		if (!raw) return [];
+
+		// Unwrap double-encoded JSON strings if stored as a quoted string
+		for (let i = 0; i < 2; i++) {
+			if (
+				(raw.startsWith('"') && raw.endsWith('"')) ||
+				(raw.startsWith("'") && raw.endsWith("'"))
+			) {
+				try {
+					const unquoted = JSON.parse(raw);
+					if (typeof unquoted === 'string') {
+						raw = unquoted.trim();
+						continue;
+					}
+				} catch {
+					break;
+				}
 			}
-		} catch {
-			// fall through
+			break;
+		}
+
+		if (raw.startsWith('[') && raw.endsWith(']')) {
+			try {
+				const parsed = JSON.parse(raw);
+				if (Array.isArray(parsed)) {
+					items = parsed;
+				}
+			} catch {
+				const inner = raw.slice(1, -1).trim();
+				const quoted = [...inner.matchAll(/"((?:\\.|[^"])*)"/g)].map((m) => m[1]);
+				items = quoted.length > 0 ? quoted : inner.split(/\r?\n+/);
+			}
+		} else if (raw.startsWith('{') && raw.endsWith('}')) {
+			const inner = raw.slice(1, -1);
+			const matches = [...inner.matchAll(/"((?:\\.|[^"])*)"|([^,]+)/g)];
+			items = matches.map((m) =>
+				m[1] != null ? m[1].replace(/\\"/g, '"').replace(/\\\\/g, '\\') : m[2]
+			);
+		} else {
+			items = raw.split(/\r?\n+/);
 		}
 	}
 
-	if (raw.startsWith('{') && raw.endsWith('}')) {
-		const inner = raw.slice(1, -1);
-		const matches = [...inner.matchAll(/"((?:\\.|[^"])*)"|([^,]+)/g)];
-		return matches
-			.map((m) =>
-				(m[1] != null ? m[1].replace(/\\"/g, '"').replace(/\\\\/g, '\\') : m[2] ?? '')
-					.replace(/^[-•*]\s*/, '')
-					.trim()
-			)
-			.filter(Boolean);
+	const cleaned = items
+		.map((item) =>
+			String(item ?? '')
+				.replace(/\\"/g, '"')
+				.replace(/\\\\/g, '\\')
+				.replace(/^[\s[\]"'•\-*✓]+|[\s[\]"']+,?$/g, '')
+				.trim()
+		)
+		.filter(Boolean);
+
+	const merged = [];
+	for (const entry of cleaned) {
+		const isContinuation =
+			merged.length > 0 &&
+			!entry.includes(':') &&
+			/^(and |or |but |for |to |with |in |on |of |control |reduce |prevent |help |support )/i.test(
+				entry
+			);
+
+		if (isContinuation) {
+			merged[merged.length - 1] = `${merged[merged.length - 1]} ${entry}`.replace(/\s+/g, ' ');
+		} else {
+			merged.push(entry);
+		}
 	}
 
-	return raw
-		.split(/\r?\n+/)
-		.map((v) => v.replace(/^[-•*]\s*/, '').trim())
-		.filter(Boolean);
+	return merged;
 }
 
 function normalizeOffers(offersMap) {

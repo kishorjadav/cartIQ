@@ -259,18 +259,21 @@
 
 	let gallery = $derived.by(() => {
 		if (!product) return [];
-		if (Array.isArray(product.images) && product.images.length > 0) {
-			return product.images.map((src, i) => ({
-				src,
-				preset: thumbPresets[i % thumbPresets.length]
-			}));
-		}
 
-		const base = product.image_url || null;
-		const extras = related.map((r) => r.image_url).filter((url) => url && url !== base);
-		const slots = [base, extras[0] || base, extras[1] || base, extras[2] || base];
+		const rawList =
+			Array.isArray(product.images) && product.images.length > 0
+				? product.images
+				: [product.image_url];
 
-		return slots.map((src, i) => ({
+		const uniqueUrls = Array.from(
+			new Set(
+				rawList
+					.map((src) => String(src ?? '').trim())
+					.filter((src) => Boolean(src) && !brokenImages.has(src))
+			)
+		);
+
+		return uniqueUrls.map((src, i) => ({
 			src,
 			preset: thumbPresets[i % thumbPresets.length]
 		}));
@@ -587,33 +590,30 @@
 								</div>
 							{/if}
 						</div>
-
-						<div class="mt-4 flex max-w-full flex-wrap items-center justify-center gap-2.5 sm:mt-5 sm:gap-3">
-							{#each gallery as slide, i}
-								<button
-									type="button"
-									onclick={() => {
-										activeThumb = i;
-									}}
-									class="glass-thumb flex h-12 w-14 items-center justify-center overflow-hidden rounded-xl p-1 outline-none transition"
-									class:glass-thumb--active={activeThumb === i}
-									aria-pressed={activeThumb === i}
-									aria-label={`View image ${i + 1}`}
-								>
-									{#if canShow(slide.src)}
-										<img
-											src={slide.src}
-											alt=""
-											onerror={() => markBroken(slide.src)}
-											class="h-full w-full rounded-lg object-cover"
-											style={`filter: ${slide.preset.filter};`}
-										/>
-									{:else}
-										<span class="text-[10px] font-bold text-[#9aa696]">0{i + 1}</span>
-									{/if}
-								</button>
-							{/each}
-						</div>
+							{#if gallery.length > 1}
+								<div class="mt-4 flex max-w-full flex-wrap items-center justify-center gap-2.5 sm:mt-5 sm:gap-3">
+									{#each gallery as slide, i}
+										<button
+											type="button"
+											onclick={() => {
+												activeThumb = i;
+											}}
+											class="glass-thumb flex h-12 w-14 items-center justify-center overflow-hidden rounded-xl p-1 outline-none transition"
+											class:glass-thumb--active={activeThumb === i}
+											aria-pressed={activeThumb === i}
+											aria-label={`View image ${i + 1}`}
+										>
+											<img
+												src={slide.src}
+												alt=""
+												onerror={() => markBroken(slide.src)}
+												class="h-full w-full rounded-lg object-cover"
+												style={`filter: ${slide.preset.filter};`}
+											/>
+										</button>
+									{/each}
+								</div>
+							{/if}
 					</div>
 				</div>
 			</section>
@@ -671,9 +671,17 @@
 							</p>
 							<ul class="space-y-2.5 text-sm leading-relaxed text-[#dce4d9]">
 								{#each productBenefits as benefit}
+									{@const colonIdx = benefit.indexOf(':')}
 									<li class="flex min-w-0 items-start gap-2.5">
 										<span class="mt-0.5 shrink-0 font-black text-[#b9d4ae]">✓</span>
-										<span class="min-w-0 break-words">{benefit}</span>
+										<span class="min-w-0 break-words">
+											{#if colonIdx > 0 && colonIdx < 40}
+												<strong class="font-bold text-[#eef2ec]">{benefit.slice(0, colonIdx + 1)}</strong>
+												<span>{benefit.slice(colonIdx + 1)}</span>
+											{:else}
+												{benefit}
+											{/if}
+										</span>
 									</li>
 								{/each}
 							</ul>
