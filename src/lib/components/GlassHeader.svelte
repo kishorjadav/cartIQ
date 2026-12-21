@@ -35,7 +35,7 @@
 				🌿
 			</span>
 			<span class="text-base font-extrabold tracking-tight text-[#eef2ec] sm:text-lg">
-				Cart IQ<span class="text-[#8bc27a]">.</span> 
+				The Order Loft<span class="text-[#8bc27a]">.</span> 
 			</span>
 		</a>
 

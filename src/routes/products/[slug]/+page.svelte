@@ -258,7 +258,7 @@
 </script>
 
 <svelte:head>
-	<title>{product ? `${product.title} — Cart IQ` : 'Product Not Found — Cart IQ'}</title>
+	<title>{product ? `${product.title} — The Order Loft` : 'Product Not Found — The Order Loft'}</title>
 </svelte:head>
 
 <section
@@ -303,7 +303,7 @@
 						<div class="space-y-2.5">
 							<div class="flex flex-wrap items-center gap-2">
 								<span class="text-xs font-extrabold uppercase tracking-[0.2em] text-[#b9d4ae]">
-									{product.brand || 'Cartiq Select'}
+									{product.brand || 'The Order Loft Select'}
 									{#if product.category_name} · {product.category_name}{/if}
 								</span>
 								<span class="glass-badge rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#dcefd4]">
@@ -515,7 +515,7 @@
 							class="pointer-events-none absolute -right-2 top-1/2 hidden -translate-y-1/2 select-none flex-col items-end text-[clamp(4.5rem,9vw,8rem)] font-black uppercase leading-[0.82] tracking-tighter sm:flex"
 							style="color: rgba(169, 214, 152, 0.11); writing-mode: vertical-rl;"
 						>
-							{product.brand || 'CARTIQ'}
+							{product.brand || 'Theorderloft'}
 						</div>
 
 						<div class="glass-stage relative z-10 flex h-[320px] w-full max-w-[480px] items-center justify-center overflow-hidden rounded-[32px] p-6 sm:h-[400px]">

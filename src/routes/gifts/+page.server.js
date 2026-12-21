@@ -27,7 +27,7 @@ function toProductDTO(row) {
 		slug: row.slug,
 		title: row.name,
 		name: row.name,
-		brand: 'Cart IQ',
+		brand: 'The Order Loft',
 		kicker: row.kicker,
 		badge: row.badge,
 		category: row.category,

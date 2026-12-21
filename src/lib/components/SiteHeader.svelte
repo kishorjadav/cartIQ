@@ -116,7 +116,7 @@
 			C
 		</span>
 		<span class="flex flex-col gap-0.5 leading-none">
-			<span>Cartiq</span>
+			<span>The Order Loft</span>
 			<span class="text-[10px] font-semibold uppercase tracking-widest text-[#59635e]">Lab</span>
 		</span>
 	</a>
@@ -243,7 +243,7 @@
 				class="flex items-center justify-between pb-3"
 				style="border-bottom: 1px solid rgba(18, 23, 21, 0.11);"
 			>
-				<span class="text-base font-bold text-[#121715]">Cartiq Navigation</span>
+				<span class="text-base font-bold text-[#121715]">The Order Loft Navigation</span>
 				<button
 					type="button"
 					on:click={() => (drawerOpen = false)}
