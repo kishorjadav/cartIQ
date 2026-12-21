@@ -8,6 +8,27 @@
 	let page = 1;
 	const pageSize = 10;
 
+	const AVAILABILITY_OPTIONS = [
+		{ value: 'BOTH', label: 'Both (IN & US)', badge: 'IN + US' },
+		{ value: 'IN_ONLY', label: 'India Only', badge: 'IN only' },
+		{ value: 'US_ONLY', label: 'US Only', badge: 'US only' }
+	];
+
+	function inferAvailability(product) {
+		const raw = String(product?.availability || '').toUpperCase();
+		if (raw === 'BOTH' || raw === 'IN_ONLY' || raw === 'US_ONLY') return raw;
+		const hasIN = product?.offers?.IN?.price != null || Boolean(product?.offers?.IN?.amazon_url);
+		const hasUS = product?.offers?.US?.price != null || Boolean(product?.offers?.US?.amazon_url);
+		if (hasIN && hasUS) return 'BOTH';
+		if (hasUS) return 'US_ONLY';
+		return 'IN_ONLY';
+	}
+
+	function availabilityBadge(product) {
+		const mode = inferAvailability(product);
+		return AVAILABILITY_OPTIONS.find((o) => o.value === mode)?.badge ?? 'IN + US';
+	}
+
 	let showCreate = false;
 	let createForm = {
 		title: '',
@@ -17,9 +38,12 @@
 		image_url: '',
 		gallery_urls: '',
 		summary: '',
+		description: '',
 		skin_types: '',
 		concerns: '',
 		actives: '',
+		benefits: '',
+		availability: 'BOTH',
 		in_price: '',
 		in_url: '',
 		in_asin: '',
@@ -38,9 +62,12 @@
 		image_url: '',
 		gallery_urls: '',
 		summary: '',
+		description: '',
 		skin_types: '',
 		concerns: '',
 		actives: '',
+		benefits: '',
+		availability: 'BOTH',
 		in_price: '',
 		in_url: '',
 		in_asin: '',
@@ -55,7 +82,8 @@
 	$: filtered = products.filter((p) => {
 		const q = searchQuery.trim().toLowerCase();
 		if (!q) return true;
-		return `${p.title || ''} ${p.brand || ''} ${p.category_name || ''} ${p.summary || ''}`
+		const benefitsText = Array.isArray(p.benefits) ? p.benefits.join(' ') : p.benefits_text || '';
+		return `${p.title || ''} ${p.brand || ''} ${p.category_name || ''} ${p.summary || ''} ${p.description || ''} ${benefitsText} ${p.availability || ''}`
 			.toLowerCase()
 			.includes(q);
 	});
@@ -73,6 +101,38 @@
 		.map((s) => s.trim())
 		.filter(Boolean);
 
+	$: createShowIN = createForm.availability === 'BOTH' || createForm.availability === 'IN_ONLY';
+	$: createShowUS = createForm.availability === 'BOTH' || createForm.availability === 'US_ONLY';
+
+	$: editShowIN = editForm.availability === 'BOTH' || editForm.availability === 'IN_ONLY';
+	$: editShowUS = editForm.availability === 'BOTH' || editForm.availability === 'US_ONLY';
+
+	function setCreateAvailability(mode) {
+		createForm.availability = mode;
+		if (mode === 'IN_ONLY') {
+			createForm.us_price = '';
+			createForm.us_url = '';
+			createForm.us_asin = '';
+		} else if (mode === 'US_ONLY') {
+			createForm.in_price = '';
+			createForm.in_url = '';
+			createForm.in_asin = '';
+		}
+	}
+
+	function setEditAvailability(mode) {
+		editForm.availability = mode;
+		if (mode === 'IN_ONLY') {
+			editForm.us_price = '';
+			editForm.us_url = '';
+			editForm.us_asin = '';
+		} else if (mode === 'US_ONLY') {
+			editForm.in_price = '';
+			editForm.in_url = '';
+			editForm.in_asin = '';
+		}
+	}
+
 	function openCreate() {
 		createForm = {
 			title: '',
@@ -82,9 +142,12 @@
 			image_url: '',
 			gallery_urls: '',
 			summary: '',
+			description: '',
 			skin_types: '',
 			concerns: '',
 			actives: '',
+			benefits: '',
+			availability: 'BOTH',
 			in_price: '',
 			in_url: '',
 			in_asin: '',
@@ -101,6 +164,9 @@
 
 	function openEdit(product) {
 		editingProduct = product;
+		const benefitsHydrated =
+			product.benefits_text ??
+			(Array.isArray(product.benefits) ? product.benefits.join('\n') : '');
 		editForm = {
 			id: product.id,
 			title: product.title || '',
@@ -110,9 +176,12 @@
 			image_url: product.image_url || '',
 			gallery_urls: product.gallery_urls_text || '',
 			summary: product.summary || '',
+			description: product.description || '',
 			skin_types: product.skin_types_text || '',
 			concerns: product.concerns_text || '',
 			actives: product.actives_text || '',
+			benefits: benefitsHydrated,
+			availability: inferAvailability(product),
 			in_price: product.offers?.IN?.price ?? '',
 			in_url: product.offers?.IN?.amazon_url ?? '',
 			in_asin: product.offers?.IN?.asin ?? '',
@@ -134,13 +203,12 @@
 			<p class="text-xs text-[#9eb09b]">Connected to Neon Postgres · {products.length} total</p>
 		</div>
 		<div class="flex flex-wrap items-center gap-2">
-		<a
-        href="/admin/gifts"
-        
-        class="inline-flex h-10 items-center rounded-full border border-emerald-400/30 bg-emerald-500/10 px-4 text-xs font-medium text-emerald-100 no-underline transition hover:bg-emerald-500/20"
-      >
-        Gifts 
-      </a>
+			<a
+				href="/admin/gifts"
+				class="inline-flex h-10 items-center rounded-full border border-emerald-400/30 bg-emerald-500/10 px-4 text-xs font-medium text-emerald-100 no-underline transition hover:bg-emerald-500/20"
+			>
+				Gifts
+			</a>
 			<button
 				type="button"
 				on:click={openCreate}
@@ -150,20 +218,19 @@
 				+ Add Product
 			</button>
 			<a
-        href="/admin/categories"
-        
-        class="inline-flex h-10 items-center rounded-full border border-emerald-400/30 bg-emerald-500/10 px-4 text-xs font-medium text-emerald-100 no-underline transition hover:bg-emerald-500/20"
-      >
-        Categories &amp; Sub-Categories →
-      </a>
-      <form method="POST" action="/admin/logout">
-        <button
-          type="submit"
-          class="inline-flex h-10 items-center rounded-full border border-rose-400/30 bg-rose-500/10 px-4 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20"
-        >
-          Logout
-        </button>
-      </form>
+				href="/admin/categories"
+				class="inline-flex h-10 items-center rounded-full border border-emerald-400/30 bg-emerald-500/10 px-4 text-xs font-medium text-emerald-100 no-underline transition hover:bg-emerald-500/20"
+			>
+				Categories &amp; Sub-Categories →
+			</a>
+			<form method="POST" action="/admin/logout">
+				<button
+					type="submit"
+					class="inline-flex h-10 items-center rounded-full border border-rose-400/30 bg-rose-500/10 px-4 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20"
+				>
+					Logout
+				</button>
+			</form>
 		</div>
 	</div>
 
@@ -181,7 +248,7 @@
 			type="search"
 			bind:value={searchQuery}
 			on:input={() => (page = 1)}
-			placeholder="Search title, brand, summary..."
+			placeholder="Search title, brand, summary, description, benefits..."
 			class="min-w-[240px] flex-1 rounded-2xl px-4 py-2.5 text-sm text-[#eef4ec] outline-none"
 			style="background: #161f17; border: 1px solid rgba(216, 232, 210, 0.16);"
 		/>
@@ -196,6 +263,7 @@
 				<tr>
 					<th class="px-4 py-3 text-xs font-bold text-[#9eb09b]">Product</th>
 					<th class="px-4 py-3 text-xs font-bold text-[#9eb09b]">Category</th>
+					<th class="px-4 py-3 text-xs font-bold text-[#9eb09b]">Regions</th>
 					<th class="px-4 py-3 text-xs font-bold text-[#9eb09b]">IN / US Price</th>
 					<th class="px-4 py-3 text-right text-xs font-bold text-[#9eb09b]">Action</th>
 				</tr>
@@ -226,6 +294,9 @@
 										{#if product.gallery_urls?.length}
 											· +{product.gallery_urls.length} gallery
 										{/if}
+										{#if product.benefits?.length}
+											· {product.benefits.length} benefits
+										{/if}
 									</div>
 								</div>
 							</div>
@@ -233,6 +304,14 @@
 						<td class="px-4 py-3 text-xs text-[#d8e8d2]">
 							{product.parent_category_name ? `${product.parent_category_name} › ` : ''}
 							{product.category_name || 'Uncategorized'}
+						</td>
+						<td class="px-4 py-3 text-xs">
+							<span
+								class="inline-flex rounded-full px-2.5 py-0.5 font-bold"
+								style="background: rgba(139, 194, 122, 0.14); color: #b9e3ab; border: 1px solid rgba(139, 194, 122, 0.28);"
+							>
+								{availabilityBadge(product)}
+							</span>
 						</td>
 						<td class="px-4 py-3 text-xs text-[#9eb09b]">
 							IN: {product.offers?.IN?.price != null ? `₹${product.offers.IN.price}` : '—'} ·
@@ -326,6 +405,8 @@
 			class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl p-6 space-y-4 text-[#eef4ec]"
 			style="background: #161f17; border: 1px solid rgba(216, 232, 210, 0.2); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);"
 		>
+			<input type="hidden" name="availability" value={createForm.availability} />
+
 			<div class="flex items-center justify-between">
 				<h2 class="text-lg font-extrabold">Add New Product</h2>
 				<button type="button" on:click={closeCreate} aria-label="Close modal" class="text-base text-[#9eb09b]" style="cursor: pointer;">✕</button>
@@ -388,6 +469,11 @@
 				<textarea name="summary" rows="2" bind:value={createForm.summary} placeholder="Short description shown on cards and product detail" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);"></textarea>
 			</label>
 
+			<label class="block space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<span>Description <span class="font-normal text-[#9eb09b]">(optional)</span></span>
+				<textarea name="description" rows="3" bind:value={createForm.description} placeholder="Full product overview, how to use, texture notes..." class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);"></textarea>
+			</label>
+
 			<div class="grid gap-3 sm:grid-cols-3">
 				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
 					<span>Skin / Fit Types</span>
@@ -403,18 +489,47 @@
 				</label>
 			</div>
 
-			<div class="grid gap-4 pt-3 sm:grid-cols-2" style="border-top: 1px solid rgba(216, 232, 210, 0.14);">
-				<div class="space-y-2">
-					<p class="text-xs font-extrabold text-[#8bc27a]">IN (Amazon.in)</p>
-					<input type="number" step="0.01" name="in_price" bind:value={createForm.in_price} placeholder="Price (₹)" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
-					<input type="url" name="in_url" bind:value={createForm.in_url} placeholder="https://www.amazon.in/dp/..." class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
-					<input type="text" name="in_asin" bind:value={createForm.in_asin} placeholder="ASIN (IN)" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+			<label class="block space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<span>Benefits <span class="font-normal text-[#9eb09b]">(optional, comma or line separated)</span></span>
+				<textarea name="benefits" rows="2" bind:value={createForm.benefits} placeholder="Unclogs pores, Controls excess sebum, Non-drying formula" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);"></textarea>
+			</label>
+
+			<div class="space-y-3 pt-3" style="border-top: 1px solid rgba(216, 232, 210, 0.14);">
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<span class="text-xs font-extrabold text-[#d8e8d2]">Market Availability</span>
+					<div class="inline-flex rounded-xl p-1" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.18);">
+						{#each AVAILABILITY_OPTIONS as opt}
+							<button
+								type="button"
+								on:click={() => setCreateAvailability(opt.value)}
+								class="rounded-lg px-3 py-1 text-xs font-bold transition"
+								style={createForm.availability === opt.value
+									? 'background: #8bc27a; color: #0f1510; cursor: pointer;'
+									: 'color: #9eb09b; cursor: pointer;'}
+							>
+								{opt.label}
+							</button>
+						{/each}
+					</div>
 				</div>
-				<div class="space-y-2">
-					<p class="text-xs font-extrabold text-[#8bc27a]">US (Amazon.com)</p>
-					<input type="number" step="0.01" name="us_price" bind:value={createForm.us_price} placeholder="Price ($)" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
-					<input type="url" name="us_url" bind:value={createForm.us_url} placeholder="https://www.amazon.com/dp/..." class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
-					<input type="text" name="us_asin" bind:value={createForm.us_asin} placeholder="ASIN (US)" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+
+				<div class="grid gap-4 sm:grid-cols-2">
+					<fieldset disabled={!createShowIN} class="space-y-2 transition-opacity {!createShowIN ? 'opacity-40' : ''}">
+						<legend class="text-xs font-extrabold text-[#8bc27a]">
+							IN (Amazon.in) {!createShowIN ? '· Disabled' : ''}
+						</legend>
+						<input type="number" step="0.01" name="in_price" bind:value={createForm.in_price} placeholder="Price (₹)" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+						<input type="url" name="in_url" bind:value={createForm.in_url} placeholder="https://www.amazon.in/dp/..." class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+						<input type="text" name="in_asin" bind:value={createForm.in_asin} placeholder="ASIN (IN)" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					</fieldset>
+					<fieldset disabled={!createShowUS} class="space-y-2 transition-opacity {!createShowUS ? 'opacity-40' : ''}">
+						<legend class="text-xs font-extrabold text-[#8bc27a]">
+							US (Amazon.com) {!createShowUS ? '· Disabled' : ''}
+						</legend>
+						<input type="number" step="0.01" name="us_price" bind:value={createForm.us_price} placeholder="Price ($)" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+						<input type="url" name="us_url" bind:value={createForm.us_url} placeholder="https://www.amazon.com/dp/..." class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+						<input type="text" name="us_asin" bind:value={createForm.us_asin} placeholder="ASIN (US)" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					</fieldset>
 				</div>
 			</div>
 
@@ -444,6 +559,7 @@
 			style="background: #161f17; border: 1px solid rgba(216, 232, 210, 0.2); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);"
 		>
 			<input type="hidden" name="id" value={editForm.id} />
+			<input type="hidden" name="availability" value={editForm.availability} />
 
 			<div class="flex items-center justify-between">
 				<h2 class="text-lg font-extrabold">Edit Product</h2>
@@ -507,6 +623,11 @@
 				<textarea name="summary" rows="2" bind:value={editForm.summary} class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);"></textarea>
 			</label>
 
+			<label class="block space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<span>Description <span class="font-normal text-[#9eb09b]">(optional)</span></span>
+				<textarea name="description" rows="3" bind:value={editForm.description} placeholder="Full product overview, how to use, texture notes..." class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);"></textarea>
+			</label>
+
 			<div class="grid gap-3 sm:grid-cols-3">
 				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
 					<span>Skin / Fit Types</span>
@@ -522,18 +643,47 @@
 				</label>
 			</div>
 
-			<div class="grid gap-4 pt-3 sm:grid-cols-2" style="border-top: 1px solid rgba(216, 232, 210, 0.14);">
-				<div class="space-y-2">
-					<p class="text-xs font-extrabold text-[#8bc27a]">IN (Amazon.in)</p>
-					<input type="number" step="0.01" name="in_price" bind:value={editForm.in_price} placeholder="Price (₹)" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
-					<input type="url" name="in_url" bind:value={editForm.in_url} placeholder="https://www.amazon.in/dp/..." class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
-					<input type="text" name="in_asin" bind:value={editForm.in_asin} placeholder="ASIN (IN)" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+			<label class="block space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<span>Benefits <span class="font-normal text-[#9eb09b]">(optional, comma or line separated)</span></span>
+				<textarea name="benefits" rows="2" bind:value={editForm.benefits} placeholder="Unclogs pores, Controls excess sebum, Non-drying formula" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);"></textarea>
+			</label>
+
+			<div class="space-y-3 pt-3" style="border-top: 1px solid rgba(216, 232, 210, 0.14);">
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<span class="text-xs font-extrabold text-[#d8e8d2]">Market Availability</span>
+					<div class="inline-flex rounded-xl p-1" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.18);">
+						{#each AVAILABILITY_OPTIONS as opt}
+							<button
+								type="button"
+								on:click={() => setEditAvailability(opt.value)}
+								class="rounded-lg px-3 py-1 text-xs font-bold transition"
+								style={editForm.availability === opt.value
+									? 'background: #8bc27a; color: #0f1510; cursor: pointer;'
+									: 'color: #9eb09b; cursor: pointer;'}
+							>
+								{opt.label}
+							</button>
+						{/each}
+					</div>
 				</div>
-				<div class="space-y-2">
-					<p class="text-xs font-extrabold text-[#8bc27a]">US (Amazon.com)</p>
-					<input type="number" step="0.01" name="us_price" bind:value={editForm.us_price} placeholder="Price ($)" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
-					<input type="url" name="us_url" bind:value={editForm.us_url} placeholder="https://www.amazon.com/dp/..." class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
-					<input type="text" name="us_asin" bind:value={editForm.us_asin} placeholder="ASIN (US)" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+
+				<div class="grid gap-4 sm:grid-cols-2">
+					<fieldset disabled={!editShowIN} class="space-y-2 transition-opacity {!editShowIN ? 'opacity-40' : ''}">
+						<legend class="text-xs font-extrabold text-[#8bc27a]">
+							IN (Amazon.in) {!editShowIN ? '· Disabled' : ''}
+						</legend>
+						<input type="number" step="0.01" name="in_price" bind:value={editForm.in_price} placeholder="Price (₹)" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+						<input type="url" name="in_url" bind:value={editForm.in_url} placeholder="https://www.amazon.in/dp/..." class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+						<input type="text" name="in_asin" bind:value={editForm.in_asin} placeholder="ASIN (IN)" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					</fieldset>
+					<fieldset disabled={!editShowUS} class="space-y-2 transition-opacity {!editShowUS ? 'opacity-40' : ''}">
+						<legend class="text-xs font-extrabold text-[#8bc27a]">
+							US (Amazon.com) {!editShowUS ? '· Disabled' : ''}
+						</legend>
+						<input type="number" step="0.01" name="us_price" bind:value={editForm.us_price} placeholder="Price ($)" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+						<input type="url" name="us_url" bind:value={editForm.us_url} placeholder="https://www.amazon.com/dp/..." class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+						<input type="text" name="us_asin" bind:value={editForm.us_asin} placeholder="ASIN (US)" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					</fieldset>
 				</div>
 			</div>
 

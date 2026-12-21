@@ -1,5 +1,9 @@
 import { getSql } from '$lib/server/db.js';
 
+/**
+ * @param {unknown} val
+ * @returns {string[]}
+ */
 function parseList(val) {
 	if (Array.isArray(val)) return val.map((v) => String(v).trim()).filter(Boolean);
 	if (!val) return [];
@@ -9,14 +13,22 @@ function parseList(val) {
 		.filter(Boolean);
 }
 
+/**
+ * @param {unknown} offersMap
+ */
 function normalizeOffers(offersMap) {
 	const map = offersMap && typeof offersMap === 'object' ? offersMap : {};
 	return {
-		IN: map.IN ?? null,
-		US: map.US ?? null
+		IN: /** @type {any} */ (map).IN ?? null,
+		US: /** @type {any} */ (map).US ?? null
 	};
 }
 
+/**
+ * @param {Array<{ id: number | string, parent_id: number | string | null }>} categories
+ * @param {number | string} rootId
+ * @returns {number[]}
+ */
 function getDescendantCategoryIds(categories, rootId) {
 	const childrenByParent = new Map();
 	for (const cat of categories) {
@@ -25,8 +37,9 @@ function getDescendantCategoryIds(categories, rootId) {
 		childrenByParent.get(key).push(Number(cat.id));
 	}
 
-	const ids = new Set([Number(rootId)]);
-	const queue = [Number(rootId)];
+	const rootNum = Number(rootId);
+	const ids = new Set([rootNum]);
+	const queue = [rootNum];
 	while (queue.length > 0) {
 		const current = queue.shift();
 		for (const childId of childrenByParent.get(current) ?? []) {
@@ -39,6 +52,7 @@ function getDescendantCategoryIds(categories, rootId) {
 	return [...ids];
 }
 
+/** @type {import('./$types').PageServerLoad} */
 export async function load({ url, locals }) {
 	const sql = getSql();
 	if (!sql) {
@@ -125,26 +139,28 @@ export async function load({ url, locals }) {
 	]);
 
 	const catById = new Map(categoryRows.map((c) => [Number(c.id), c]));
-	const catBySlug = new Map(categoryRows.map((c) => [String(c.slug), c]));
+	const catBySlug = new Map(
+		categoryRows.map((c) => [String(c.slug || '').toLowerCase(), c])
+	);
 
-	const activeMain = mainParam
-		? catBySlug.get(mainParam) || catById.get(Number(mainParam)) || null
-		: null;
+	const findCategory = (param) => {
+		if (!param) return null;
+		const lower = param.toLowerCase();
+		return catBySlug.get(lower) || catById.get(Number(param)) || null;
+	};
 
-	const activeSub = subParam
-		? catBySlug.get(subParam) || catById.get(Number(subParam)) || null
-		: null;
+	const activeMain = findCategory(mainParam);
+	const activeSub = findCategory(subParam);
 
-	let allowedCategoryIds = null;
-	if (activeSub) {
-		allowedCategoryIds = getDescendantCategoryIds(categoryRows, activeSub.id);
-	} else if (activeMain) {
-		allowedCategoryIds = getDescendantCategoryIds(categoryRows, activeMain.id);
-	}
+	const allowedCategoryIds = activeSub
+		? new Set(getDescendantCategoryIds(categoryRows, activeSub.id))
+		: activeMain
+			? new Set(getDescendantCategoryIds(categoryRows, activeMain.id))
+			: null;
 
 	const products = productRows
 		.filter((row) => {
-			if (allowedCategoryIds && !allowedCategoryIds.includes(Number(row.category_id))) {
+			if (allowedCategoryIds && !allowedCategoryIds.has(Number(row.category_id))) {
 				return false;
 			}
 			if (qParam) {
@@ -153,7 +169,9 @@ export async function load({ url, locals }) {
 					row.brand,
 					row.summary,
 					row.category_name,
-					row.parent_category_name
+					row.parent_category_name,
+					...parseList(row.concerns),
+					...parseList(row.actives)
 				]
 					.filter(Boolean)
 					.join(' ')

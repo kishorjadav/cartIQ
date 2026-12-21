@@ -7,14 +7,17 @@
 
 	let { data } = $props();
 
-	let selectedMainCategory = $state('all');
-	let selectedSubCategory = $state('all');
+	/** @type {string[]} */
+	let selectedPath = $state([]);
 	let localSearch = $state('');
+	let showAllSubs = $state(false);
+	let subSearch = $state('');
+	/** @type {Set<string | number>} */
 	let savedIds = $state(new Set());
 	let currentPage = $state(1);
 
 	let urlQuery = $derived(page.url.searchParams.get('q') ?? '');
-	let searchQuery = $derived(localSearch || urlQuery);
+	let searchQuery = $derived((localSearch || urlQuery).trim());
 
 	let activeRegion = $derived($region === 'US' ? 'US' : 'IN');
 	let currency = $derived(activeRegion === 'IN' ? '₹' : '$');
@@ -23,6 +26,14 @@
 
 	let heroFeatured = $derived(products[0] ?? null);
 	let spotlightProduct = $derived(products[1] ?? products[0] ?? null);
+
+	function normText(v) {
+		return String(v ?? '')
+			.toLowerCase()
+			.replace(/[-_]+/g, ' ')
+			.replace(/\s+/g, ' ')
+			.trim();
+	}
 
 	let categoryTree = $derived.by(() => {
 		const byId = new Map();
@@ -74,42 +85,57 @@
 		return roots;
 	});
 
-	function findNodeByKey(nodes, key) {
-		const needle = String(key).toLowerCase();
-		for (const node of nodes) {
-			if (node._key.toLowerCase() === needle || node._slug === needle) {
-				return node;
-			}
-			const found = findNodeByKey(node._subs ?? [], key);
-			if (found) return found;
+	let breadcrumbNodes = $derived.by(() => {
+		const trail = [];
+		let nodes = categoryTree;
+		for (const key of selectedPath) {
+			const needle = String(key).toLowerCase();
+			const match = nodes.find(
+				(n) => n._key.toLowerCase() === needle || n._slug === needle
+			);
+			if (!match) break;
+			trail.push(match);
+			nodes = match._subs ?? [];
 		}
-		return null;
-	}
-
-	let activeMainNode = $derived.by(() => {
-		if (selectedMainCategory === 'all') return null;
-		return (
-			categoryTree.find(
-				(c) =>
-					c._key.toLowerCase() === selectedMainCategory.toLowerCase() ||
-					c._slug === selectedMainCategory.toLowerCase()
-			) ?? null
-		);
+		return trail;
 	});
 
-	let subCategories = $derived.by(() => {
-		if (!activeMainNode) return [];
-		return (activeMainNode._subs ?? []).map((sub) => ({
-			...sub,
-			_key: String(sub.id ?? sub.slug ?? sub.name),
-			_slug: String(sub.slug ?? sub.name ?? '').toLowerCase()
-		}));
+	let activeCategoryNode = $derived(
+		breadcrumbNodes.length > 0 ? breadcrumbNodes[breadcrumbNodes.length - 1] : null
+	);
+
+	let drawerParentNode = $derived.by(() => {
+		if (!activeCategoryNode) return null;
+		if (activeCategoryNode._subs?.length) return activeCategoryNode;
+		return breadcrumbNodes.length > 1
+			? breadcrumbNodes[breadcrumbNodes.length - 2]
+			: null;
+	});
+
+	let subQuery = $derived(normText(subSearch));
+
+	let drawerItems = $derived.by(() => {
+		const subs = drawerParentNode?._subs ?? [];
+		if (!subQuery) return subs;
+		return subs.filter((s) => {
+			const nameMatch = normText(s.name).includes(subQuery);
+			const slugMatch = normText(s.slug).includes(subQuery);
+			return nameMatch || slugMatch;
+		});
+	});
+
+	let visibleDrawerItems = $derived.by(() => {
+		if (subQuery || showAllSubs || drawerItems.length <= 7) {
+			return drawerItems;
+		}
+		return drawerItems.slice(0, 6);
 	});
 
 	function collectDescendantKeys(node, out = new Set()) {
 		if (!node) return out;
 		if (node._key) out.add(String(node._key).toLowerCase());
 		if (node._slug) out.add(String(node._slug).toLowerCase());
+		if (node.id != null) out.add(String(node.id).toLowerCase());
 		for (const child of node._subs ?? []) {
 			collectDescendantKeys(child, out);
 		}
@@ -160,39 +186,22 @@
 
 	let filteredProducts = $derived(
 		products.filter((p) => {
-			if (selectedMainCategory !== 'all') {
-				const mainOk = activeMainNode
-					? productMatchesNode(p, activeMainNode)
-					: [p.category_id, p.category_slug].some(
-							(v) =>
-								v != null &&
-								String(v).toLowerCase() === selectedMainCategory.toLowerCase()
-						);
-				if (!mainOk) return false;
+			if (activeCategoryNode) {
+				if (!productMatchesNode(p, activeCategoryNode)) return false;
+			} else if (selectedPath.length > 0) {
+				const lastKey = String(selectedPath[selectedPath.length - 1]).toLowerCase();
+				const matched = [p.category_id, p.category_slug, p.subcategory_id, p.subcategory_slug].some(
+					(v) => v != null && String(v).toLowerCase() === lastKey
+				);
+				if (!matched) return false;
 			}
 
-			if (selectedSubCategory !== 'all') {
-				const subNode =
-					subCategories.find(
-						(s) =>
-							s._key.toLowerCase() === selectedSubCategory.toLowerCase() ||
-							s._slug === selectedSubCategory.toLowerCase()
-					) ?? findNodeByKey(categoryTree, selectedSubCategory);
-
-				const subOk = subNode
-					? productMatchesNode(p, subNode)
-					: [p.subcategory_id, p.subcategory_slug, p.category_id, p.category_slug].some(
-							(v) =>
-								v != null &&
-								String(v).toLowerCase() === selectedSubCategory.toLowerCase()
-						);
-				if (!subOk) return false;
-			}
-
-			const q = searchQuery.trim().toLowerCase();
+			const q = normText(searchQuery);
 			if (!q) return true;
 
-			const haystack = `${p.title || ''} ${p.brand || ''} ${p.summary || ''} ${p.category_name || ''} ${p.parent_category_name || ''} ${p.subcategory_name || ''} ${(p.actives || []).join(' ')}`.toLowerCase();
+			const haystack = normText(
+				`${p.title || ''} ${p.brand || ''} ${p.summary || ''} ${p.category_name || ''} ${p.parent_category_name || ''} ${p.subcategory_name || ''} ${(p.skin_types || []).join(' ')} ${(p.actives || []).join(' ')} ${(p.concerns || []).join(' ')}`
+			);
 			return haystack.includes(q);
 		})
 	);
@@ -200,10 +209,10 @@
 	let totalPages = $derived(Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE)));
 
 	$effect(() => {
-		// Reset to page 1 whenever filters or query change, and clamp if out of bounds
-		selectedMainCategory;
-		selectedSubCategory;
-		searchQuery;
+		const _pathKey = selectedPath.join('/');
+		const _q = searchQuery;
+		void _pathKey;
+		void _q;
 		currentPage = 1;
 	});
 
@@ -234,14 +243,35 @@
 		}
 	}
 
-	function selectMain(key) {
-		selectedMainCategory = key;
-		selectedSubCategory = 'all';
+	function selectRoot(key) {
+		showAllSubs = false;
+		subSearch = '';
+		selectedPath = key === 'all' ? [] : [key];
 		currentPage = 1;
 	}
 
-	function selectSub(key) {
-		selectedSubCategory = key;
+	function findPathToKey(nodes, targetKey) {
+		for (const n of nodes) {
+			if (n._key === targetKey) return [n._key];
+			if (n._subs?.length) {
+				const childPath = findPathToKey(n._subs, targetKey);
+				if (childPath) return [n._key, ...childPath];
+			}
+		}
+		return null;
+	}
+
+	function selectNode(node) {
+		showAllSubs = false;
+		subSearch = '';
+		selectedPath = findPathToKey(categoryTree, node._key) ?? [node._key];
+		currentPage = 1;
+	}
+
+	function stepBackToParent() {
+		showAllSubs = false;
+		subSearch = '';
+		selectedPath = selectedPath.slice(0, -1);
 		currentPage = 1;
 	}
 
@@ -253,9 +283,10 @@
 	}
 
 	function resetFilters() {
-		selectedMainCategory = 'all';
-		selectedSubCategory = 'all';
+		selectedPath = [];
 		localSearch = '';
+		showAllSubs = false;
+		subSearch = '';
 		currentPage = 1;
 	}
 </script>
@@ -272,54 +303,14 @@
 				</h1>
 				<p class="max-w-xl text-sm leading-relaxed text-[#9aa696] sm:text-base">
 					Every item is researched for ingredient/material safety, real buyer feedback, and storefront
-		reliability—with live India (₹) and US ($) pricing in one place.
+					reliability—with live India (₹) and US ($) pricing in one place.
 				</p>
 			</div>
 			<div class="flex flex-wrap gap-2 pt-1 text-[11px] font-semibold text-[#dcefd4]">
-		<span class="glass-chip rounded-full px-3 py-1">✓ Vetted Specs &amp; Actives</span>
-		<span class="glass-chip rounded-full px-3 py-1">✓ Verified Sellers Only</span>
-		<span class="glass-chip rounded-full px-3 py-1">✓ Zero Paid Fluff</span>
-	</div>
-
-			<!-- <div class="flex flex-wrap items-center gap-3 sm:gap-4">
-				<a
-					href="#catalog"
-					class="glass-pill-btn inline-flex items-center justify-center rounded-xl px-7 py-3 text-sm font-bold text-[#eef2ec] no-underline"
-				>
-					Explore
-				</a>
-				<a
-					href="/routine"
-					class="inline-flex items-center gap-2.5 rounded-xl px-4 py-3 text-sm font-semibold text-[#dce4d9] no-underline transition hover:text-white"
-				>
-					<span
-						class="flex h-8 w-8 items-center justify-center rounded-full text-xs"
-						style="border: 1px solid rgba(226, 235, 222, 0.35);"
-					>
-						▶
-					</span>
-					Routine Lab
-				</a>
-			</div> -->
-
-			<!-- <div class="glass-panel max-w-sm rounded-3xl p-4 sm:p-5">
-				<div class="flex items-center gap-3">
-					<div
-						class="flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold"
-						style="background: rgba(255, 255, 255, 0.08); color: #eef2ec;"
-					>
-						AP
-					</div>
-					<div>
-						<p class="text-sm font-bold text-[#eef2ec]">Ananya Patel</p>
-						<p class="text-xs text-[#dcefd4]">★★★★★</p>
-					</div>
-				</div>
-				<p class="mt-3 text-xs leading-relaxed text-[#9aa696]">
-					“Switching regions keeps INR and USD pricing accurate while every pick stays focused on gentle,
-					effective ingredients.”
-				</p>
-			</div> -->
+				<span class="glass-chip rounded-full px-3 py-1">✓ Vetted Specs &amp; Actives</span>
+				<span class="glass-chip rounded-full px-3 py-1">✓ Verified Sellers Only</span>
+				<span class="glass-chip rounded-full px-3 py-1">✓ Zero Paid Fluff</span>
+			</div>
 		</div>
 
 		<div class="relative flex flex-col gap-5">
@@ -406,73 +397,163 @@
 				{/if}
 			</div>
 
-			<input
-				type="search"
-				bind:value={localSearch}
-				placeholder={urlQuery ? `Searching: ${urlQuery}` : 'Filter by name, brand, active...'}
-				class="glass-panel w-full rounded-2xl px-4 py-2.5 text-sm text-[#eef2ec] placeholder-[#9aa696]/75 outline-none sm:w-72"
-			/>
+			<div class="relative w-full sm:w-72">
+				<input
+					type="text"
+					value={localSearch}
+					oninput={(e) => {
+						localSearch = e.currentTarget.value;
+						currentPage = 1;
+					}}
+					placeholder={urlQuery ? `Searching: ${urlQuery}` : 'Filter by name, brand, active...'}
+					class="glass-panel w-full rounded-2xl px-4 py-2.5 pr-9 text-sm text-[#eef2ec] placeholder-[#9aa696]/75 outline-none"
+				/>
+				{#if localSearch}
+					<button
+						type="button"
+						aria-label="Clear search"
+						onclick={() => {
+							localSearch = '';
+							currentPage = 1;
+						}}
+						class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#9aa696] hover:text-[#eef2ec]"
+					>
+						×
+					</button>
+				{/if}
+			</div>
 		</div>
 
-		<!-- Main category pills -->
-		<div class="flex items-center gap-2 md:gap-4  overflow-x-auto py-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+		<!-- Row 1: Root Categories (single-row) -->
+		<div class="flex items-center gap-2 overflow-x-auto py-1.5 md:gap-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
 			<button
 				type="button"
-				onclick={() => selectMain('all')}
+				onclick={() => selectRoot('all')}
 				class="glass-chip shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-semibold transition"
-				class:glass-chip--active-main={selectedMainCategory === 'all'}
+				class:glass-chip--active-main={selectedPath.length === 0}
 			>
-				All   
+				All
 			</button>
 
 			{#each categoryTree as cat (cat._key)}
 				<button
 					type="button"
-					onclick={() => selectMain(cat._key)}
+					onclick={() => selectRoot(cat._key)}
 					class="glass-chip shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-medium capitalize transition"
-					class:glass-chip--active-main={selectedMainCategory === cat._key}
+					class:glass-chip--active-main={breadcrumbNodes[0]?._key === cat._key}
 				>
 					{String(cat.name || '').toLowerCase()}
 				</button>
 			{/each}
 
-			{#if selectedMainCategory !== 'all' || selectedSubCategory !== 'all' || searchQuery.trim()}
+			{#if selectedPath.length > 0 || searchQuery}
 				<button
 					type="button"
 					onclick={resetFilters}
 					class="glass-chip glass-chip--reset shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs transition"
 				>
-					Reset 
-					
+					Reset
 				</button>
 			{/if}
 		</div>
 
-		<!-- Sub-category glassy rail -->
-		{#if subCategories.length > 0}
-			<div class="glass-sub-rail flex w-fit max-w-full items-center gap-2 overflow-x-auto rounded-full px-3 py-1.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-				<span class="shrink-0 pr-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9aa696]">
-					Sub
-				</span>
-				<button
-					type="button"
-					onclick={() => selectSub('all')}
-					class="glass-chip glass-chip--sub shrink-0 whitespace-nowrap rounded-full px-3.5 py-1 text-[11px] font-medium transition"
-					class:glass-chip--active-sub={selectedSubCategory === 'all'}
-				>
-					All {String(activeMainNode?.name || '').toLowerCase()}
-				</button>
+		<!-- Row 2: Compact Breadcrumb + Adaptive Sub-Category Drawer -->
+		{#if drawerParentNode}
+			<div class="glass-sub-rail space-y-2.5 rounded-3xl p-3 sm:px-4 sm:py-3">
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<nav aria-label="Category breadcrumb" class="flex flex-wrap items-center gap-1.5 text-xs">
+						{#if breadcrumbNodes.length > 1}
+							<button
+								type="button"
+								onclick={stepBackToParent}
+								class="glass-chip glass-chip--sub rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+							>
+								← Back
+							</button>
+						{/if}
+						{#each breadcrumbNodes as crumb, i (crumb._key)}
+							{#if i > 0}<span class="text-[#9aa696]/60">/</span>{/if}
+							<button
+								type="button"
+								onclick={() => selectNode(crumb)}
+								class="capitalize transition hover:text-[#eef2ec]"
+								class:font-bold={activeCategoryNode?._key === crumb._key}
+								class:text-[#eef2ec]={activeCategoryNode?._key === crumb._key}
+								class:text-[#9aa696]={activeCategoryNode?._key !== crumb._key}
+							>
+								{String(crumb.name || '').toLowerCase()}
+							</button>
+						{/each}
+					</nav>
 
-				{#each subCategories as sub (sub._key)}
+					{#if (drawerParentNode._subs?.length ?? 0) > 6}
+						<div class="relative flex items-center">
+							<input
+								type="text"
+								value={subSearch}
+								oninput={(e) => {
+									subSearch = e.currentTarget.value;
+								}}
+								onkeydown={(e) => {
+									if (e.key === 'Escape') subSearch = '';
+								}}
+								placeholder="Filter sub-categories..."
+								class="w-48 min-w-0 rounded-full border border-[#e2ebde]/20 bg-black/35 py-1 pl-3 pr-7 text-[11px] text-[#eef2ec] placeholder-[#9aa696]/70 outline-none focus:border-[#cce0be]/60"
+							/>
+							{#if subSearch}
+								<button
+									type="button"
+									aria-label="Clear sub-category filter"
+									onclick={() => (subSearch = '')}
+									class="absolute right-2.5 text-xs text-[#9aa696] hover:text-[#eef2ec]"
+								>
+									×
+								</button>
+							{/if}
+						</div>
+					{/if}
+				</div>
+
+				<div class="flex flex-wrap items-center gap-1.5">
 					<button
 						type="button"
-						onclick={() => selectSub(sub._key)}
-						class="glass-chip glass-chip--sub shrink-0 whitespace-nowrap rounded-full px-3.5 py-1 text-[11px] font-medium capitalize transition"
-						class:glass-chip--active-sub={selectedSubCategory === sub._key}
+						onclick={() => selectNode(drawerParentNode)}
+						class="glass-chip glass-chip--sub rounded-full px-3 py-1 text-[11px] font-medium transition"
+						class:glass-chip--active-sub={activeCategoryNode?._key === drawerParentNode._key}
 					>
-						{String(sub.name || '').toLowerCase()}
+						All {String(drawerParentNode.name || '').toLowerCase()}
 					</button>
-				{/each}
+
+					{#each visibleDrawerItems as sub (sub._key)}
+						<button
+							type="button"
+							onclick={() => selectNode(sub)}
+							class="glass-chip glass-chip--sub rounded-full px-3 py-1 text-[11px] font-medium capitalize transition"
+							class:glass-chip--active-sub={activeCategoryNode?._key === sub._key}
+						>
+							{String(sub.name || '').toLowerCase()}
+							{#if sub._subs?.length}
+								<span class="ml-1 opacity-65">›</span>
+							{/if}
+						</button>
+					{/each}
+
+					{#if drawerItems.length === 0 && subQuery}
+						<span class="px-2 py-1 text-[11px] text-[#9aa696]">
+							No sub-categories match “{subSearch}”
+						</span>
+					{/if}
+
+					{#if !subQuery && drawerItems.length > 7}
+						<button
+							type="button"
+							onclick={() => (showAllSubs = !showAllSubs)}
+							class="rounded-full border border-dashed border-[#e2ebde]/25 px-3 py-1 text-[11px] font-medium text-[#b4c2b0] transition hover:text-[#eef2ec]"
+						>
+							{showAllSubs ? 'Show less' : `+${drawerItems.length - 6} more`}
+						</button>
+					{/if}
+				</div>
 			</div>
 		{/if}
 

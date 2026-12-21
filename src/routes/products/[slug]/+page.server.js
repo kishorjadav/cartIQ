@@ -10,6 +10,42 @@ function parseList(val) {
 		.filter(Boolean);
 }
 
+function parseBenefits(val) {
+	if (Array.isArray(val)) {
+		return val.map((v) => String(v ?? '').replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
+	}
+	if (!val) return [];
+
+	const raw = String(val).trim();
+	if (raw.startsWith('[') && raw.endsWith(']')) {
+		try {
+			const parsed = JSON.parse(raw);
+			if (Array.isArray(parsed)) {
+				return parsed.map((v) => String(v ?? '').replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
+			}
+		} catch {
+			// fall through
+		}
+	}
+
+	if (raw.startsWith('{') && raw.endsWith('}')) {
+		const inner = raw.slice(1, -1);
+		const matches = [...inner.matchAll(/"((?:\\.|[^"])*)"|([^,]+)/g)];
+		return matches
+			.map((m) =>
+				(m[1] != null ? m[1].replace(/\\"/g, '"').replace(/\\\\/g, '\\') : m[2] ?? '')
+					.replace(/^[-•*]\s*/, '')
+					.trim()
+			)
+			.filter(Boolean);
+	}
+
+	return raw
+		.split(/\r?\n+/)
+		.map((v) => v.replace(/^[-•*]\s*/, '').trim())
+		.filter(Boolean);
+}
+
 function normalizeOffers(offersMap) {
 	const map = offersMap && typeof offersMap === 'object' ? offersMap : {};
 	return {
@@ -36,6 +72,9 @@ export async function load({ params }) {
 						p.title,
 						p.brand,
 						p.summary,
+						p.description,
+						p.benefits,
+						p.availability,
 						p.image_url,
 						p.gallery_urls,
 						p.skin_types,
@@ -43,8 +82,10 @@ export async function load({ params }) {
 						p.actives,
 						p.category_id,
 						c.name AS category_name,
+						c.slug AS category_slug,
 						c.parent_id AS parent_category_id,
 						parent.name AS parent_category_name,
+						parent.slug AS parent_category_slug,
 						COALESCE(
 							json_object_agg(
 								po.country_code,
@@ -63,7 +104,7 @@ export async function load({ params }) {
 					LEFT JOIN categories parent ON parent.id = c.parent_id
 					LEFT JOIN product_offers po ON po.product_id = p.id
 					WHERE p.id = ${numericId}
-					GROUP BY p.id, c.name, c.parent_id, parent.name
+					GROUP BY p.id, c.name, c.slug, c.parent_id, parent.name, parent.slug
 					LIMIT 1
 				`
 			: await sql`
@@ -73,6 +114,9 @@ export async function load({ params }) {
 						p.title,
 						p.brand,
 						p.summary,
+						p.description,
+						p.benefits,
+						p.availability,
 						p.image_url,
 						p.gallery_urls,
 						p.skin_types,
@@ -80,8 +124,10 @@ export async function load({ params }) {
 						p.actives,
 						p.category_id,
 						c.name AS category_name,
+						c.slug AS category_slug,
 						c.parent_id AS parent_category_id,
 						parent.name AS parent_category_name,
+						parent.slug AS parent_category_slug,
 						COALESCE(
 							json_object_agg(
 								po.country_code,
@@ -100,7 +146,7 @@ export async function load({ params }) {
 					LEFT JOIN categories parent ON parent.id = c.parent_id
 					LEFT JOIN product_offers po ON po.product_id = p.id
 					WHERE p.slug = ${slugOrId}
-					GROUP BY p.id, c.name, c.parent_id, parent.name
+					GROUP BY p.id, c.name, c.slug, c.parent_id, parent.name, parent.slug
 					LIMIT 1
 				`;
 
@@ -114,8 +160,12 @@ export async function load({ params }) {
 			p.slug,
 			p.title,
 			p.brand,
+			p.summary,
+			p.availability,
 			p.image_url,
 			p.category_id,
+			c.name AS category_name,
+			c.slug AS category_slug,
 			COALESCE(
 				json_object_agg(
 					po.country_code,
@@ -130,9 +180,10 @@ export async function load({ params }) {
 				'{}'::json
 			) AS offers_map
 		FROM products p
+		LEFT JOIN categories c ON c.id = p.category_id
 		LEFT JOIN product_offers po ON po.product_id = p.id
 		WHERE p.id <> ${productRow.id}
-		GROUP BY p.id
+		GROUP BY p.id, c.name, c.slug
 		ORDER BY
 			CASE WHEN p.category_id = ${productRow.category_id} THEN 0 ELSE 1 END,
 			p.id DESC
@@ -144,6 +195,10 @@ export async function load({ params }) {
 
 	const product = {
 		...productRow,
+		summary: productRow.summary ?? '',
+		description: productRow.description ?? '',
+		benefits: parseBenefits(productRow.benefits),
+		availability: productRow.availability ?? 'BOTH',
 		gallery_urls: galleryArr,
 		images,
 		skin_types: parseList(productRow.skin_types),

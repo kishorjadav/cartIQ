@@ -5,7 +5,7 @@
 	let { data } = $props();
 
 	let activeThumb = $state(0);
-	let activeTab = $state('overview'); // 'overview' | 'specs' | 'compare' | 'fit'
+	let activeTab = $state('overview'); // 'overview' | 'benefits' | 'specs' | 'compare' | 'fit'
 	let selectedFit = $state('daily');
 	let brokenImages = $state(new Set());
 	let savedIds = $state(new Set());
@@ -76,6 +76,50 @@
 		return val == null ? '' : String(val).trim().toLowerCase();
 	}
 
+	function coerceStringArray(raw) {
+		if (Array.isArray(raw)) return raw;
+		if (typeof raw !== 'string') return [];
+		const trimmed = raw.trim();
+		if (!trimmed) return [];
+
+		if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+			try {
+				const parsed = JSON.parse(trimmed);
+				if (Array.isArray(parsed)) return parsed;
+			} catch {
+				// fall through
+			}
+		}
+
+		if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+			const inner = trimmed.slice(1, -1);
+			const matches = [...inner.matchAll(/"((?:\\.|[^"])*)"|([^,]+)/g)];
+			return matches.map((m) =>
+				m[1] != null ? m[1].replace(/\\"/g, '"').replace(/\\\\/g, '\\') : m[2]
+			);
+		}
+
+		return trimmed.split(/\r?\n+/);
+	}
+
+	function parseBenefits(rawBenefits) {
+		return coerceStringArray(rawBenefits)
+			.map((s) => String(s ?? '').replace(/^[-•*]\s*/, '').trim())
+			.filter(Boolean);
+	}
+
+	function parseDescriptionBullets(rawDescription) {
+		const text = String(rawDescription ?? '').trim();
+		if (!text) return [];
+
+		return text
+			.replace(/\r\n/g, '\n')
+			.replace(/\s+[•▪▸]\s+/g, '\n')
+			.split(/\n+/)
+			.map((line) => line.replace(/^[-•*]\s*/, '').trim())
+			.filter(Boolean);
+	}
+
 	function parseHighlights(rawSummary, explicitHighlights) {
 		if (Array.isArray(explicitHighlights) && explicitHighlights.length > 0) {
 			return explicitHighlights
@@ -128,8 +172,13 @@
 		return deduped;
 	}
 
+	let productSummary = $derived.by(() => String(product?.summary ?? '').trim());
+	let productDescription = $derived.by(() => String(product?.description ?? '').trim());
+	let productBenefits = $derived.by(() => parseBenefits(product?.benefits));
+	let productDescriptionBullets = $derived.by(() => parseDescriptionBullets(productDescription));
+
 	let descriptionBullets = $derived.by(() =>
-		parseHighlights(product?.summary, product?.highlights)
+		parseHighlights(productSummary || productDescription, product?.highlights)
 	);
 
 	let activeFitProfile = $derived(
@@ -142,7 +191,7 @@
 		const hasActives = Array.isArray(product?.actives) && product.actives.length > 0;
 		return [
 			{ label: 'Multi-region price check', ok: hasIn || hasUs },
-			{ label: 'Specs & actives documented', ok: hasActives || Boolean(product?.summary) },
+			{ label: 'Specs & actives documented', ok: hasActives || Boolean(productSummary || productDescription) },
 			{ label: 'Direct storefront link', ok: Boolean(offer?.amazon_url) }
 		];
 	});
@@ -261,30 +310,27 @@
 	<title>{product ? `${product.title} — The Order Loft` : 'Product Not Found — The Order Loft'}</title>
 </svelte:head>
 
-<section
-	class="min-h-screen w-full  text-[#eef2ec]"
-	
->
-	<div class="mx-auto w-[min(1240px,calc(100%-2rem))] space-y-16 py-8 sm:py-12">
+<section class="min-h-screen w-full overflow-x-clip text-[#eef2ec]">
+	<div class="mx-auto w-[min(1240px,calc(100%-2rem))] min-w-0 space-y-12 py-6 sm:space-y-16 sm:py-12">
 		<!-- Top Breadcrumb -->
-		<div class="flex flex-wrap items-center justify-between gap-3 text-xs font-semibold text-[#9aa696]">
-			<div class="flex flex-wrap items-center gap-2">
-				<a href="/" class="no-underline transition hover:text-[#eef2ec]">Home</a>
-				<span>/</span>
+		<div class="flex min-w-0 flex-wrap items-center justify-between gap-3 text-xs font-semibold text-[#9aa696]">
+			<div class="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+				<a href="/" class="shrink-0 no-underline transition hover:text-[#eef2ec]">Home</a>
+				<span class="shrink-0">/</span>
 				{#if product?.parent_category_name}
-					<span>{product.parent_category_name}</span>
-					<span>/</span>
+					<span class="truncate">{product.parent_category_name}</span>
+					<span class="shrink-0">/</span>
 				{/if}
 				{#if product?.category_name}
-					<span>{product.category_name}</span>
-					<span>/</span>
+					<span class="truncate">{product.category_name}</span>
+					<span class="shrink-0">/</span>
 				{/if}
-				<span class="font-bold text-[#eef2ec]">{product?.title || 'Product'}</span>
+				<span class="min-w-0 break-words font-bold text-[#eef2ec]">{product?.title || 'Product'}</span>
 			</div>
 
 			<a
 				href="/#catalog"
-				class="glass-chip rounded-full px-4 py-1.5 text-xs font-bold text-[#eef2ec] no-underline"
+				class="glass-chip shrink-0 rounded-full px-4 py-1.5 text-xs font-bold text-[#eef2ec] no-underline"
 			>
 				← Back to Catalog
 			</a>
@@ -297,10 +343,10 @@
 			</div>
 		{:else}
 			<!-- 1. Hero Section -->
-			<section class="figma-hero-glass relative overflow-hidden p-6 sm:p-10">
-				<div class="grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr]">
-					<div class="relative z-10 space-y-5">
-						<div class="space-y-2.5">
+			<section class="figma-hero-glass relative min-w-0 overflow-x-clip rounded-[28px] p-5 sm:p-10">
+				<div class="grid min-w-0 items-center gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10">
+					<div class="relative z-10 min-w-0 space-y-5">
+						<div class="min-w-0 space-y-2.5">
 							<div class="flex flex-wrap items-center gap-2">
 								<span class="text-xs font-extrabold uppercase tracking-[0.2em] text-[#b9d4ae]">
 									{product.brand || 'The Order Loft Select'}
@@ -310,15 +356,15 @@
 									✓ Verified Pick
 								</span>
 							</div>
-							<h1 class="text-3xl font-black uppercase leading-[1.04] tracking-tight text-[#eef2ec] sm:text-5xl">
+							<h1 class="break-words text-2xl font-black uppercase leading-[1.06] tracking-tight text-[#eef2ec] sm:text-4xl">
 								{product.title}
 							</h1>
 						</div>
 
 						<!-- Interactive Product Lab Panel -->
-						<div class="glass-subcard space-y-4 rounded-2xl p-4 sm:p-5">
-							<div class="flex flex-wrap items-center justify-between gap-2">
-								<div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Product details">
+						<div class="glass-subcard min-w-0 space-y-4 rounded-2xl p-4 sm:p-5">
+							<div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
+								<div class="flex min-w-0 flex-wrap gap-1.5" role="tablist" aria-label="Product details">
 									<button
 										type="button"
 										role="tab"
@@ -329,6 +375,7 @@
 									>
 										Highlights
 									</button>
+									
 									<button
 										type="button"
 										role="tab"
@@ -368,33 +415,42 @@
 							{#if activeTab === 'overview'}
 								<ul class="space-y-2 text-xs leading-relaxed text-[#dce4d9] sm:text-[13px]">
 									{#each descriptionBullets as point}
-										<li class="flex items-start gap-2.5">
+										<li class="flex min-w-0 items-start gap-2.5">
 											<span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#b9d4ae]"></span>
-											<span>{point}</span>
+											<span class="min-w-0 break-words">{point}</span>
+										</li>
+									{/each}
+								</ul>
+							{:else if activeTab === 'benefits'}
+								<ul class="space-y-2 text-xs leading-relaxed text-[#dce4d9] sm:text-[13px]">
+									{#each productBenefits as benefit}
+										<li class="flex min-w-0 items-start gap-2.5">
+											<span class="mt-0.5 shrink-0 font-black text-[#b9d4ae]">✓</span>
+											<span class="min-w-0 break-words">{benefit}</span>
 										</li>
 									{/each}
 								</ul>
 							{:else if activeTab === 'specs'}
-								<div class="grid gap-2.5 sm:grid-cols-2">
+								<div class="grid min-w-0 gap-2.5 sm:grid-cols-2">
 									{#each trustChecks as check}
-										<div class="rounded-xl border border-[#e2ebde]/15 bg-black/20 px-3 py-2 text-xs">
-											<span class="font-bold text-[#dcefd4]">{check.ok ? '✓' : '•'} {check.label}</span>
+										<div class="min-w-0 rounded-xl border border-[#e2ebde]/15 bg-black/20 px-3 py-2 text-xs">
+											<span class="break-words font-bold text-[#dcefd4]">{check.ok ? '✓' : '•'} {check.label}</span>
 										</div>
 									{/each}
-									<div class="rounded-xl border border-[#e2ebde]/15 bg-black/20 px-3 py-2 text-xs">
+									<div class="min-w-0 rounded-xl border border-[#e2ebde]/15 bg-black/20 px-3 py-2 text-xs">
 										<p class="text-[10px] uppercase tracking-wider text-[#9aa696]">Actives / Materials</p>
-										<p class="font-bold text-[#eef2ec]">{(product.actives || []).join(', ') || 'Standard'}</p>
+										<p class="break-words font-bold text-[#eef2ec]">{(product.actives || []).join(', ') || 'Standard'}</p>
 									</div>
 								</div>
 							{:else if activeTab === 'compare'}
-								<div class="grid gap-3 sm:grid-cols-2">
-									<div class="rounded-xl border border-[#e2ebde]/15 bg-black/20 p-3">
-										<div class="flex items-center justify-between text-xs">
+								<div class="grid min-w-0 gap-3 sm:grid-cols-2">
+									<div class="min-w-0 rounded-xl border border-[#e2ebde]/15 bg-black/20 p-3">
+										<div class="flex items-center justify-between gap-2 text-xs">
 											<span class="font-bold text-[#eef2ec]">🇮🇳 India (Amazon.in)</span>
 											<button
 												type="button"
 												onclick={() => setRegion('IN')}
-												class="text-[10px] font-bold text-[#b9d4ae] underline"
+												class="shrink-0 text-[10px] font-bold text-[#b9d4ae] underline"
 											>
 												{activeRegion === 'IN' ? 'Active' : 'Switch'}
 											</button>
@@ -403,13 +459,13 @@
 											{inOffer?.price != null ? `₹${Number(inOffer.price).toLocaleString()}` : 'Not listed'}
 										</p>
 									</div>
-									<div class="rounded-xl border border-[#e2ebde]/15 bg-black/20 p-3">
-										<div class="flex items-center justify-between text-xs">
+									<div class="min-w-0 rounded-xl border border-[#e2ebde]/15 bg-black/20 p-3">
+										<div class="flex items-center justify-between gap-2 text-xs">
 											<span class="font-bold text-[#eef2ec]">🇺🇸 US (Amazon.com)</span>
 											<button
 												type="button"
 												onclick={() => setRegion('US')}
-												class="text-[10px] font-bold text-[#b9d4ae] underline"
+												class="shrink-0 text-[10px] font-bold text-[#b9d4ae] underline"
 											>
 												{activeRegion === 'US' ? 'Active' : 'Switch'}
 											</button>
@@ -420,7 +476,7 @@
 									</div>
 								</div>
 							{:else}
-								<div class="space-y-2.5">
+								<div class="min-w-0 space-y-2.5">
 									<div class="flex flex-wrap gap-1.5">
 										{#each fitProfiles as profile}
 											<button
@@ -433,7 +489,7 @@
 											</button>
 										{/each}
 									</div>
-									<p class="text-xs leading-relaxed text-[#dce4d9]">
+									<p class="break-words text-xs leading-relaxed text-[#dce4d9]">
 										{activeFitProfile.note}
 									</p>
 								</div>
@@ -441,23 +497,16 @@
 						</div>
 
 						<!-- Price & Quick Actions -->
-						<div class="flex flex-wrap items-center justify-between gap-4">
+						<div class="flex min-w-0 flex-wrap items-center justify-between gap-4">
 							<div class="flex flex-wrap items-baseline gap-3">
-								<span class="text-3xl font-black text-[#eef2ec]">
+								<span class="text-2xl font-black text-[#eef2ec] sm:text-3xl">
 									{#if offer?.price != null}
 										{currencySymbol}{Number(offer.price).toLocaleString()}
 									{:else}
 										Out of Stock ({activeRegion})
 									{/if}
 								</span>
-								<span class="text-xs font-semibold text-[#9aa696]">
-									{altRegion}:
-									{#if altOffer?.price != null}
-										{altRegion === 'IN' ? '₹' : '$'}{Number(altOffer.price).toLocaleString()}
-									{:else}
-										Not listed
-									{/if}
-								</span>
+								
 							</div>
 
 							<div class="flex items-center gap-2">
@@ -509,7 +558,7 @@
 					</div>
 
 					<!-- Right: Product Stage with Vertical Glass Watermark -->
-					<div class="relative flex flex-col items-center justify-center">
+					<div class="relative flex min-w-0 flex-col items-center justify-center">
 						<div
 							aria-hidden="true"
 							class="pointer-events-none absolute -right-2 top-1/2 hidden -translate-y-1/2 select-none flex-col items-end text-[clamp(4.5rem,9vw,8rem)] font-black uppercase leading-[0.82] tracking-tighter sm:flex"
@@ -518,7 +567,7 @@
 							{product.brand || 'Theorderloft'}
 						</div>
 
-						<div class="glass-stage relative z-10 flex h-[320px] w-full max-w-[480px] items-center justify-center overflow-hidden rounded-[32px] p-6 sm:h-[400px]">
+						<div class="glass-stage relative z-10 flex h-[300px] w-full max-w-[480px] items-center justify-center overflow-hidden rounded-[32px] p-4 sm:h-[400px] sm:p-6">
 							{#if canShow(activeSlide.src)}
 								{#key `${activeThumb}-${activeSlide.src}`}
 									<img
@@ -539,7 +588,7 @@
 							{/if}
 						</div>
 
-						<div class="mt-5 flex items-center justify-center gap-3">
+						<div class="mt-4 flex max-w-full flex-wrap items-center justify-center gap-2.5 sm:mt-5 sm:gap-3">
 							{#each gallery as slide, i}
 								<button
 									type="button"
@@ -569,29 +618,93 @@
 				</div>
 			</section>
 
+			<!-- Summary, Description & Benefits -->
+			{#if productSummary || productDescription || productBenefits.length > 0}
+				<section class="grid min-w-0 gap-6 lg:grid-cols-[1.2fr_0.8fr]">
+					<div class="min-w-0 space-y-6">
+						{#if productSummary}
+							<div class="glass-panel min-w-0 space-y-2 rounded-[28px] p-6 sm:p-8">
+								<p class="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#b9d4ae]">
+									Summary
+								</p>
+								<p class="break-words text-sm font-medium leading-relaxed text-[#eef2ec]">
+									{productSummary}
+								</p>
+							</div>
+						{/if}
+
+						{#if productDescription}
+							<div class="glass-panel min-w-0 space-y-3 rounded-[28px] p-6 sm:p-8">
+								<p class="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#b9d4ae]">
+									Description
+								</p>
+								{#if productDescriptionBullets.length > 1}
+									<ul class="space-y-2.5 text-sm leading-relaxed text-[#dce4d9]">
+										{#each productDescriptionBullets as item}
+											{@const colonIdx = item.indexOf(':')}
+											<li class="flex min-w-0 items-start gap-2.5">
+												<span class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#b9d4ae]"></span>
+												<span class="min-w-0 break-words">
+													{#if colonIdx > 0 && colonIdx < 48}
+														<strong class="font-bold text-[#b9d4ae]">{item.slice(0, colonIdx + 1)}</strong>
+														<span>{item.slice(colonIdx + 1)}</span>
+													{:else}
+														{item}
+													{/if}
+												</span>
+											</li>
+										{/each}
+									</ul>
+								{:else}
+									<p class="break-words text-sm leading-relaxed text-[#dce4d9]">
+										{productDescription}
+									</p>
+								{/if}
+							</div>
+						{/if}
+					</div>
+
+					{#if productBenefits.length > 0}
+						<div class="glass-panel min-w-0 space-y-3 rounded-[28px] p-6 sm:p-8">
+							<p class="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#b9d4ae]">
+								Benefits
+							</p>
+							<ul class="space-y-2.5 text-sm leading-relaxed text-[#dce4d9]">
+								{#each productBenefits as benefit}
+									<li class="flex min-w-0 items-start gap-2.5">
+										<span class="mt-0.5 shrink-0 font-black text-[#b9d4ae]">✓</span>
+										<span class="min-w-0 break-words">{benefit}</span>
+									</li>
+								{/each}
+							</ul>
+						</div>
+					{/if}
+				</section>
+			{/if}
+
 			<!-- Product Spec Strip -->
-			<section id="details" class="grid gap-4 sm:grid-cols-3">
-				<div class="glass-panel space-y-1 rounded-2xl p-5">
+			<section id="details" class="grid min-w-0 gap-4 sm:grid-cols-3">
+				<div class="glass-panel min-w-0 space-y-1 rounded-2xl p-5">
 					<p class="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#b9d4ae]">
 						Types / Fit
 					</p>
-					<p class="text-sm font-bold text-[#eef2ec]">
+					<p class="break-words capitalize text-sm font-bold text-[#eef2ec]">
 						{(product.skin_types || []).join(', ') || 'Universal'}
 					</p>
 				</div>
-				<div class="glass-panel space-y-1 rounded-2xl p-5">
+				<div class="glass-panel min-w-0 space-y-1 rounded-2xl p-5">
 					<p class="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#b9d4ae]">
 						Concerns
 					</p>
-					<p class="text-sm font-bold text-[#eef2ec]">
+					<p class="break-words capitalize text-sm font-bold text-[#eef2ec]">
 						{(product.concerns || []).join(', ') || 'Everyday Essentials'}
 					</p>
 				</div>
-				<div class="glass-panel space-y-1 rounded-2xl p-5">
+				<div class="glass-panel min-w-0 space-y-1 rounded-2xl p-5">
 					<p class="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#b9d4ae]">
 						Actives / Materials
 					</p>
-					<p class="text-sm font-bold text-[#eef2ec]">
+					<p class="break-words capitalize text-sm font-bold text-[#eef2ec]">
 						{(product.actives || []).join(', ') || 'Standard'}
 					</p>
 				</div>
@@ -599,9 +712,9 @@
 
 			<!-- 2. Our Popular Products (Strict same-category only) -->
 			{#if popularProducts.length > 0}
-				<section class="space-y-6">
-					<div class="flex items-center justify-between gap-3">
-						<h2 class="text-2xl font-black tracking-tight text-[#eef2ec]">
+				<section class="min-w-0 space-y-6">
+					<div class="flex flex-wrap items-center justify-between gap-3">
+						<h2 class="text-xl font-black tracking-tight text-[#eef2ec] sm:text-2xl">
 							More {product.category_name || 'Popular'} Products
 						</h2>
 						<a
@@ -612,13 +725,15 @@
 						</a>
 					</div>
 
-					<div class="grid grid-cols-1 gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-4">
+					<div class="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
 						{#each popularProducts as item (item.id)}
-							<GlassProductCard
-								product={item}
-								saved={savedIds.has(item.id)}
-								onToggleSave={toggleSave}
-							/>
+							<div class="min-w-0">
+								<GlassProductCard
+									product={item}
+									saved={savedIds.has(item.id)}
+									onToggleSave={toggleSave}
+								/>
+							</div>
 						{/each}
 					</div>
 				</section>
@@ -626,9 +741,9 @@
 
 			<!-- 3. Best Collection Bento Grid -->
 			{#if bentoProducts.length >= 3}
-				<section class="space-y-6">
-					<div class="flex items-center justify-between gap-3">
-						<h2 class="text-2xl font-black tracking-tight text-[#eef2ec]">
+				<section class="min-w-0 space-y-6">
+					<div class="flex flex-wrap items-center justify-between gap-3">
+						<h2 class="text-xl font-black tracking-tight text-[#eef2ec] sm:text-2xl">
 							Best {product.category_name || ''} Collection
 						</h2>
 						<a
@@ -639,10 +754,10 @@
 						</a>
 					</div>
 
-					<div class="grid gap-4 md:grid-cols-3">
+					<div class="grid min-w-0 gap-4 md:grid-cols-3">
 						<a
 							href={`/products/${bentoProducts[0].slug || bentoProducts[0].id}`}
-							class="glass-stage flex h-64 items-center justify-center overflow-hidden rounded-2xl no-underline transition hover:border-[#cce0be]/40 md:h-auto"
+							class="glass-stage flex h-64 min-w-0 items-center justify-center overflow-hidden rounded-2xl no-underline transition hover:border-[#cce0be]/40 md:h-auto"
 						>
 							{#if canShow(bentoProducts[0].image_url)}
 								<img
@@ -652,15 +767,15 @@
 									class="h-full w-full object-cover"
 								/>
 							{:else}
-								<span class="text-sm font-black text-[#eef2ec]">{bentoProducts[0].title}</span>
+								<span class="px-4 text-center text-sm font-black text-[#eef2ec]">{bentoProducts[0].title}</span>
 							{/if}
 						</a>
 
-						<div class="grid gap-4">
+						<div class="grid min-w-0 gap-4">
 							{#each bentoProducts.slice(1, 3) as mid (mid.id)}
 								<a
 									href={`/products/${mid.slug || mid.id}`}
-									class="glass-stage flex h-44 items-center justify-center overflow-hidden rounded-2xl no-underline transition hover:border-[#cce0be]/40"
+									class="glass-stage flex h-44 min-w-0 items-center justify-center overflow-hidden rounded-2xl no-underline transition hover:border-[#cce0be]/40"
 								>
 									{#if canShow(mid.image_url)}
 										<img
@@ -670,7 +785,7 @@
 											class="h-full w-full object-cover"
 										/>
 									{:else}
-										<span class="text-sm font-black text-[#eef2ec]">{mid.title}</span>
+										<span class="px-4 text-center text-sm font-black text-[#eef2ec]">{mid.title}</span>
 									{/if}
 								</a>
 							{/each}
@@ -679,7 +794,7 @@
 						{#if bentoProducts[3]}
 							<a
 								href={`/products/${bentoProducts[3].slug || bentoProducts[3].id}`}
-								class="glass-stage flex h-64 items-center justify-center overflow-hidden rounded-2xl no-underline transition hover:border-[#cce0be]/40 md:h-auto"
+								class="glass-stage flex h-64 min-w-0 items-center justify-center overflow-hidden rounded-2xl no-underline transition hover:border-[#cce0be]/40 md:h-auto"
 							>
 								{#if canShow(bentoProducts[3].image_url)}
 									<img
@@ -689,7 +804,7 @@
 										class="h-full w-full object-cover"
 									/>
 								{:else}
-									<span class="text-sm font-black text-[#eef2ec]">{bentoProducts[3].title}</span>
+									<span class="px-4 text-center text-sm font-black text-[#eef2ec]">{bentoProducts[3].title}</span>
 								{/if}
 							</a>
 						{/if}
@@ -698,16 +813,16 @@
 			{/if}
 
 			<!-- 4. Feature Promo Banner -->
-			<section class="glass-panel grid items-center gap-6 rounded-[28px] p-8 sm:p-12 md:grid-cols-[1.1fr_0.9fr]">
-				<div class="space-y-4">
-					<h2 class="text-3xl font-black uppercase tracking-tight text-[#eef2ec] sm:text-4xl">
+			<section class="glass-panel grid min-w-0 items-center gap-6 rounded-[28px] p-6 sm:p-12 md:grid-cols-[1.1fr_0.9fr]">
+				<div class="min-w-0 space-y-4">
+					<h2 class="break-words text-2xl font-black uppercase tracking-tight text-[#eef2ec] sm:text-4xl">
 						{product.brand || product.title}
 					</h2>
 					<ul class="max-w-md space-y-1.5 text-sm text-[#9aa696]">
-						{#each descriptionBullets.slice(0, 3) as point}
-							<li class="flex items-start gap-2">
+						{#each (productBenefits.length > 0 ? productBenefits : descriptionBullets).slice(0, 3) as point}
+							<li class="flex min-w-0 items-start gap-2">
 								<span class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#b9d4ae]"></span>
-								<span>{point}</span>
+								<span class="min-w-0 break-words">{point}</span>
 							</li>
 						{/each}
 					</ul>
@@ -731,7 +846,7 @@
 					</div>
 				</div>
 
-				<div class="flex items-center justify-center gap-4">
+				<div class="flex flex-wrap items-center justify-center gap-4">
 					{#if canShow(product.image_url)}
 						<img
 							src={product.image_url}
@@ -758,9 +873,9 @@
 
 			<!-- 5. New Arrivals Grid -->
 			{#if newArrivals.length > 0}
-				<section class="space-y-6">
-					<div class="flex items-center justify-between gap-3">
-						<h2 class="text-2xl font-black tracking-tight text-[#eef2ec]">New Arrivals</h2>
+				<section class="min-w-0 space-y-6">
+					<div class="flex flex-wrap items-center justify-between gap-3">
+						<h2 class="text-xl font-black tracking-tight text-[#eef2ec] sm:text-2xl">New Arrivals</h2>
 						<a
 							href="/#catalog"
 							class="glass-chip rounded-full px-4 py-1.5 text-xs font-bold text-[#eef2ec] no-underline"
@@ -769,13 +884,15 @@
 						</a>
 					</div>
 
-					<div class="grid grid-cols-2 gap-x-6 gap-y-16 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4">
+					<div class="grid grid-cols-1 gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-4">
 						{#each newArrivals as item (item.id)}
-							<GlassProductCard
-								product={item}
-								saved={savedIds.has(item.id)}
-								onToggleSave={toggleSave}
-							/>
+							<div class="min-w-0">
+								<GlassProductCard
+									product={item}
+									saved={savedIds.has(item.id)}
+									onToggleSave={toggleSave}
+								/>
+							</div>
 						{/each}
 					</div>
 				</section>
@@ -796,6 +913,7 @@
 		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 		backdrop-filter: blur(12px);
 		-webkit-backdrop-filter: blur(12px);
+		touch-action: pan-y;
 	}
 
 	.glass-tab {
@@ -804,6 +922,7 @@
 		background: rgba(255, 255, 255, 0.04);
 		border: 1px solid rgba(226, 235, 222, 0.14);
 		transition: all 150ms ease;
+		touch-action: manipulation;
 	}
 
 	.glass-tab:hover {
@@ -830,6 +949,7 @@
 			0 8px 20px rgba(0, 0, 0, 0.28);
 		backdrop-filter: blur(14px);
 		-webkit-backdrop-filter: blur(14px);
+		touch-action: manipulation;
 	}
 
 	.glass-chip:hover {
@@ -845,6 +965,7 @@
 		box-shadow:
 			inset 0 1px 0 rgba(255, 255, 255, 0.85),
 			0 12px 26px rgba(0, 0, 0, 0.38);
+		touch-action: manipulation;
 	}
 
 	.glass-cta-primary:hover {
@@ -859,6 +980,7 @@
 			0 20px 44px rgba(0, 0, 0, 0.38);
 		backdrop-filter: blur(18px);
 		-webkit-backdrop-filter: blur(18px);
+		touch-action: pan-y;
 	}
 
 	.glass-thumb {
@@ -866,6 +988,7 @@
 		background: rgba(255, 255, 255, 0.04);
 		border: 1px solid rgba(226, 235, 222, 0.16);
 		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+		touch-action: manipulation;
 	}
 
 	.glass-thumb--active {
@@ -879,9 +1002,11 @@
 			inset 0 1px 0 rgba(235, 250, 228, 0.45),
 			0 0 0 1px rgba(155, 184, 141, 0.2);
 	}
+
 	.figma-hero-glass {
 		background:
 			radial-gradient(circle at 80% 20%, rgba(169, 214, 152, 0.08), transparent 55%),
 			rgba(255, 255, 255, 0.03);
+		touch-action: pan-y;
 	}
 </style>
