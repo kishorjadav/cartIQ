@@ -13,9 +13,12 @@
 
 	let activeRegion = $derived($region === 'US' ? 'US' : 'IN');
 	let altRegion = $derived(activeRegion === 'IN' ? 'US' : 'IN');
-	let currencySymbol = $derived(REGION_CONFIG[activeRegion]?.currency ?? (activeRegion === 'IN' ? '₹' : '$'));
+	let currencySymbol = $derived(
+		REGION_CONFIG[activeRegion]?.currency ?? (activeRegion === 'IN' ? '₹' : '$')
+	);
 	let storeLabel = $derived(
-		REGION_CONFIG[activeRegion]?.storeLabel ?? (activeRegion === 'IN' ? 'Amazon.in' : 'Amazon.com')
+		REGION_CONFIG[activeRegion]?.storeLabel ??
+			(activeRegion === 'IN' ? 'Amazon.in' : 'Amazon.com')
 	);
 
 	let product = $derived(data?.product ?? null);
@@ -28,9 +31,21 @@
 	let isSaved = $derived(product?.id != null ? savedIds.has(product.id) : false);
 
 	const fitProfiles = [
-		{ id: 'daily', label: 'Daily Routine', note: 'Balanced for repeat morning/evening use without overload.' },
-		{ id: 'sensitive', label: 'Sensitive / Barrier', note: 'Prioritizes low-irritation specs & verified seller authenticity.' },
-		{ id: 'value', label: 'Value Hunt', note: 'Compare live INR/USD offers & ASIN availability before checkout.' }
+		{
+			id: 'daily',
+			label: 'Daily Routine',
+			note: 'Balanced for repeat morning/evening use without overload.'
+		},
+		{
+			id: 'sensitive',
+			label: 'Sensitive / Barrier',
+			note: 'Prioritizes low-irritation specs & verified seller authenticity.'
+		},
+		{
+			id: 'value',
+			label: 'Value Hunt',
+			note: 'Compare live INR/USD offers & ASIN availability before checkout.'
+		}
 	];
 
 	const thumbPresets = [
@@ -104,7 +119,11 @@
 
 	function parseBenefits(rawBenefits) {
 		return coerceStringArray(rawBenefits)
-			.map((s) => String(s ?? '').replace(/^[-•*]\s*/, '').trim())
+			.map((s) =>
+				String(s ?? '')
+					.replace(/^[-•*]\s*/, '')
+					.trim()
+			)
 			.filter(Boolean);
 	}
 
@@ -161,7 +180,10 @@
 		const deduped = [];
 		const seen = new Set();
 		for (const chunk of chunks) {
-			const key = chunk.toLowerCase().replace(/[^a-z0-9]+/g, ' ').slice(0, 48);
+			const key = chunk
+				.toLowerCase()
+				.replace(/[^a-z0-9]+/g, ' ')
+				.slice(0, 48);
 			if (!seen.has(key)) {
 				seen.add(key);
 				deduped.push(chunk);
@@ -191,10 +213,92 @@
 		const hasActives = Array.isArray(product?.actives) && product.actives.length > 0;
 		return [
 			{ label: 'Multi-region price check', ok: hasIn || hasUs },
-			{ label: 'Specs & actives documented', ok: hasActives || Boolean(productSummary || productDescription) },
+			{
+				label: 'Specs & actives documented',
+				ok: hasActives || Boolean(productSummary || productDescription)
+			},
 			{ label: 'Direct storefront link', ok: Boolean(offer?.amazon_url) }
 		];
 	});
+
+	let seoTitle = $derived.by(() => {
+		if (!product) return 'Product Not Found — The Order Loft';
+		return (
+			product?.meta_title?.trim() ||
+			[product.title, product.brand].filter(Boolean).join(' — ') + ' — The Order Loft'
+		);
+	});
+
+	let seoDescription = $derived.by(() => {
+		if (!product) return '';
+		return (
+			product?.meta_description?.trim() ||
+			productSummary ||
+			productDescription ||
+			''
+		).slice(0, 160);
+	});
+
+	let canonicalUrl = $derived.by(() => {
+		const slug = product?.slug;
+		if (!slug) return '';
+		const origin = data?.origin || 'https://theorderloft.com';
+		return `${origin.replace(/\/+$/, '')}/products/${slug}`;
+	});
+
+	let primaryImage = $derived.by(() => {
+		if (!product) return '';
+		if (Array.isArray(product.images) && product.images.length > 0) {
+			return String(product.images[0] ?? '').trim();
+		}
+		return String(product.image_url ?? '').trim();
+	});
+
+	let productJsonLd = $derived.by(() => {
+		if (!product) return null;
+
+		const images =
+			Array.isArray(product.images) && product.images.length > 0
+				? product.images.map((u) => String(u ?? '').trim()).filter(Boolean)
+				: primaryImage
+					? [primaryImage]
+					: [];
+
+		const schema = {
+			'@context': 'https://schema.org',
+			'@type': 'Product',
+			name: product.title,
+			...(seoDescription ? { description: seoDescription } : {}),
+			...(product.id != null ? { sku: String(product.id) } : {}),
+			...(canonicalUrl ? { url: canonicalUrl } : {}),
+			...(images.length > 0 ? { image: images } : {}),
+			...(product.brand ? { brand: { '@type': 'Brand', name: product.brand } } : {})
+		};
+
+		if (offer && offer.price != null && offer.price !== '') {
+			const isInStock =
+				product.availability === 'BOTH' ||
+				(activeRegion === 'IN' && product.availability === 'IN_ONLY') ||
+				(activeRegion === 'US' && product.availability === 'US_ONLY') ||
+				!product.availability;
+
+			schema.offers = {
+				'@type': 'Offer',
+				price: String(offer.price),
+				priceCurrency: offer.currency || (activeRegion === 'US' ? 'USD' : 'INR'),
+				availability: isInStock
+					? 'https://schema.org/InStock'
+					: 'https://schema.org/OutOfStock',
+				...(offer.amazon_url ? { url: offer.amazon_url } : {})
+			};
+		}
+
+		return schema;
+	});
+
+	let jsonLdScript = $derived(
+		productJsonLd ? JSON.stringify(productJsonLd).replace(/</g, '\\u003c') : ''
+	);
 
 	function detectAudience(item) {
 		const text = [
@@ -296,7 +400,9 @@
 			return sameCat.slice(0, 4);
 		}
 
-		const sameCatAndAudience = sameCat.filter((item) => detectAudience(item) === currentAudience);
+		const sameCatAndAudience = sameCat.filter(
+			(item) => detectAudience(item) === currentAudience
+		);
 		return (sameCatAndAudience.length > 0 ? sameCatAndAudience : sameCat).slice(0, 4);
 	});
 
@@ -310,7 +416,27 @@
 </script>
 
 <svelte:head>
-	<title>{product ? `${product.title} — The Order Loft` : 'Product Not Found — The Order Loft'}</title>
+	<title>{seoTitle}</title>
+	{#if seoDescription}
+		<meta name="description" content={seoDescription} />
+	{/if}
+	{#if canonicalUrl}
+		<link rel="canonical" href={canonicalUrl} />
+	{/if}
+	<meta property="og:type" content="product" />
+	<meta property="og:title" content={seoTitle} />
+	{#if seoDescription}
+		<meta property="og:description" content={seoDescription} />
+	{/if}
+	{#if canonicalUrl}
+		<meta property="og:url" content={canonicalUrl} />
+	{/if}
+	{#if primaryImage}
+		<meta property="og:image" content={primaryImage} />
+	{/if}
+	{#if jsonLdScript}
+		{@html `<script type="application/ld+json">${jsonLdScript}</script>`}
+	{/if}
 </svelte:head>
 
 <section class="min-h-screen w-full overflow-x-clip text-[#eef2ec]">
@@ -378,7 +504,7 @@
 									>
 										Highlights
 									</button>
-									
+
 									<button
 										type="button"
 										role="tab"
@@ -399,7 +525,7 @@
 									>
 										IN vs US
 									</button>
-									<button
+									<!-- <button
 										type="button"
 										role="tab"
 										aria-selected={activeTab === 'fit'}
@@ -408,7 +534,7 @@
 										class:glass-tab--active={activeTab === 'fit'}
 									>
 										Fit Check
-									</button>
+									</button> -->
 								</div>
 								<span class="text-[10px] font-semibold uppercase tracking-wider text-[#9aa696]">
 									{storeLabel}
@@ -509,7 +635,6 @@
 										Out of Stock ({activeRegion})
 									{/if}
 								</span>
-								
 							</div>
 
 							<div class="flex items-center gap-2">
@@ -590,30 +715,30 @@
 								</div>
 							{/if}
 						</div>
-							{#if gallery.length > 1}
-								<div class="mt-4 flex max-w-full flex-wrap items-center justify-center gap-2.5 sm:mt-5 sm:gap-3">
-									{#each gallery as slide, i}
-										<button
-											type="button"
-											onclick={() => {
-												activeThumb = i;
-											}}
-											class="glass-thumb flex h-12 w-14 items-center justify-center overflow-hidden rounded-xl p-1 outline-none transition"
-											class:glass-thumb--active={activeThumb === i}
-											aria-pressed={activeThumb === i}
-											aria-label={`View image ${i + 1}`}
-										>
-											<img
-												src={slide.src}
-												alt=""
-												onerror={() => markBroken(slide.src)}
-												class="h-full w-full rounded-lg object-cover"
-												style={`filter: ${slide.preset.filter};`}
-											/>
-										</button>
-									{/each}
-								</div>
-							{/if}
+						{#if gallery.length > 1}
+							<div class="mt-4 flex max-w-full flex-wrap items-center justify-center gap-2.5 sm:mt-5 sm:gap-3">
+								{#each gallery as slide, i}
+									<button
+										type="button"
+										onclick={() => {
+											activeThumb = i;
+										}}
+										class="glass-thumb flex h-12 w-14 items-center justify-center overflow-hidden rounded-xl p-1 outline-none transition"
+										class:glass-thumb--active={activeThumb === i}
+										aria-pressed={activeThumb === i}
+										aria-label={`View image ${i + 1}`}
+									>
+										<img
+											src={slide.src}
+											alt=""
+											onerror={() => markBroken(slide.src)}
+											class="h-full w-full rounded-lg object-cover"
+											style={`filter: ${slide.preset.filter};`}
+										/>
+									</button>
+								{/each}
+							</div>
+						{/if}
 					</div>
 				</div>
 			</section>
