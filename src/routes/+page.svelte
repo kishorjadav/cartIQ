@@ -24,8 +24,38 @@
 	let products = $derived(Array.isArray(data?.products) ? data.products : []);
 	let rawCategories = $derived(Array.isArray(data?.categories) ? data.categories : []);
 
-	let heroFeatured = $derived(products[0] ?? null);
-	let spotlightProduct = $derived(products[1] ?? products[0] ?? null);
+	function productMatchesRegion(product, regionCode) {
+		if (!product) return false;
+		const code = regionCode === 'US' ? 'US' : 'IN';
+		const oppCode = code === 'IN' ? 'US' : 'IN';
+
+		const avail = String(
+			product.availability ?? product.region_availability ?? product.region ?? ''
+		)
+			.trim()
+			.toUpperCase();
+
+		if (avail === `${oppCode}_ONLY` || avail === oppCode) return false;
+		if (avail === `${code}_ONLY` || avail === code) return true;
+
+		const offer = product.offers?.[code] ?? null;
+		const hasOffer = offer != null && (offer.price != null || Boolean(offer.amazon_url));
+		if (hasOffer) return true;
+
+		if (product.offers && typeof product.offers === 'object') {
+			const oppOffer = product.offers[oppCode];
+			const hasOppOffer =
+				oppOffer != null && (oppOffer.price != null || Boolean(oppOffer.amazon_url));
+			if (hasOppOffer) return false;
+		}
+
+		return true;
+	}
+
+	let regionProducts = $derived(products.filter((p) => productMatchesRegion(p, activeRegion)));
+
+	let heroFeatured = $derived(regionProducts[0] ?? null);
+	let spotlightProduct = $derived(regionProducts[1] ?? regionProducts[0] ?? null);
 
 	function normText(v) {
 		return String(v ?? '')
@@ -185,7 +215,7 @@
 	}
 
 	let filteredProducts = $derived(
-		products.filter((p) => {
+		regionProducts.filter((p) => {
 			if (activeCategoryNode) {
 				if (!productMatchesNode(p, activeCategoryNode)) return false;
 			} else if (selectedPath.length > 0) {
@@ -211,8 +241,10 @@
 	$effect(() => {
 		const _pathKey = selectedPath.join('/');
 		const _q = searchQuery;
+		const _reg = activeRegion;
 		void _pathKey;
 		void _q;
+		void _reg;
 		currentPage = 1;
 	});
 
@@ -357,9 +389,6 @@
 					<div class="space-y-1.5">
 						<p class="text-xs font-bold uppercase tracking-wider text-[#9aa696]">Daily Spotlight</p>
 						<h3 class="text-lg font-extrabold text-[#eef2ec]">{spotlightProduct.title}</h3>
-						<!-- <p class="max-w-md text-xs text-[#9aa696]">
-							{spotlightProduct.summary || 'Lightweight hydration built for humid and indoor routines.'}
-						</p> -->
 					</div>
 					<div class="flex shrink-0 items-center gap-3">
 						{#if spotlightProduct.offers?.[activeRegion]?.price != null}

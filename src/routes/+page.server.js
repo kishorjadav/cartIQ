@@ -25,11 +25,24 @@ function normalizeOffers(offersMap) {
 }
 
 /**
+ * @param {any} offer
+ */
+function hasValidOffer(offer) {
+	if (!offer || typeof offer !== 'object') return false;
+	const hasPrice = offer.price != null && offer.price !== '' && Number.isFinite(Number(offer.price));
+	const hasUrl = Boolean(String(offer.amazon_url ?? '').trim());
+	return hasPrice || hasUrl;
+}
+
+/**
  * @param {Array<{ id: number | string, parent_id: number | string | null }>} categories
  * @param {number | string} rootId
  * @returns {number[]}
  */
 function getDescendantCategoryIds(categories, rootId) {
+	const rootNum = Number(rootId);
+	if (!Number.isFinite(rootNum)) return [];
+
 	const childrenByParent = new Map();
 	for (const cat of categories) {
 		const key = cat.parent_id == null ? null : Number(cat.parent_id);
@@ -37,7 +50,6 @@ function getDescendantCategoryIds(categories, rootId) {
 		childrenByParent.get(key).push(Number(cat.id));
 	}
 
-	const rootNum = Number(rootId);
 	const ids = new Set([rootNum]);
 	const queue = [rootNum];
 	while (queue.length > 0) {
@@ -53,11 +65,18 @@ function getDescendantCategoryIds(categories, rootId) {
 }
 
 /** @type {import('./$types').PageServerLoad} */
-export async function load({ url, locals }) {
+export async function load({ url, locals, cookies }) {
+	const origin = url.origin;
+	const cookieRegion = (cookies.get('cartiq_region') || '').trim().toUpperCase();
+	const activeRegion = cookieRegion === 'US' ? 'US' : 'IN';
+	const oppRegion = activeRegion === 'IN' ? 'US' : 'IN';
+
 	const sql = getSql();
 	if (!sql) {
 		return {
 			connected: false,
+			origin,
+			region: activeRegion,
 			categories: [],
 			products: [],
 			isAdmin: Boolean(locals?.isAdmin),
@@ -89,6 +108,7 @@ export async function load({ url, locals }) {
 				p.title,
 				p.brand,
 				p.summary,
+				p.availability,
 				p.image_url,
 				p.gallery_urls,
 				p.skin_types,
@@ -123,6 +143,7 @@ export async function load({ url, locals }) {
 				p.title,
 				p.brand,
 				p.summary,
+				p.availability,
 				p.image_url,
 				p.gallery_urls,
 				p.skin_types,
@@ -160,6 +181,21 @@ export async function load({ url, locals }) {
 
 	const products = productRows
 		.filter((row) => {
+			const avail = String(row.availability ?? '').trim().toUpperCase();
+			if (avail === `${oppRegion}_ONLY` || avail === oppRegion) {
+				return false;
+			}
+
+			const offers = normalizeOffers(row.offers_map);
+			const hasActiveOffer = hasValidOffer(offers[activeRegion]);
+			const hasOppOffer = hasValidOffer(offers[oppRegion]);
+
+			if (avail === `${activeRegion}_ONLY` || avail === activeRegion) {
+				// explicitly allowed for active region
+			} else if (!hasActiveOffer && hasOppOffer) {
+				return false;
+			}
+
 			if (allowedCategoryIds && !allowedCategoryIds.has(Number(row.category_id))) {
 				return false;
 			}
@@ -206,6 +242,8 @@ export async function load({ url, locals }) {
 
 	return {
 		connected: true,
+		origin,
+		region: activeRegion,
 		categories: categoryRows,
 		products,
 		isAdmin: Boolean(locals?.isAdmin),
