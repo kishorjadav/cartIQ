@@ -21,7 +21,6 @@ function parseBenefits(val) {
 		let raw = String(val).trim();
 		if (!raw) return [];
 
-		// Unwrap double-encoded JSON strings if stored as a quoted string
 		for (let i = 0; i < 2; i++) {
 			if (
 				(raw.startsWith('"') && raw.endsWith('"')) ||
@@ -99,10 +98,42 @@ function normalizeOffers(offersMap) {
 	};
 }
 
-export async function load({ params }) {
+function hasValidOffer(offer) {
+	if (!offer || typeof offer !== 'object') return false;
+	const hasPrice = offer.price != null && offer.price !== '' && Number.isFinite(Number(offer.price));
+	const hasUrl = Boolean(String(offer.amazon_url ?? '').trim());
+	return hasPrice || hasUrl;
+}
+
+function isAvailableForRegion(row, offers, activeRegion) {
+	const oppRegion = activeRegion === 'IN' ? 'US' : 'IN';
+	const avail = String(row?.availability ?? '').trim().toUpperCase();
+
+	if (avail === `${oppRegion}_ONLY` || avail === oppRegion) {
+		return false;
+	}
+	if (avail === `${activeRegion}_ONLY` || avail === activeRegion) {
+		return true;
+	}
+
+	const hasActiveOffer = hasValidOffer(offers?.[activeRegion]);
+	const hasOppOffer = hasValidOffer(offers?.[oppRegion]);
+
+	if (!hasActiveOffer && hasOppOffer) {
+		return false;
+	}
+
+	return true;
+}
+
+export async function load({ params, cookies, url }) {
+	const origin = url.origin;
+	const cookieRegion = (cookies.get('cartiq_region') || '').trim().toUpperCase();
+	const activeRegion = cookieRegion === 'US' ? 'US' : 'IN';
+
 	const sql = getSql();
 	if (!sql) {
-		return { product: null, related: [] };
+		return { product: null, related: [], origin, region: activeRegion };
 	}
 
 	const slugOrId = String(params.slug || '').trim();
@@ -199,6 +230,11 @@ export async function load({ params }) {
 		throw error(404, 'Product not found');
 	}
 
+	const productOffers = normalizeOffers(productRow.offers_map);
+	if (!isAvailableForRegion(productRow, productOffers, activeRegion)) {
+		throw error(404, 'Product not available in this region');
+	}
+
 	const relatedRows = await sql`
 		SELECT
 			p.id,
@@ -232,7 +268,7 @@ export async function load({ params }) {
 		ORDER BY
 			CASE WHEN p.category_id = ${productRow.category_id} THEN 0 ELSE 1 END,
 			p.id DESC
-		LIMIT 8
+		LIMIT 24
 	`;
 
 	const galleryArr = parseList(productRow.gallery_urls);
@@ -249,13 +285,16 @@ export async function load({ params }) {
 		skin_types: parseList(productRow.skin_types),
 		concerns: parseList(productRow.concerns),
 		actives: parseList(productRow.actives),
-		offers: normalizeOffers(productRow.offers_map)
+		offers: productOffers
 	};
 
-	const related = relatedRows.map((row) => ({
-		...row,
-		offers: normalizeOffers(row.offers_map)
-	}));
+	const related = relatedRows
+		.map((row) => ({
+			...row,
+			offers: normalizeOffers(row.offers_map)
+		}))
+		.filter((item) => isAvailableForRegion(item, item.offers, activeRegion))
+		.slice(0, 8);
 
-	return { product, related };
+	return { product, related, origin, region: activeRegion };
 }

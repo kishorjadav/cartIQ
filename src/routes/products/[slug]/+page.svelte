@@ -26,7 +26,45 @@
 	let usOffer = $derived(product?.offers?.US ?? null);
 	let offer = $derived(product?.offers?.[activeRegion] ?? null);
 	let altOffer = $derived(product?.offers?.[altRegion] ?? null);
-	let related = $derived(Array.isArray(data?.related) ? data.related : []);
+
+	function hasValidOffer(itemOffer) {
+		if (!itemOffer || typeof itemOffer !== 'object') return false;
+		const hasPrice =
+			itemOffer.price != null &&
+			itemOffer.price !== '' &&
+			Number.isFinite(Number(itemOffer.price));
+		const hasUrl = Boolean(String(itemOffer.amazon_url ?? '').trim());
+		return hasPrice || hasUrl;
+	}
+
+	function productMatchesRegion(item, regionCode) {
+		if (!item) return false;
+		const code = regionCode === 'US' ? 'US' : 'IN';
+		const oppCode = code === 'IN' ? 'US' : 'IN';
+
+		const avail = String(
+			item.availability ?? item.region_availability ?? item.region ?? ''
+		)
+			.trim()
+			.toUpperCase();
+
+		if (avail === `${oppCode}_ONLY` || avail === oppCode) return false;
+		if (avail === `${code}_ONLY` || avail === code) return true;
+
+		const activeHasOffer = hasValidOffer(item.offers?.[code]);
+		const oppHasOffer = hasValidOffer(item.offers?.[oppCode]);
+
+		if (activeHasOffer) return true;
+		if (oppHasOffer) return false;
+
+		return true;
+	}
+
+	let related = $derived(
+		(Array.isArray(data?.related) ? data.related : []).filter((item) =>
+			productMatchesRegion(item, activeRegion)
+		)
+	);
 
 	let isSaved = $derived(product?.id != null ? savedIds.has(product.id) : false);
 
