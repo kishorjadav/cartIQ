@@ -135,6 +135,83 @@ function scoreKeyword(kw, serp) {
 	return Math.round(compScore + volScore + serpsScore);
 }
 
+function normalizeBulletDescription(raw) {
+	const text = String(raw ?? '').trim();
+	if (!text) return '';
+
+	const lines = text
+		.replace(/\r\n/g, '\n')
+		.split(/\n+/)
+		.map((line) =>
+			line
+				.replace(/^\s*(?:[-•*]+|\d+[.)])\s*/g, '')
+				.replace(/\*\*/g, '')
+				.trim()
+		)
+		.filter(Boolean);
+
+	return lines
+		.map((line) => {
+			const idx = line.indexOf(':');
+			if (idx > 0 && idx < 60) {
+				const label = line.slice(0, idx).trim();
+				const rest = line.slice(idx + 1).trim();
+				return `${label}: ${rest}`;
+			}
+			return line;
+		})
+		.join('\n');
+}
+
+function normalizeBenefits(rawBenefits, fallbackDescription = '') {
+	const list = Array.isArray(rawBenefits)
+		? rawBenefits
+		: String(rawBenefits ?? '').split(/\r?\n+/);
+
+	const cleaned = list
+		.map((b) =>
+			String(b ?? '')
+				.replace(/^\s*(?:[-•*✓]+|\d+[.)])\s*/g, '')
+				.replace(/\*\*/g, '')
+				.replace(/,\s*/g, ' ')
+				.replace(/\s+/g, ' ')
+				.trim()
+		)
+		.filter(Boolean);
+
+	const deduped = [];
+	const seen = new Set();
+	for (const item of cleaned) {
+		const key = item.toLowerCase();
+		if (!seen.has(key)) {
+			seen.add(key);
+			deduped.push(item);
+		}
+	}
+
+	if (deduped.length >= 6) return deduped.slice(0, 10);
+
+	// Top up from bullet labels in description only if needed, without inventing specs
+	const labelFallback = normalizeBulletDescription(fallbackDescription)
+		.split('\n')
+		.map((line) => {
+			const idx = line.indexOf(':');
+			return idx > 0 && idx < 60 ? line.slice(0, idx).trim() : '';
+		})
+		.filter(Boolean);
+
+	for (const label of labelFallback) {
+		const key = label.toLowerCase();
+		if (!seen.has(key)) {
+			seen.add(key);
+			deduped.push(label);
+		}
+		if (deduped.length >= 6) break;
+	}
+
+	return deduped.slice(0, 10);
+}
+
 export async function POST({ request, url }) {
 	const {
 		productName,
@@ -267,7 +344,7 @@ Return ONLY JSON:
 	const targetKeywords = enriched.map((k) => k.keyword);
 
 	const generated = await callGeminiJson(`
-Write SEO product catalog fields grounded strictly in Details.
+Write rich, thorough SEO product catalog fields grounded strictly in Details.
 Product: ${productName.trim()}
 Details: ${rawDetails.trim()}
 
@@ -277,13 +354,14 @@ ${JSON.stringify(targetKeywords)}
 
 Also include the top 2-3 keywords in "title" and "summary".
 Rules:
-- Keep every factual claim grounded in Details (never invent ratings, prices, or specs).
-- No commas inside individual "benefits" strings.
+- Keep every factual claim grounded in Details (never invent ratings, clinical claims, prices, or specs not supported by Details).
+- Format "description" as 6 to 8 thorough, newline-separated bullet lines using "Short Title: 2-3 detailed sentences explaining texture, usage, fit, and buyer value." (NO markdown asterisks, NO HTML tags, NO leading dashes).
+- Provide 6 to 10 concise, specific items in "benefits" covering distinct angles (texture, finish, key ingredients/specs, routine fit, compatibility, value). No commas inside individual "benefits" strings.
 Return ONLY JSON:
 {"title":"","brand":"","slug":"","meta_title":"","meta_description":"","summary":"","description":"","skin_types":"","concerns":"","actives":"","benefits":[]}
 `);
 
-	let description = String(generated?.description ?? '').trim();
+	let description = normalizeBulletDescription(generated?.description ?? '');
 
 	const missingKeywords = targetKeywords.filter(
 		(kw) => !description.toLowerCase().includes(String(kw).toLowerCase())
@@ -291,15 +369,17 @@ Return ONLY JSON:
 
 	if (missingKeywords.length > 0 && description) {
 		const patched = await callGeminiJson(`
-Rewrite or append 1-2 short, natural sentences to this product description so it includes these missing keywords without keyword stuffing or inventing specs:
+Expand or add bullet lines in this product description so it includes these missing keywords naturally without keyword stuffing or inventing specs.
+Keep 6 to 8 newline-separated "Label: 2-3 detailed sentences" bullets (no markdown asterisks, no HTML).
 Missing Keywords: ${JSON.stringify(missingKeywords)}
-Current Description: ${description}
+Current Description:
+${description}
 Source Details: ${rawDetails.trim()}
 
 Return ONLY JSON: {"description":""}
 `);
 		if (patched?.description?.trim()) {
-			description = patched.description.trim();
+			description = normalizeBulletDescription(patched.description.trim());
 		}
 	}
 
@@ -307,9 +387,7 @@ Return ONLY JSON: {"description":""}
 		description.toLowerCase().includes(String(kw).toLowerCase())
 	);
 
-	const benefits = Array.isArray(generated?.benefits)
-		? generated.benefits.map((b) => String(b).replace(/,\s*/g, ' ').trim()).filter(Boolean)
-		: [];
+	const benefits = normalizeBenefits(generated?.benefits, description);
 
 	const slug = String(generated?.slug || productName)
 		.toLowerCase()
