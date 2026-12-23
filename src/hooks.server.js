@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { redirect } from '@sveltejs/kit';
 import { dev } from '$app/environment';
 import { env } from '$env/dynamic/private';
 
@@ -54,6 +55,10 @@ function detectRegionFromRequest(event) {
 }
 
 export async function handle({ event, resolve }) {
+	if (event.url.pathname === '/') {
+		throw redirect(307, '/home');
+	}
+
 	const token = event.cookies.get(ADMIN_COOKIE);
 	event.locals.isAdmin = verifyAdminToken(token);
 

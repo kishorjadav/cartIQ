@@ -14,13 +14,18 @@
 	--accent-mint: #c7f0b8;
 	--figma-radius-hero: 77px;
 	--figma-blur: 24px;
+
 }
 
 html,
 body {
-	background:
+	/* background:
 		radial-gradient(circle at 50% 18%, rgba(255, 255, 255, 0.03), transparent 55%),
-		linear-gradient(180deg, #1a2117 0%, #151b12 52%, #11160f 100%);
+		linear-gradient(180deg, #1a2117 0%, #151b12 52%, #11160f 100%); */
+	/* background:
+	radial-gradient(ellipse 64% 58% at 50% 44%, rgba(244, 224, 146, 0.32) 0%, rgba(216, 185, 76, 0) 72%),
+	linear-gradient(180deg, #dfbe52 0%, #d8b546 55%, #cca639 100%); */
+	background: #f6eee6;
 	color: var(--ink-primary);
 	min-height: 100vh;
 	overflow-x: hidden;
