@@ -1,5 +1,5 @@
-<script>
-  import BrumeCarousel from '$lib/components/BrumeCarousel.svelte';
+<!-- <script>
+  import BrumeCarousel from '$lib/components/Carousel.svelte';
 </script>
 
-<BrumeCarousel />
+<BrumeCarousel /> -->

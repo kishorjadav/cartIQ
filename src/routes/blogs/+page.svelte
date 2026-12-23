@@ -541,7 +541,7 @@
 						<option value="alpha-asc">Alphabetically, A-Z</option>
 						<option value="alpha-desc">Alphabetically, Z-A</option>
 						<option value="price-asc">Price, low to high</option>
-						<option value="price-desc">Price, high to low</option>
+						<option value="price-desc">Price, high to low</option> 
 					</select>
 				</div>
 			</div>
