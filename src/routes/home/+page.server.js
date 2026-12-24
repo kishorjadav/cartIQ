@@ -1,52 +1,5 @@
 import { getSql } from '$lib/server/db.js';
 
-export async function load() {
-	const sql = getSql();
-	if (!sql) {
-		return { carouselSlides: [] };
-	}
-
-	try {
-		const rows = await sql`
-			SELECT
-				id,
-				word,
-				title,
-				description AS "desc",
-				meta,
-				rating,
-				reviews,
-				tags,
-				price,
-				size,
-				batch,
-				tagline,
-				remaining,
-				theme,
-				bg_light AS "bgLight",
-				bg,
-				bg_deep AS "bgDeep",
-				accent,
-				bottle_type AS "bottleType",
-				bottle_color AS "bottleColor",
-				asset_kind AS "assetKind",
-				image,
-				callout,
-				dot_color AS "dotColor"
-			FROM carousel_slides
-			WHERE is_active = true
-			ORDER BY sort_order ASC
-		`;
-
-		return { carouselSlides: rows ?? [] };
-	} catch {
-		return { carouselSlides: [] };
-	}
-}
-
-
-//prodtc card code
-
 const FALLBACK_IMAGE =
 	'/carasol-imgs/vecteezy_luxury-spa-products-in-wicker-baskets-with-rolled-towel-and_56608467.png';
 
@@ -224,8 +177,51 @@ const PRODUCTS = [
 	}
 ];
 
-export function load() {
+export async function load() {
+	let carouselSlides = [];
+
+	const sql = getSql();
+	if (sql) {
+		try {
+			const rows = await sql`
+				SELECT
+					id,
+					word,
+					title,
+					description AS "desc",
+					meta,
+					rating,
+					reviews,
+					tags,
+					price,
+					size,
+					batch,
+					tagline,
+					remaining,
+					theme,
+					bg_light AS "bgLight",
+					bg,
+					bg_deep AS "bgDeep",
+					accent,
+					bottle_type AS "bottleType",
+					bottle_color AS "bottleColor",
+					asset_kind AS "assetKind",
+					image,
+					callout,
+					dot_color AS "dotColor"
+				FROM carousel_slides
+				WHERE is_active = true
+				ORDER BY sort_order ASC
+			`;
+
+			carouselSlides = rows ?? [];
+		} catch {
+			carouselSlides = [];
+		}
+	}
+
 	return {
+		carouselSlides,
 		products: PRODUCTS,
 		fallbackImage: FALLBACK_IMAGE
 	};
