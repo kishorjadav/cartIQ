@@ -13,33 +13,46 @@
 </svelte:head>
 
 <section
-	class="relative flex min-h-[calc(100vh-5rem)] items-center justify-center px-4 py-12"
-	style="background: radial-gradient(circle at 50% 18%, rgba(126, 152, 114, 0.14), transparent 58%);"
+	class="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-12 select-none"
+	style="background: radial-gradient(circle at 22% 18%, #F4D5B8 0%, transparent 48%), radial-gradient(circle at 82% 84%, #DCE6D8 0%, transparent 50%), #F5F2EC;"
 >
+	<!-- Subtle editorial watermark -->
 	<div
-		class="glass-card w-full max-w-md rounded-[28px] p-7 sm:p-8"
-		style="background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(226, 235, 222, 0.14); backdrop-filter: blur(22px); box-shadow: 0 28px 60px rgba(0, 0, 0, 0.48);"
+		class="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
+		aria-hidden="true"
 	>
-		<div class="mb-6">
-			<div class="mb-3 flex items-center justify-between gap-3">
+		<span
+			class="font-serif text-[20vw] font-semibold tracking-[0.14em] uppercase text-[#2c1f17] opacity-[0.035]"
+		>
+			ADMIN
+		</span>
+	</div>
+
+	<div
+		class="relative z-10 w-full max-w-md rounded-[28px] border border-[#2c1f17]/10 bg-[#FAF8F4]/90 p-7 shadow-[0_24px_60px_rgba(44,31,23,0.08)] backdrop-blur-xl sm:p-9"
+	>
+		<div class="mb-7">
+			<div class="mb-4 flex items-center justify-between gap-3">
 				<span
-					class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 text-[11px] font-medium uppercase tracking-[0.16em] text-[#cbd6c7]"
+					class="inline-flex items-center gap-2 rounded-full border border-[#2c1f17]/12 bg-white/80 px-3 py-1 text-[10px] font-semibold tracking-[0.16em] uppercase text-[#2c1f17]/80"
 				>
-					<span class="h-1.5 w-1.5 rounded-full bg-[#9bb88d]"></span>
+					<span class="h-1.5 w-1.5 rounded-full bg-[#4F8A5B]"></span>
 					Console Access
 				</span>
 
 				<a
 					href="/"
-					class="text-xs font-medium text-[#c5d1c1]/75 no-underline transition hover:text-[#f2f6f0]"
+					class="rounded-full border border-[#2c1f17]/12 bg-white/60 px-3 py-1 text-xs font-medium text-[#2c1f17]/75 no-underline transition hover:bg-white hover:text-[#2c1f17]"
 				>
 					← Storefront
 				</a>
 			</div>
 
-			<h1 class="text-2xl font-semibold tracking-tight text-[#f3f7f2]">Admin Login </h1>
-			<p class="mt-1.5 text-sm leading-relaxed text-[#c6d1c2]/75">
-				Manage categories, products, and multi-country Amazon links.
+			<h1 class="font-serif text-3xl font-medium tracking-tight text-[#2c1f17]">
+				Admin Login
+			</h1>
+			<p class="mt-2 text-sm leading-relaxed text-[#2c1f17]/65">
+				Manage carousel slides, products, and multi-country Amazon links.
 			</p>
 		</div>
 
@@ -52,14 +65,14 @@
 					submitting = false;
 				};
 			}}
-			class="space-y-4"
+			class="space-y-5"
 		>
 			<div>
 				<label
 					for="admin-password"
-					class="mb-2 block text-xs font-medium uppercase tracking-[0.12em] text-[#c5d1c1]/80"
+					class="mb-2 block text-[11px] font-semibold tracking-[0.14em] uppercase text-[#2c1f17]/70"
 				>
-					Admin password
+					Admin Password
 				</label>
 
 				<div class="relative flex items-center">
@@ -71,13 +84,13 @@
 						required
 						autocomplete="current-password"
 						placeholder="Enter admin password"
-						class="h-12 w-full rounded-2xl border border-white/15 bg-[#0f140d]/70 pl-4 pr-16 text-sm text-[#f3f7f2] placeholder-[#9aa896]/60 outline-none transition focus:border-[#a3be96]/70 focus:ring-2 focus:ring-[#9bb88d]/20"
+						class="h-12 w-full rounded-full border border-[#2c1f17]/15 bg-white pl-5 pr-20 text-sm text-[#2c1f17] placeholder-[#2c1f17]/35 outline-none transition focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
 					/>
 
 					<button
 						type="button"
 						onclick={() => (showPassword = !showPassword)}
-						class="absolute right-2.5 rounded-xl border border-white/10 bg-white/[0.05] px-2.5 py-1 text-xs font-medium text-[#d7e0d3] transition hover:bg-white/[0.12]"
+						class="absolute right-2 rounded-full border border-[#2c1f17]/12 bg-[#F5F2EC] px-3 py-1.5 text-xs font-medium text-[#2c1f17]/80 transition hover:bg-[#ECE7DE] hover:text-[#2c1f17]"
 					>
 						{showPassword ? 'Hide' : 'Show'}
 					</button>
@@ -87,20 +100,35 @@
 			{#if form?.error}
 				<div
 					role="alert"
-					class="rounded-2xl border border-rose-400/30 bg-rose-500/10 px-4 py-2.5 text-xs font-medium text-rose-200"
+					class="flex items-center gap-2.5 rounded-2xl border border-[#C77D72]/35 bg-[#F7E6E3] px-4 py-2.5 text-xs font-medium text-[#8C3B32]"
 				>
-					{form.error}
+					<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#C04C3E]"></span>
+					<span>{form.error}</span>
 				</div>
 			{/if}
 
 			<button
 				type="submit"
 				disabled={submitting}
-				class="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-full border border-[#c8d8c0]/25 bg-[#e6ede2] text-sm font-semibold text-[#151b12] transition hover:bg-[#f2f6f0] disabled:cursor-not-allowed disabled:opacity-60"
+				class="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#2c1f17] text-sm font-medium tracking-wide text-[#FAF8F4] shadow-[0_8px_20px_rgba(44,31,23,0.18)] transition hover:bg-[#1e1510] disabled:cursor-not-allowed disabled:opacity-60"
 			>
 				<span>{submitting ? 'Signing in...' : 'Sign In'}</span>
 				<span aria-hidden="true">→</span>
 			</button>
 		</form>
+
+		<!-- Subtle palette indicator matching your slide swatches -->
+		<div class="mt-7 flex items-center justify-between border-t border-[#2c1f17]/8 pt-4">
+			<span class="text-[11px] font-medium tracking-[0.1em] uppercase text-[#2c1f17]/45">
+				Protected Workspace
+			</span>
+			<div class="flex items-center gap-1.5" aria-hidden="true">
+				<span class="h-2.5 w-2.5 rounded-full bg-[#E7C19E]"></span>
+				<span class="h-2.5 w-2.5 rounded-full bg-[#E2BE47]"></span>
+				<span class="h-2.5 w-2.5 rounded-full bg-[#C2D4E6]"></span>
+				<span class="h-2.5 w-2.5 rounded-full bg-[#EBBBC8]"></span>
+				<span class="h-2.5 w-2.5 rounded-full bg-[#C2D1BC]"></span>
+			</div>
+		</div>
 	</div>
 </section>

@@ -1029,7 +1029,7 @@
 
 				<div class="flex items-center gap-3 pt-2">
 					<div class="flex items-baseline gap-1.5">
-						<span class="text-lg font-semibold tracking-tight">{active.price}</span>
+						<span class="text-lg font-semibold tracking-tight">₹ {active.price}</span>
 						<span class="text-[10px] opacity-55">{active.size}</span>
 					</div>
 					<!-- Buy control snippet (place where your Buy button lives inside Carousel.svelte) -->
@@ -1075,9 +1075,9 @@
 					
 				</div>
 
-				<div class="pt-0.5 text-[8.5px] font-medium uppercase tracking-[0.18em] opacity-50">
+				<!-- <div class="pt-0.5 text-[8.5px] font-medium uppercase tracking-[0.18em] opacity-50">
 					Free shipping over $50 · 30-day returns
-				</div>
+				</div> -->
 			</div>
 		{/key}
 	</div>

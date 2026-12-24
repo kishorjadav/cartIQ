@@ -59,29 +59,29 @@
 </svelte:head>
 
 <section
-	class="min-h-[calc(100vh-5rem)] px-4 py-8 sm:px-6 lg:px-8"
-	style="background: radial-gradient(circle at 50% 0%, rgba(126, 152, 114, 0.14), transparent 55%);"
+	class="relative min-h-screen w-full overflow-x-hidden px-4 py-8 text-[#2c1f17] sm:px-6 lg:px-8 mt-20"
+	style="background: radial-gradient(circle at 12% 8%, #F4D5B8 0%, transparent 42%), radial-gradient(circle at 88% 92%, #DCE6D8 0%, transparent 44%), #F5F2EC;"
 >
-	<div class="mx-auto max-w-6xl space-y-6">
+	<div class="relative z-10 mx-auto max-w-6xl space-y-6">
 		<!-- Header -->
 		<div class="flex flex-wrap items-end justify-between gap-4">
 			<div>
-				<div class="mb-2 flex items-center gap-2.5">
+				<div class="mb-2 flex flex-wrap items-center gap-2.5">
 					<span
-						class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 text-[11px] font-medium uppercase tracking-[0.16em] text-[#cbd6c7]"
+						class="inline-flex items-center gap-2 rounded-full border border-[#2c1f17]/12 bg-white/75 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#2c1f17]/75"
 					>
-						<span class="h-1.5 w-1.5 rounded-full bg-[#9bb88d]"></span>
+						<span class="h-1.5 w-1.5 rounded-full bg-[#4F8A5B]"></span>
 						Taxonomy
 					</span>
-					<span class="text-xs text-[#c5d1c1]/65">
+					<span class="text-xs font-medium text-[#2c1f17]/60">
 						{data?.connected ? 'Connected to Neon Postgres' : 'Offline preview'} · {(data?.categories ?? []).length} total
 					</span>
 				</div>
 
-				<h1 class="text-2xl font-semibold tracking-tight text-[#f3f7f2] sm:text-3xl">
+				<h1 class="font-serif text-3xl font-medium tracking-tight text-[#2c1f17] sm:text-4xl">
 					Categories &amp; Sub-Categories
 				</h1>
-				<p class="mt-1 text-sm text-[#c6d1c2]/75">
+				<p class="mt-1.5 text-sm text-[#2c1f17]/65">
 					Create main categories, sub-categories (e.g. Men, Women), and nested items (e.g. Wallet, Shoes, Watches).
 				</p>
 			</div>
@@ -89,7 +89,7 @@
 			<div class="flex flex-wrap items-center gap-2.5">
 				<a
 					href="/admin/products"
-					class="inline-flex h-10 items-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-4 text-xs font-medium text-[#e6ede2] no-underline transition hover:border-white/25 hover:bg-white/[0.1]"
+					class="inline-flex h-10 items-center gap-2 rounded-full border border-[#2c1f17]/15 bg-white/75 px-4 text-xs font-medium text-[#2c1f17]/80 no-underline backdrop-blur-md transition hover:bg-white hover:text-[#2c1f17]"
 				>
 					<span aria-hidden="true">←</span>
 					<span>Manage Products</span>
@@ -101,20 +101,22 @@
 		{#if form?.error}
 			<div
 				role="alert"
-				class="rounded-2xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200 backdrop-blur-md"
+				class="flex items-center gap-2.5 rounded-2xl border border-[#C77D72]/35 bg-[#F7E6E3] px-4 py-3 text-sm font-medium text-[#8C3B32]"
 			>
-				{form.error}
+				<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#C04C3E]"></span>
+				<span>{form.error}</span>
 			</div>
 		{:else if form?.success}
 			<div
 				role="status"
-				class="rounded-2xl border border-[#9bb88d]/35 bg-[#9bb88d]/12 px-4 py-3 text-sm text-[#dce9d5] backdrop-blur-md"
+				class="flex items-center gap-2.5 rounded-2xl border border-[#4F8A5B]/25 bg-[#DCE6D8]/75 px-4 py-3 text-sm font-medium text-[#2c1f17]"
 			>
-				Category hierarchy updated.
+				<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#4F8A5B]"></span>
+				<span>Category hierarchy updated.</span>
 			</div>
 		{/if}
 
-		<!-- Create Category Glass Card -->
+		<!-- Create Category Card -->
 		<form
 			method="POST"
 			action="?/create"
@@ -130,13 +132,13 @@
 					}
 				};
 			}}
-			class="rounded-[24px] border border-white/12 bg-white/[0.04] p-5 shadow-[0_24px_50px_rgba(0,0,0,0.38)] backdrop-blur-xl sm:p-6"
+			class="rounded-[28px] border border-[#2c1f17]/10 bg-[#FAF8F4]/90 p-5 shadow-[0_20px_50px_rgba(44,31,23,0.06)] backdrop-blur-xl sm:p-6"
 		>
 			<div class="grid grid-cols-1 gap-4 md:grid-cols-12 md:items-end">
 				<div class="md:col-span-4">
 					<label
 						for="cat-name"
-						class="mb-2 block text-[11px] font-medium uppercase tracking-[0.14em] text-[#c5d1c1]/75"
+						class="mb-2 block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#2c1f17]/70"
 					>
 						Category Name
 					</label>
@@ -147,14 +149,14 @@
 						required
 						bind:value={name}
 						placeholder="e.g. Wallet or Shoes"
-						class="h-11 w-full rounded-2xl border border-white/12 bg-[#0f140d]/75 px-4 text-sm text-[#f3f7f2] placeholder-[#9aa896]/55 outline-none transition focus:border-[#9bb88d]/70 focus:ring-2 focus:ring-[#9bb88d]/20"
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm text-[#2c1f17] placeholder-[#2c1f17]/35 outline-none transition focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
 					/>
 				</div>
 
 				<div class="md:col-span-4">
 					<label
 						for="cat-parent"
-						class="mb-2 block text-[11px] font-medium uppercase tracking-[0.14em] text-[#c5d1c1]/75"
+						class="mb-2 block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#2c1f17]/70"
 					>
 						Parent Category
 					</label>
@@ -162,11 +164,11 @@
 						id="cat-parent"
 						name="parent_id"
 						bind:value={parentId}
-						class="h-11 w-full rounded-2xl border border-white/12 bg-[#0f140d]/75 px-3.5 text-sm text-[#f3f7f2] outline-none transition focus:border-[#9bb88d]/70 focus:ring-2 focus:ring-[#9bb88d]/20"
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm text-[#2c1f17] outline-none transition focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
 					>
-						<option value="" class="bg-[#151b12] text-[#f3f7f2]">None (Main Category)</option>
+						<option value="">None (Main Category)</option>
 						{#each parentOptions as opt (opt.id)}
-							<option value={opt.id} class="bg-[#151b12] text-[#f3f7f2]">
+							<option value={opt.id}>
 								{opt.parent_name ? `${opt.parent_name} › ${opt.name}` : opt.name}
 							</option>
 						{/each}
@@ -176,7 +178,7 @@
 				<div class="md:col-span-2">
 					<label
 						for="cat-slug"
-						class="mb-2 block text-[11px] font-medium uppercase tracking-[0.14em] text-[#c5d1c1]/75"
+						class="mb-2 block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#2c1f17]/70"
 					>
 						Slug (optional)
 					</label>
@@ -186,7 +188,7 @@
 						type="text"
 						bind:value={slug}
 						placeholder="dress-men-wallet"
-						class="h-11 w-full rounded-2xl border border-white/12 bg-[#0f140d]/75 px-3.5 text-sm text-[#f3f7f2] placeholder-[#9aa896]/55 outline-none transition focus:border-[#9bb88d]/70 focus:ring-2 focus:ring-[#9bb88d]/20"
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm text-[#2c1f17] placeholder-[#2c1f17]/35 outline-none transition focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
 					/>
 				</div>
 
@@ -194,7 +196,7 @@
 					<button
 						type="submit"
 						disabled={creating}
-						class="inline-flex h-11 w-full items-center justify-center rounded-full border border-[#c8d8c0]/25 bg-[#e6ede2] px-5 text-sm font-semibold text-[#151b12] transition hover:bg-[#f2f6f0] disabled:cursor-not-allowed disabled:opacity-60"
+						class="inline-flex h-11 w-full cursor-pointer items-center justify-center rounded-full bg-[#2c1f17] px-5 text-sm font-medium tracking-wide text-[#FAF8F4] shadow-[0_8px_20px_rgba(44,31,23,0.16)] transition hover:bg-[#1e1510] disabled:cursor-not-allowed disabled:opacity-55"
 					>
 						{creating ? 'Adding...' : 'Add Category'}
 					</button>
@@ -204,12 +206,14 @@
 
 		<!-- Hierarchy Table -->
 		<div
-			class="overflow-hidden rounded-[24px] border border-white/12 bg-white/[0.035] shadow-[0_24px_50px_rgba(0,0,0,0.4)] backdrop-blur-xl"
+			class="overflow-hidden rounded-[28px] border border-[#2c1f17]/10 bg-[#FAF8F4]/90 shadow-[0_20px_50px_rgba(44,31,23,0.06)] backdrop-blur-xl"
 		>
 			<div class="overflow-x-auto">
 				<table class="w-full border-collapse text-left text-sm">
 					<thead>
-						<tr class="border-b border-white/10 bg-white/[0.03] text-[11px] font-medium uppercase tracking-[0.14em] text-[#b9c6b4]/75">
+						<tr
+							class="border-b border-[#2c1f17]/10 bg-[#F5F2EC]/80 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#2c1f17]/60"
+						>
 							<th class="px-5 py-3.5">Hierarchy</th>
 							<th class="px-4 py-3.5">Slug</th>
 							<th class="px-4 py-3.5">Sub-Cats</th>
@@ -217,17 +221,17 @@
 							<th class="px-5 py-3.5 text-right">Action</th>
 						</tr>
 					</thead>
-					<tbody class="divide-y divide-white/[0.07]">
+					<tbody class="divide-y divide-[#2c1f17]/8">
 						{#if treeRows.length === 0}
 							<tr>
-								<td colspan="5" class="px-5 py-10 text-center text-sm text-[#c5d1c1]/65">
+								<td colspan="5" class="px-5 py-10 text-center text-sm text-[#2c1f17]/55">
 									No categories yet. Add a main category above to get started.
 								</td>
 							</tr>
 						{:else}
 							{#each treeRows as row (row.id)}
 								{@const hasChildren = (row.subcat_count ?? 0) > 0 || (row.product_count ?? 0) > 0}
-								<tr class="transition hover:bg-white/[0.04]">
+								<tr class="transition hover:bg-white/60">
 									<td class="px-5 py-3.5">
 										<div
 											class="flex items-center gap-2.5"
@@ -235,27 +239,27 @@
 										>
 											{#if row.depth === 0}
 												<span
-													class="rounded-full border border-[#9bb88d]/30 bg-[#9bb88d]/12 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#c7dec0]"
+													class="rounded-full border border-[#2c1f17]/12 bg-[#DCE6D8]/75 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#2c1f17]"
 												>
 													Main
 												</span>
-												<span class="font-semibold text-[#f3f7f2]">{row.name}</span>
+												<span class="font-semibold text-[#2c1f17]">{row.name}</span>
 											{:else}
-												<span class="select-none text-xs text-[#9bb88d]/60" aria-hidden="true">↳</span>
-												<span class="font-medium text-[#e3ece0]">{row.name}</span>
+												<span class="select-none text-xs text-[#2c1f17]/40" aria-hidden="true">↳</span>
+												<span class="font-medium text-[#2c1f17]/85">{row.name}</span>
 											{/if}
 										</div>
 									</td>
 
-									<td class="px-4 py-3.5 font-mono text-xs text-[#b5c2b0]/75">
+									<td class="px-4 py-3.5 font-mono text-xs text-[#2c1f17]/60">
 										{row.slug}
 									</td>
 
-									<td class="px-4 py-3.5 tabular-nums text-[#d5dfd1]">
+									<td class="px-4 py-3.5 tabular-nums text-[#2c1f17]/75">
 										{row.subcat_count > 0 ? row.subcat_count : '—'}
 									</td>
 
-									<td class="px-4 py-3.5 tabular-nums text-[#d5dfd1]">
+									<td class="px-4 py-3.5 tabular-nums text-[#2c1f17]/75">
 										{row.product_count ?? 0}
 									</td>
 
@@ -279,7 +283,7 @@
 												title={hasChildren
 													? 'Remove sub-categories and products first'
 													: `Delete ${row.name}`}
-												class="inline-flex h-8 items-center rounded-full border border-rose-400/25 bg-rose-500/10 px-3.5 text-xs font-medium text-rose-200 transition hover:border-rose-400/45 hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/[0.03] disabled:text-[#9aa896]/40"
+												class="inline-flex h-8 cursor-pointer items-center rounded-full border border-[#C77D72]/30 bg-[#F7E6E3]/80 px-3.5 text-xs font-medium text-[#8C3B32] transition hover:bg-[#F7E6E3] disabled:cursor-not-allowed disabled:border-[#2c1f17]/10 disabled:bg-[#F5F2EC] disabled:text-[#2c1f17]/35"
 											>
 												{deletingId === row.id ? 'Deleting...' : 'Delete'}
 											</button>

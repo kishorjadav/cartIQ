@@ -125,199 +125,235 @@
 	}
 </script>
 
-<section class="mx-auto my-8 w-[min(1180px,calc(100%-1.5rem))] space-y-5">
-	<div class="flex flex-wrap items-center justify-between gap-3">
-		<div>
-			<h1 class="text-2xl font-black text-[#eef4ec]">Manage Treasure Of Memories</h1>
-			<p class="text-xs text-[#9eb09b]">
-				Neon Postgres · <code>memory_products</code> · {memories.length} total · India (₹) only
-			</p>
-		</div>
-		<div class="flex flex-wrap items-center gap-2">
-			<button
-				type="button"
-				on:click={openCreate}
-				class="rounded-full px-4 py-2 text-xs font-extrabold"
-				style="background: #8bc27a; color: #0f1510; cursor: pointer;"
-			>
-				+ Add Memory Item
-			</button>
-			<a
-				href="/gifts"
-				class="inline-flex h-10 items-center rounded-full border border-emerald-400/30 bg-emerald-500/10 px-4 text-xs font-medium text-emerald-100 no-underline transition hover:bg-emerald-500/20"
-			>
-				View Memory Studio →
-			</a>
-			<a
-				href="/admin/products"
-				class="inline-flex h-10 items-center rounded-full border border-white/15 bg-white/5 px-4 text-xs font-medium text-[#d8e8d2] no-underline transition hover:bg-white/10"
-			>
-				Catalog Products
-			</a>
-		</div>
-	</div>
+<section
+	class="relative min-h-screen w-full overflow-x-hidden px-4 py-8 text-[#2c1f17] sm:px-6 sm:py-10 mt-20"
+	style="background: radial-gradient(circle at 12% 8%, #F4D5B8 0%, transparent 42%), radial-gradient(circle at 88% 92%, #DCE6D8 0%, transparent 44%), #F5F2EC;"
+>
+	<div class="relative z-10 mx-auto w-[min(1180px,100%)] space-y-6">
+		<!-- Header & Actions -->
+		<div class="flex flex-wrap items-end justify-between gap-4">
+			<div>
+				<div
+					class="mb-2 inline-flex items-center gap-2 rounded-full border border-[#2c1f17]/12 bg-white/75 px-3 py-1 text-[10px] font-semibold tracking-[0.16em] uppercase text-[#2c1f17]/75"
+				>
+					<span class="h-1.5 w-1.5 rounded-full bg-[#4F8A5B]"></span>
+					Memory Studio
+				</div>
+				<h1 class="font-serif text-3xl font-medium tracking-tight text-[#2c1f17] sm:text-4xl">
+					Manage Treasure Of Memories
+				</h1>
+				<p class="mt-1 text-xs font-medium tracking-wide text-[#2c1f17]/60">
+					Neon Postgres · <code class="rounded bg-[#2c1f17]/8 px-1.5 py-0.5 font-mono text-[11px] text-[#2c1f17]">memory_products</code> · {memories.length} total · India (₹) only
+				</p>
+			</div>
 
-	{#if form?.error}
+			<div class="flex flex-wrap items-center gap-2">
+				<a
+					href="/admin/products"
+					class="inline-flex h-10 items-center rounded-full border border-[#2c1f17]/15 bg-white/75 px-4 text-xs font-medium text-[#2c1f17]/80 no-underline transition hover:bg-white hover:text-[#2c1f17]"
+				>
+					Catalog Products
+				</a>
+				<a
+					href="/gifts"
+					class="inline-flex h-10 items-center rounded-full border border-[#2c1f17]/15 bg-white/75 px-4 text-xs font-medium text-[#2c1f17]/80 no-underline transition hover:bg-white hover:text-[#2c1f17]"
+				>
+					View Memory Studio →
+				</a>
+				<button
+					type="button"
+					on:click={openCreate}
+					class="inline-flex h-10 cursor-pointer items-center rounded-full bg-[#2c1f17] px-5 text-xs font-semibold tracking-wide text-[#FAF8F4] shadow-[0_8px_20px_rgba(44,31,23,0.16)] transition hover:bg-[#1e1510]"
+				>
+					+ Add Memory Item
+				</button>
+			</div>
+		</div>
+
+		{#if form?.error}
+			<div
+				role="alert"
+				class="flex items-center gap-2.5 rounded-2xl border border-[#C77D72]/35 bg-[#F7E6E3] px-4 py-3 text-xs font-medium text-[#8C3B32]"
+			>
+				<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#C04C3E]"></span>
+				<span>{form.error}</span>
+			</div>
+		{/if}
+
+		<!-- Search & Filter Bar -->
+		<div class="flex flex-wrap items-center gap-2.5">
+			<input
+				type="search"
+				bind:value={searchQuery}
+				on:input={() => (page = 1)}
+				placeholder="Search name, slug, kicker, spec..."
+				class="h-11 min-w-[240px] flex-1 rounded-full border border-[#2c1f17]/15 bg-[#FAF8F4]/90 px-5 text-sm text-[#2c1f17] placeholder-[#2c1f17]/40 outline-none transition focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+			/>
+			<select
+				bind:value={categoryFilter}
+				on:change={() => (page = 1)}
+				class="h-11 cursor-pointer rounded-full border border-[#2c1f17]/15 bg-[#FAF8F4]/90 px-4 text-xs font-semibold text-[#2c1f17] outline-none transition focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+			>
+				<option value="all">All Categories</option>
+				<option value="frames">Frames</option>
+				<option value="albums">Albums</option>
+				<option value="brochures">Brochures</option>
+			</select>
+		</div>
+
+		<!-- Table -->
 		<div
-			class="rounded-2xl px-4 py-3 text-xs font-bold"
-			style="background: rgba(235, 94, 118, 0.16); color: #ff9eb0; border: 1px solid rgba(235, 94, 118, 0.32);"
+			class="overflow-x-auto rounded-[28px] border border-[#2c1f17]/10 bg-[#FAF8F4]/90 shadow-[0_20px_50px_rgba(44,31,23,0.06)] backdrop-blur-xl"
 		>
-			{form.error}
-		</div>
-	{/if}
-
-	<div class="flex flex-wrap items-center gap-2">
-		<input
-			type="search"
-			bind:value={searchQuery}
-			on:input={() => (page = 1)}
-			placeholder="Search name, slug, kicker, spec..."
-			class="min-w-[240px] flex-1 rounded-2xl px-4 py-2.5 text-sm text-[#eef4ec] outline-none"
-			style="background: #161f17; border: 1px solid rgba(216, 232, 210, 0.16);"
-		/>
-		<select
-			bind:value={categoryFilter}
-			on:change={() => (page = 1)}
-			class="rounded-2xl px-4 py-2.5 text-xs font-bold text-[#eef4ec] outline-none"
-			style="background: #161f17; border: 1px solid rgba(216, 232, 210, 0.16);"
-		>
-			<option value="all">All Categories</option>
-			<option value="frames">Frames</option>
-			<option value="albums">Albums</option>
-			<option value="brochures">Brochures</option>
-		</select>
-	</div>
-
-	<div
-		class="overflow-x-auto rounded-3xl"
-		style="background: #161f17; border: 1px solid rgba(216, 232, 210, 0.14);"
-	>
-		<table class="w-full text-left text-sm">
-			<thead style="background: #121a13; border-bottom: 1px solid rgba(216, 232, 210, 0.12);">
-				<tr>
-					<th class="px-4 py-3 text-xs font-bold text-[#9eb09b]">Memory Item</th>
-					<th class="px-4 py-3 text-xs font-bold text-[#9eb09b]">Category / Badge</th>
-					<th class="px-4 py-3 text-xs font-bold text-[#9eb09b]">Price (₹)</th>
-					<th class="px-4 py-3 text-xs font-bold text-[#9eb09b]">Order / Status</th>
-					<th class="px-4 py-3 text-right text-xs font-bold text-[#9eb09b]">Action</th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each paginated as item (item.id)}
-					<tr style="border-bottom: 1px solid rgba(216, 232, 210, 0.07);">
-						<td class="px-4 py-3">
-							<div class="flex items-center gap-3">
-								{#if item.image_url}
-									<img
-										src={item.image_url}
-										alt={item.alt || item.name}
-										class="h-10 w-10 shrink-0 rounded-xl object-cover"
-									/>
-								{:else}
-									<div
-										class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-black text-[#8bc27a]"
-										style="background: #0f1510;"
-									>
-										{(item.name || 'TM').slice(0, 2).toUpperCase()}
-									</div>
-								{/if}
-								<div>
-									<a
-										href={`/gifts/${encodeURIComponent(item.slug)}`}
-										class="font-bold text-[#eef4ec] no-underline hover:underline"
-									>
-										{item.name}
-									</a>
-									<div class="text-xs text-[#9eb09b]">
-										/{item.slug}
-										{#if item.gallery_urls?.length}
-											· +{item.gallery_urls.length} gallery
-										{/if}
+			<table class="w-full text-left text-sm">
+				<thead
+					class="border-b border-[#2c1f17]/10 bg-[#F5F2EC]/80 text-[10px] font-semibold tracking-[0.14em] uppercase text-[#2c1f17]/60"
+				>
+					<tr>
+						<th class="px-5 py-3.5">Memory Item</th>
+						<th class="px-5 py-3.5">Category / Badge</th>
+						<th class="px-5 py-3.5">Price (₹)</th>
+						<th class="px-5 py-3.5">Order / Status</th>
+						<th class="px-5 py-3.5 text-right">Action</th>
+					</tr>
+				</thead>
+				<tbody class="divide-y divide-[#2c1f17]/8">
+					{#each paginated as item (item.id)}
+						<tr class="transition hover:bg-white/60">
+							<td class="px-5 py-3.5">
+								<div class="flex items-center gap-3.5">
+									{#if item.image_url}
+										<img
+											src={item.image_url}
+											alt={item.alt || item.name}
+											loading="lazy"
+											decoding="async"
+											referrerpolicy="no-referrer"
+											class="h-11 w-11 shrink-0 rounded-2xl border border-[#2c1f17]/10 bg-white object-cover"
+										/>
+									{:else}
+										<div
+											class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#2c1f17]/12 bg-[#E7C19E]/35 text-xs font-semibold text-[#2c1f17]"
+										>
+											{(item.name || 'TM').slice(0, 2).toUpperCase()}
+										</div>
+									{/if}
+									<div>
+										<a
+											href={`/gifts/${encodeURIComponent(item.slug)}`}
+											class="font-semibold text-[#2c1f17] no-underline hover:underline"
+										>
+											{item.name}
+										</a>
+										<div class="text-xs text-[#2c1f17]/55">
+											/{item.slug}
+											{#if item.gallery_urls?.length}
+												· +{item.gallery_urls.length} gallery
+											{/if}
+										</div>
 									</div>
 								</div>
-							</div>
-						</td>
-						<td class="px-4 py-3 text-xs text-[#d8e8d2]">
-							<span class="capitalize">{item.category}</span> · {item.badge}
-						</td>
-						<td class="px-4 py-3 text-xs font-bold text-[#8bc27a]">
-							{formatINR(item.price_inr)}
-						</td>
-						<td class="px-4 py-3 text-xs text-[#9eb09b]">
-							#{item.sort_order} · {item.is_active ? 'Active' : 'Hidden'}
-						</td>
-						<td class="px-4 py-3 text-right">
-							<div class="inline-flex items-center justify-end gap-2">
-								<button
-									type="button"
-									on:click={() => openEdit(item)}
-									class="rounded-full px-3.5 py-1.5 text-xs font-bold text-[#eef4ec]"
-									style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.25); cursor: pointer;"
-								>
-									Edit
-								</button>
-
-								<form
-									method="POST"
-									action="?/delete"
-									use:enhance={({ cancel }) => {
-										if (!confirm(`Delete "${item.name}"?`)) {
-											cancel();
-											return;
-										}
-										return async ({ update }) => {
-											await update();
-											if (editingMemory?.id === item.id) closeEdit();
-										};
-									}}
-									class="inline"
-								>
-									<input type="hidden" name="id" value={item.id} />
-									<button
-										type="submit"
-										class="rounded-full px-3.5 py-1.5 text-xs font-bold"
-										style="background: rgba(235, 94, 118, 0.16); color: #ff9eb0; cursor: pointer;"
+							</td>
+							<td class="px-5 py-3.5 text-xs text-[#2c1f17]/75">
+								<span class="font-medium capitalize text-[#2c1f17]">{item.category}</span>
+								{#if item.badge}
+									<span class="mx-1.5 text-[#2c1f17]/30">·</span>
+									<span
+										class="inline-flex rounded-full border border-[#2c1f17]/12 bg-[#E7C19E]/30 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider uppercase text-[#2c1f17]"
 									>
-										Delete
+										{item.badge}
+									</span>
+								{/if}
+							</td>
+							<td class="px-5 py-3.5 text-xs font-semibold text-[#2c1f17]">
+								{formatINR(item.price_inr)}
+							</td>
+							<td class="px-5 py-3.5 text-xs">
+								<div class="inline-flex items-center gap-2">
+									<span class="font-mono text-[#2c1f17]/60">#{item.sort_order}</span>
+									<span
+										class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium {item.is_active
+											? 'border-[#4F8A5B]/25 bg-[#DCE6D8]/75 text-[#2c1f17]'
+											: 'border-[#2c1f17]/12 bg-[#F5F2EC] text-[#2c1f17]/55'}"
+									>
+										<span
+											class="h-1.5 w-1.5 rounded-full {item.is_active
+												? 'bg-[#4F8A5B]'
+												: 'bg-[#2c1f17]/35'}"
+										></span>
+										{item.is_active ? 'Active' : 'Hidden'}
+									</span>
+								</div>
+							</td>
+							<td class="px-5 py-3.5 text-right">
+								<div class="inline-flex items-center justify-end gap-2">
+									<button
+										type="button"
+										on:click={() => openEdit(item)}
+										class="cursor-pointer rounded-full border border-[#2c1f17]/15 bg-white px-3.5 py-1.5 text-xs font-medium text-[#2c1f17] transition hover:bg-[#2c1f17] hover:text-[#FAF8F4]"
+									>
+										Edit
 									</button>
-								</form>
-							</div>
-						</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
-	</div>
 
-	<div class="flex items-center justify-between text-xs text-[#9eb09b]">
-		<span>Page {page} of {totalPages} ({filtered.length} total)</span>
-		<div class="flex gap-2">
-			<button
-				type="button"
-				disabled={page <= 1}
-				on:click={() => (page -= 1)}
-				class="rounded-xl px-3.5 py-1.5 font-bold text-[#eef4ec] disabled:opacity-40"
-				style="background: #161f17; border: 1px solid rgba(216, 232, 210, 0.18); cursor: pointer;"
-			>
-				Previous
-			</button>
-			<button
-				type="button"
-				disabled={page >= totalPages}
-				on:click={() => (page += 1)}
-				class="rounded-xl px-3.5 py-1.5 font-bold text-[#eef4ec] disabled:opacity-40"
-				style="background: #161f17; border: 1px solid rgba(216, 232, 210, 0.18); cursor: pointer;"
-			>
-				Next
-			</button>
+									<form
+										method="POST"
+										action="?/delete"
+										use:enhance={({ cancel }) => {
+											if (!confirm(`Delete "${item.name}"?`)) {
+												cancel();
+												return;
+											}
+											return async ({ update }) => {
+												await update();
+												if (editingMemory?.id === item.id) closeEdit();
+											};
+										}}
+										class="inline"
+									>
+										<input type="hidden" name="id" value={item.id} />
+										<button
+											type="submit"
+											class="cursor-pointer rounded-full border border-[#C77D72]/30 bg-[#F7E6E3]/80 px-3.5 py-1.5 text-xs font-medium text-[#8C3B32] transition hover:bg-[#F7E6E3]"
+										>
+											Delete
+										</button>
+									</form>
+								</div>
+							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+
+		<!-- Pagination -->
+		<div class="flex flex-wrap items-center justify-between gap-3 text-xs text-[#2c1f17]/65">
+			<span>Page {page} of {totalPages} ({filtered.length} total)</span>
+			<div class="flex gap-2">
+				<button
+					type="button"
+					disabled={page <= 1}
+					on:click={() => (page -= 1)}
+					class="cursor-pointer rounded-full border border-[#2c1f17]/15 bg-white/80 px-4 py-1.5 font-medium text-[#2c1f17] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+				>
+					Previous
+				</button>
+				<button
+					type="button"
+					disabled={page >= totalPages}
+					on:click={() => (page += 1)}
+					class="cursor-pointer rounded-full border border-[#2c1f17]/15 bg-white/80 px-4 py-1.5 font-medium text-[#2c1f17] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+				>
+					Next
+				</button>
+			</div>
 		</div>
 	</div>
 </section>
 
 {#if showCreate}
 	<div
-		class="fixed inset-0 z-50 flex items-center justify-center p-4"
-		style="background: rgba(7, 11, 8, 0.78); backdrop-filter: blur(6px);"
+		class="fixed inset-0 z-50 flex items-center justify-center bg-[#2c1f17]/40 p-4 backdrop-blur-sm"
 	>
 		<form
 			method="POST"
@@ -331,96 +367,187 @@
 					}
 				};
 			}}
-			class="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-3xl p-6 text-[#eef4ec]"
-			style="background: #161f17; border: 1px solid rgba(216, 232, 210, 0.2); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);"
+			class="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-[28px] border border-[#2c1f17]/12 bg-[#FAF8F4] p-6 text-[#2c1f17] shadow-[0_28px_70px_rgba(44,31,23,0.22)]"
 		>
-			<div class="flex items-center justify-between">
-				<h2 class="text-lg font-extrabold">Add Memory Item</h2>
-				<button type="button" on:click={closeCreate} aria-label="Close modal" class="text-base text-[#9eb09b]" style="cursor: pointer;">✕</button>
+			<div class="flex items-center justify-between border-b border-[#2c1f17]/10 pb-3">
+				<h2 class="font-serif text-2xl font-medium">Add Memory Item</h2>
+				<button
+					type="button"
+					on:click={closeCreate}
+					aria-label="Close modal"
+					class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#2c1f17]/12 bg-white text-sm text-[#2c1f17]/70 transition hover:text-[#2c1f17]"
+				>
+					✕
+				</button>
 			</div>
 
 			<div class="grid gap-3 sm:grid-cols-2">
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Name *</span>
-					<input type="text" name="name" required bind:value={createForm.name} placeholder="e.g. Acrylic Frame · 12×18&quot;" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					<input
+						type="text"
+						name="name"
+						required
+						bind:value={createForm.name}
+						placeholder="e.g. Acrylic Frame · 12×18&quot;"
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					/>
 				</label>
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Slug (auto if blank)</span>
-					<input type="text" name="slug" bind:value={createForm.slug} placeholder="acrylic-frame-12x18" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					<input
+						type="text"
+						name="slug"
+						bind:value={createForm.slug}
+						placeholder="acrylic-frame-12x18"
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					/>
 				</label>
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Category</span>
-					<select name="category" bind:value={createForm.category} class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);">
+					<select
+						name="category"
+						bind:value={createForm.category}
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					>
 						<option value="frames">frames</option>
 						<option value="albums">albums</option>
 						<option value="brochures">brochures</option>
 					</select>
 				</label>
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Price (₹) *</span>
-					<input type="number" name="price_inr" required min="1" bind:value={createForm.price_inr} placeholder="2499" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					<input
+						type="number"
+						name="price_inr"
+						required
+						min="1"
+						bind:value={createForm.price_inr}
+						placeholder="2499"
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					/>
 				</label>
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Kicker</span>
-					<input type="text" name="kicker" bind:value={createForm.kicker} class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					<input
+						type="text"
+						name="kicker"
+						bind:value={createForm.kicker}
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					/>
 				</label>
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Badge</span>
-					<input type="text" name="badge" bind:value={createForm.badge} placeholder="MOST POPULAR" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					<input
+						type="text"
+						name="badge"
+						bind:value={createForm.badge}
+						placeholder="MOST POPULAR"
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					/>
 				</label>
 			</div>
 
 			<div class="grid gap-3 sm:grid-cols-2">
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Primary Image URL</span>
-					<input type="url" name="image_url" bind:value={createForm.image_url} placeholder="https://..." class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					<input
+						type="url"
+						name="image_url"
+						bind:value={createForm.image_url}
+						placeholder="https://..."
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					/>
 				</label>
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Secondary / Gallery URLs</span>
-					<input type="text" name="gallery_urls" bind:value={createForm.gallery_urls} placeholder="https://.../2.jpg, https://.../3.jpg" class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					<input
+						type="text"
+						name="gallery_urls"
+						bind:value={createForm.gallery_urls}
+						placeholder="https://.../2.jpg, https://.../3.jpg"
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					/>
 				</label>
 			</div>
 
 			{#if createForm.image_url || createPreviewUrls.length > 0}
-				<div class="flex flex-wrap items-center gap-3 rounded-2xl p-3" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.14);">
+				<div class="flex flex-wrap items-center gap-3 rounded-2xl border border-[#2c1f17]/10 bg-white p-3">
 					{#if createForm.image_url}
 						<div class="flex flex-col items-center gap-1">
-							<img src={createForm.image_url} alt="Primary preview" class="h-14 w-14 rounded-xl object-cover" style="border: 2px solid #8bc27a;" />
-							<span class="text-[10px] font-bold text-[#8bc27a]">Primary</span>
+							<img
+								src={createForm.image_url}
+								alt="Primary preview"
+								referrerpolicy="no-referrer"
+								class="h-14 w-14 rounded-xl border-2 border-[#2c1f17] object-cover"
+							/>
+							<span class="text-[10px] font-semibold text-[#2c1f17]">Primary</span>
 						</div>
 					{/if}
 					{#each createPreviewUrls as url, i}
 						<div class="flex flex-col items-center gap-1">
-							<img src={url} alt={`Gallery preview ${i + 1}`} class="h-14 w-14 rounded-xl object-cover" style="border: 1px solid rgba(216, 232, 210, 0.22);" />
-							<span class="text-[10px] text-[#9eb09b]">#{i + 2}</span>
+							<img
+								src={url}
+								alt={`Gallery preview ${i + 1}`}
+								referrerpolicy="no-referrer"
+								class="h-14 w-14 rounded-xl border border-[#2c1f17]/15 object-cover"
+							/>
+							<span class="text-[10px] text-[#2c1f17]/60">#{i + 2}</span>
 						</div>
 					{/each}
 				</div>
 			{/if}
 
-			<label class="block space-y-1 text-xs font-bold text-[#d8e8d2]">
+			<label class="block space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 				<span>Spec</span>
-				<textarea name="spec" rows="2" bind:value={createForm.spec} placeholder="Wall-mount acrylic print with replaceable video link..." class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);"></textarea>
+				<textarea
+					name="spec"
+					rows="2"
+					bind:value={createForm.spec}
+					placeholder="Wall-mount acrylic print with replaceable video link..."
+					class="w-full rounded-2xl border border-[#2c1f17]/15 bg-white px-4 py-2.5 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+				></textarea>
 			</label>
 
 			<div class="grid gap-3 sm:grid-cols-3">
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Alt Text</span>
-					<input type="text" name="alt" bind:value={createForm.alt} class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					<input
+						type="text"
+						name="alt"
+						bind:value={createForm.alt}
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					/>
 				</label>
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Sort Order</span>
-					<input type="number" name="sort_order" bind:value={createForm.sort_order} class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					<input
+						type="number"
+						name="sort_order"
+						bind:value={createForm.sort_order}
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					/>
 				</label>
-				<label class="flex items-center gap-2 pt-6 text-xs font-bold text-[#d8e8d2]">
-					<input type="checkbox" name="is_active" bind:checked={createForm.is_active} />
+				<label class="flex cursor-pointer items-center gap-2.5 pt-6 text-xs font-semibold text-[#2c1f17]">
+					<input type="checkbox" name="is_active" bind:checked={createForm.is_active} class="h-4 w-4 accent-[#2c1f17]" />
 					<span>Active in storefront</span>
 				</label>
 			</div>
 
 			<div class="flex justify-end gap-2 pt-2">
-				<button type="button" on:click={closeCreate} class="rounded-full px-4 py-2 text-xs font-bold text-[#eef4ec]" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.22); cursor: pointer;">Cancel</button>
-				<button type="submit" class="rounded-full px-5 py-2 text-xs font-extrabold" style="background: #8bc27a; color: #0f1510; cursor: pointer;">Create Item</button>
+				<button
+					type="button"
+					on:click={closeCreate}
+					class="cursor-pointer rounded-full border border-[#2c1f17]/15 bg-white px-5 py-2 text-xs font-medium text-[#2c1f17] transition hover:bg-[#F5F2EC]"
+				>
+					Cancel
+				</button>
+				<button
+					type="submit"
+					class="cursor-pointer rounded-full bg-[#2c1f17] px-6 py-2 text-xs font-semibold text-[#FAF8F4] transition hover:bg-[#1e1510]"
+				>
+					Create Item
+				</button>
 			</div>
 		</form>
 	</div>
@@ -428,8 +555,7 @@
 
 {#if editingMemory}
 	<div
-		class="fixed inset-0 z-50 flex items-center justify-center p-4"
-		style="background: rgba(7, 11, 8, 0.78); backdrop-filter: blur(6px);"
+		class="fixed inset-0 z-50 flex items-center justify-center bg-[#2c1f17]/40 p-4 backdrop-blur-sm"
 	>
 		<form
 			method="POST"
@@ -440,98 +566,183 @@
 					if (result.type === 'success') closeEdit();
 				};
 			}}
-			class="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-3xl p-6 text-[#eef4ec]"
-			style="background: #161f17; border: 1px solid rgba(216, 232, 210, 0.2); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);"
+			class="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-[28px] border border-[#2c1f17]/12 bg-[#FAF8F4] p-6 text-[#2c1f17] shadow-[0_28px_70px_rgba(44,31,23,0.22)]"
 		>
 			<input type="hidden" name="id" value={editForm.id} />
 
-			<div class="flex items-center justify-between">
-				<h2 class="text-lg font-extrabold">Edit Memory Item</h2>
-				<button type="button" on:click={closeEdit} aria-label="Close modal" class="text-base text-[#9eb09b]" style="cursor: pointer;">✕</button>
+			<div class="flex items-center justify-between border-b border-[#2c1f17]/10 pb-3">
+				<h2 class="font-serif text-2xl font-medium">Edit Memory Item</h2>
+				<button
+					type="button"
+					on:click={closeEdit}
+					aria-label="Close modal"
+					class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#2c1f17]/12 bg-white text-sm text-[#2c1f17]/70 transition hover:text-[#2c1f17]"
+				>
+					✕
+				</button>
 			</div>
 
 			<div class="grid gap-3 sm:grid-cols-2">
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Name *</span>
-					<input type="text" name="name" required bind:value={editForm.name} class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					<input
+						type="text"
+						name="name"
+						required
+						bind:value={editForm.name}
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					/>
 				</label>
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Slug *</span>
-					<input type="text" name="slug" required bind:value={editForm.slug} class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					<input
+						type="text"
+						name="slug"
+						required
+						bind:value={editForm.slug}
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					/>
 				</label>
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Category</span>
-					<select name="category" bind:value={editForm.category} class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);">
+					<select
+						name="category"
+						bind:value={editForm.category}
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					>
 						<option value="frames">frames</option>
 						<option value="albums">albums</option>
 						<option value="brochures">brochures</option>
 					</select>
 				</label>
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Price (₹) *</span>
-					<input type="number" name="price_inr" required min="1" bind:value={editForm.price_inr} class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					<input
+						type="number"
+						name="price_inr"
+						required
+						min="1"
+						bind:value={editForm.price_inr}
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					/>
 				</label>
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Kicker</span>
-					<input type="text" name="kicker" bind:value={editForm.kicker} class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					<input
+						type="text"
+						name="kicker"
+						bind:value={editForm.kicker}
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					/>
 				</label>
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Badge</span>
-					<input type="text" name="badge" bind:value={editForm.badge} class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					<input
+						type="text"
+						name="badge"
+						bind:value={editForm.badge}
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					/>
 				</label>
 			</div>
 
 			<div class="grid gap-3 sm:grid-cols-2">
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Primary Image URL</span>
-					<input type="url" name="image_url" bind:value={editForm.image_url} class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					<input
+						type="url"
+						name="image_url"
+						bind:value={editForm.image_url}
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					/>
 				</label>
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Secondary / Gallery URLs</span>
-					<input type="text" name="gallery_urls" bind:value={editForm.gallery_urls} class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					<input
+						type="text"
+						name="gallery_urls"
+						bind:value={editForm.gallery_urls}
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					/>
 				</label>
 			</div>
 
 			{#if editForm.image_url || editPreviewUrls.length > 0}
-				<div class="flex flex-wrap items-center gap-3 rounded-2xl p-3" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.14);">
+				<div class="flex flex-wrap items-center gap-3 rounded-2xl border border-[#2c1f17]/10 bg-white p-3">
 					{#if editForm.image_url}
 						<div class="flex flex-col items-center gap-1">
-							<img src={editForm.image_url} alt="Primary preview" class="h-14 w-14 rounded-xl object-cover" style="border: 2px solid #8bc27a;" />
-							<span class="text-[10px] font-bold text-[#8bc27a]">Primary</span>
+							<img
+								src={editForm.image_url}
+								alt="Primary preview"
+								referrerpolicy="no-referrer"
+								class="h-14 w-14 rounded-xl border-2 border-[#2c1f17] object-cover"
+							/>
+							<span class="text-[10px] font-semibold text-[#2c1f17]">Primary</span>
 						</div>
 					{/if}
 					{#each editPreviewUrls as url, i}
 						<div class="flex flex-col items-center gap-1">
-							<img src={url} alt={`Gallery preview ${i + 1}`} class="h-14 w-14 rounded-xl object-cover" style="border: 1px solid rgba(216, 232, 210, 0.22);" />
-							<span class="text-[10px] text-[#9eb09b]">#{i + 2}</span>
+							<img
+								src={url}
+								alt={`Gallery preview ${i + 1}`}
+								referrerpolicy="no-referrer"
+								class="h-14 w-14 rounded-xl border border-[#2c1f17]/15 object-cover"
+							/>
+							<span class="text-[10px] text-[#2c1f17]/60">#{i + 2}</span>
 						</div>
 					{/each}
 				</div>
 			{/if}
 
-			<label class="block space-y-1 text-xs font-bold text-[#d8e8d2]">
+			<label class="block space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 				<span>Spec</span>
-				<textarea name="spec" rows="2" bind:value={editForm.spec} class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);"></textarea>
+				<textarea
+					name="spec"
+					rows="2"
+					bind:value={editForm.spec}
+					class="w-full rounded-2xl border border-[#2c1f17]/15 bg-white px-4 py-2.5 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+				></textarea>
 			</label>
 
 			<div class="grid gap-3 sm:grid-cols-3">
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Alt Text</span>
-					<input type="text" name="alt" bind:value={editForm.alt} class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					<input
+						type="text"
+						name="alt"
+						bind:value={editForm.alt}
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					/>
 				</label>
-				<label class="space-y-1 text-xs font-bold text-[#d8e8d2]">
+				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Sort Order</span>
-					<input type="number" name="sort_order" bind:value={editForm.sort_order} class="w-full rounded-xl px-3.5 py-2 text-sm text-[#eef4ec] outline-none" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.2);" />
+					<input
+						type="number"
+						name="sort_order"
+						bind:value={editForm.sort_order}
+						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+					/>
 				</label>
-				<label class="flex items-center gap-2 pt-6 text-xs font-bold text-[#d8e8d2]">
-					<input type="checkbox" name="is_active" bind:checked={editForm.is_active} />
+				<label class="flex cursor-pointer items-center gap-2.5 pt-6 text-xs font-semibold text-[#2c1f17]">
+					<input type="checkbox" name="is_active" bind:checked={editForm.is_active} class="h-4 w-4 accent-[#2c1f17]" />
 					<span>Active in storefront</span>
 				</label>
 			</div>
 
 			<div class="flex justify-end gap-2 pt-2">
-				<button type="button" on:click={closeEdit} class="rounded-full px-4 py-2 text-xs font-bold text-[#eef4ec]" style="background: #0f1510; border: 1px solid rgba(216, 232, 210, 0.22); cursor: pointer;">Cancel</button>
-				<button type="submit" class="rounded-full px-5 py-2 text-xs font-extrabold" style="background: #8bc27a; color: #0f1510; cursor: pointer;">Update Item</button>
+				<button
+					type="button"
+					on:click={closeEdit}
+					class="cursor-pointer rounded-full border border-[#2c1f17]/15 bg-white px-5 py-2 text-xs font-medium text-[#2c1f17] transition hover:bg-[#F5F2EC]"
+				>
+					Cancel
+				</button>
+				<button
+					type="submit"
+					class="cursor-pointer rounded-full bg-[#2c1f17] px-6 py-2 text-xs font-semibold text-[#FAF8F4] transition hover:bg-[#1e1510]"
+				>
+					Update Item
+				</button>
 			</div>
 		</form>
 	</div>
