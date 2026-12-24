@@ -3,11 +3,11 @@
 	import { fly, fade } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 
-	const SLIDES = [
+	const FALLBACK_SLIDES = [
 		{
 			id: 'jasmine',
 			word: 'JASMINE',
-			title: 'Jasmine Hand Cream',
+			title: 'Jasmine Hand Cream Dummy',
 			desc: 'A soft jasmine cream for dry hands and wrists. It sinks in fast, leaves nothing greasy on your phone, and smells like...',
 			meta: '01 / 06  ·  HAND CREAM',
 			rating: '4.9',
@@ -33,7 +33,7 @@
 		{
 			id: 'dew',
 			word: 'DEW',
-			title: 'Dew Serum',
+			title: 'Dew Serum Dummy',
 			desc: 'A weightless gold serum with squalane and sea fennel, for skin that looks rested by morning. Glowy, never greasy, and it sits...',
 			meta: '02 / 06  ·  FACE SERUM',
 			rating: '4.8',
@@ -59,7 +59,7 @@
 		{
 			id: 'cloud',
 			word: 'CLOUD',
-			title: 'Cloud Cream',
+			title: 'Cloud Cream Dummy',
 			desc: 'Oat milk and ceramides whipped into an airy cream that holds moisture all day without weight. The one our sensitive-skin customers stop...',
 			meta: '03 / 06  ·  FACE CREAM',
 			rating: '4.9',
@@ -85,7 +85,7 @@
 		{
 			id: 'rose',
 			word: 'ROSE',
-			title: 'Rose Mist',
+			title: 'Rose Mist Dummy',
 			desc: 'Steam-distilled rose water in a mist so fine it settles like dew. Over make-up, under serum, or on the train home.',
 			meta: '04 / 06  ·  FACE MIST',
 			rating: '4.9',
@@ -111,7 +111,7 @@
 		{
 			id: 'night',
 			word: 'NIGHT',
-			title: 'Night Oil',
+			title: 'Night Oil Dummy',
 			desc: 'Rosehip, jojoba and a breath of neroli. Three drops, pressed in as the last step of the night, and you wake up...',
 			meta: '05 / 06  ·  FACE OIL',
 			rating: '4.9',
@@ -137,7 +137,7 @@
 		{
 			id: 'milk',
 			word: 'MILK',
-			title: 'Milk Cleanser',
+			title: 'Milk Cleanser Dummy',
 			desc: 'A low-foam almond milk that lifts the day away and leaves the skin’s own oils where they belong. Never tight, even on sensitive skin.',
 			meta: '06 / 06  ·  CLEANSER',
 			rating: '4.9',
@@ -162,6 +162,31 @@
 		}
 	];
 
+	function normalizeSlide(raw, idx) {
+		const fallback = FALLBACK_SLIDES[idx % FALLBACK_SLIDES.length];
+		const cleaned = Object.fromEntries(
+			Object.entries(raw || {}).filter(([, v]) => v !== null && v !== undefined)
+		);
+		return {
+			...fallback,
+			...cleaned,
+			tags: Array.isArray(cleaned.tags) ? cleaned.tags : fallback.tags,
+			callout:
+				cleaned.callout && typeof cleaned.callout === 'object'
+					? { ...fallback.callout, ...cleaned.callout }
+					: fallback.callout
+		};
+	}
+
+	let { slides = null, endpoint = '/api/carousel' } = $props();
+
+	let dbSlides = $state(
+		Array.isArray(slides) && slides.length > 0
+			? slides.map((s, i) => normalizeSlide(s, i))
+			: FALLBACK_SLIDES
+	);
+	let loading = $state(!(Array.isArray(slides) && slides.length > 0));
+
 	const DURATION = 6000;
 	let activeIndex = $state(0);
 	let direction = $state(1);
@@ -181,17 +206,35 @@
 	let toastTimer;
 	let touchStartX = 0;
 
-	const active = $derived(SLIDES[activeIndex]);
+	const SLIDES = $derived(dbSlides);
+	const active = $derived(dbSlides[activeIndex] ?? dbSlides[0]);
 	const isDark = $derived(active.theme === 'dark');
 	const circumference = 2 * Math.PI * 11;
 	const dashOffset = $derived(circumference - (progress / 100) * circumference);
+
+	async function loadSlidesFromDb() {
+		if (!endpoint) return;
+		try {
+			const res = await fetch(endpoint);
+			if (!res.ok) return;
+			const data = await res.json();
+			if (Array.isArray(data.slides) && data.slides.length > 0) {
+				dbSlides = data.slides.map((s, i) => normalizeSlide(s, i));
+				if (activeIndex >= dbSlides.length) activeIndex = 0;
+			}
+		} catch (err) {
+			console.error('Failed to fetch carousel slides:', err);
+		} finally {
+			loading = false;
+		}
+	}
 
 	function markImageFailed(id) {
 		failedImages = { ...failedImages, [id]: true };
 	}
 
 	function goTo(index) {
-		const nextIdx = (index + SLIDES.length) % SLIDES.length;
+		const nextIdx = (index + dbSlides.length) % dbSlides.length;
 		if (nextIdx === activeIndex) return;
 		direction = nextIdx > activeIndex ? 1 : -1;
 		activeIndex = nextIdx;
@@ -200,13 +243,13 @@
 
 	function next() {
 		direction = 1;
-		activeIndex = (activeIndex + 1) % SLIDES.length;
+		activeIndex = (activeIndex + 1) % dbSlides.length;
 		progress = 0;
 	}
 
 	function prev() {
 		direction = -1;
-		activeIndex = (activeIndex - 1 + SLIDES.length) % SLIDES.length;
+		activeIndex = (activeIndex - 1 + dbSlides.length) % dbSlides.length;
 		progress = 0;
 	}
 
@@ -256,7 +299,7 @@
 		mouseX += (targetX - mouseX) * 0.06;
 		mouseY += (targetY - mouseY) * 0.06;
 
-		if (isPlaying) {
+		if (isPlaying && dbSlides.length > 0) {
 			progress += (dt / DURATION) * 100;
 			if (progress >= 100) {
 				next();
@@ -267,6 +310,9 @@
 	}
 
 	onMount(() => {
+		if (!(Array.isArray(slides) && slides.length > 0)) {
+			loadSlidesFromDb();
+		}
 		rafId = requestAnimationFrame(tick);
 	});
 
@@ -300,9 +346,7 @@
 		<span class="absolute bottom-0 left-0 h-3 w-3 border-b border-l {isDark ? 'border-white/25' : 'border-black/25'}"></span>
 		<span class="absolute bottom-0 right-0 h-3 w-3 border-b border-r {isDark ? 'border-white/25' : 'border-black/25'}"></span>
 	</div>
-	<div class="pointer-events-none fixed left-3 top-1/2 z-30 hidden -translate-y-1/2 -rotate-90 text-[8px] font-medium uppercase tracking-[0.28em] opacity-45 lg:block">
-		Six Products · Six Colours
-	</div>
+	
 	<div class="pointer-events-none fixed right-3 top-1/2 z-30 hidden -translate-y-1/2 flex-col gap-1.5 lg:flex">
 		{#each SLIDES as _, i}
 			<span
@@ -604,7 +648,7 @@
 		{/key}
 	</div>
 
-	<!-- Center Product Stage (Parallax Layer 3) -->
+	<!-- Center Product Stage (Parallax Layer 3 + Studio Lighting) -->
 	<div
 		class="pointer-events-none absolute inset-0 z-20 overflow-hidden"
 		style="transform: translate3d({mouseX * 16}px, {mouseY * 12}px, 0); will-change: transform;"
@@ -615,88 +659,121 @@
 				in:fly={{ x: direction * 110, duration: 650, easing: cubicOut }}
 				out:fly={{ x: direction * -110, duration: 420, easing: cubicOut }}
 			>
-				<div class="relative flex flex-col items-center" style="will-change: transform;">
-					<div class="absolute -bottom-6 h-10 w-44 rounded-[100%] bg-black/25 blur-xl"></div>
+				<div class="product-motion-stage relative flex flex-col items-center" style="will-change: transform;">
+					<!-- Studio rim / key-light halo behind the product -->
+					<div
+						class="product-rim-light absolute -inset-x-16 -inset-y-10 z-0 rounded-full blur-3xl"
+						style="background: radial-gradient(circle at 35% 24%, {isDark ? 'rgba(255,244,232,0.28)' : 'rgba(255,255,255,0.72)'} 0%, {active.bgLight}44 45%, transparent 74%);"
+					></div>
 
-					{#if active.image && !failedImages[active.id]}
-						<img
-							src={active.image}
-							alt="{active.title} ({active.size})"
-							onerror={() => markImageFailed(active.id)}
-							class="relative z-10 h-[48vh] max-h-[435px] w-auto object-contain drop-shadow-2xl {isDark
-								? 'mix-blend-normal'
-								: 'mix-blend-multiply'}"
-						/>
-					{:else}
-						<svg class="h-[48vh] max-h-[435px] w-auto drop-shadow-2xl" viewBox="0 0 220 420" fill="none">
-							<defs>
-								<linearGradient id="bottleGrad-{active.id}" x1="0%" y1="0%" x2="100%" y2="0%">
-									<stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.55" />
-									<stop offset="30%" stop-color={active.bottleColor} />
-									<stop offset="76%" stop-color={active.accent} stop-opacity="0.55" />
-									<stop offset="100%" stop-color="#1C1E1B" stop-opacity="0.28" />
-								</linearGradient>
-							</defs>
+					<!-- Warm bounce light rising from the batch accent -->
+					<div
+						class="product-bounce-light absolute -bottom-8 z-0 h-24 w-64 rounded-full blur-2xl"
+						style="background: radial-gradient(ellipse at center, {active.accent}66 0%, transparent 72%);"
+					></div>
 
-							{#if active.bottleType === 'pump'}
-								<path d="M72 58 H118 V74 H82 L68 78 L66 66 Z" fill="#EFECE6" />
-								<rect x="96" y="74" width="28" height="32" rx="4" fill="#E3DFD7" />
-								<rect x="86" y="106" width="48" height="24" rx="5" fill="#F2EFEA" />
-								<rect x="52" y="130" width="116" height="248" rx="28" fill="url(#bottleGrad-{active.id})" />
-							{:else if active.bottleType === 'spray'}
-								<rect x="86" y="68" width="48" height="44" rx="6" fill="#C7A65B" />
-								<rect x="78" y="112" width="64" height="18" rx="4" fill="#DFDBD2" />
-								<rect x="58" y="130" width="104" height="248" rx="24" fill="url(#bottleGrad-{active.id})" />
-							{:else if active.bottleType === 'jar'}
-								<rect x="44" y="176" width="132" height="36" rx="8" fill="#E6E1D8" />
-								<rect x="40" y="212" width="140" height="154" rx="26" fill="url(#bottleGrad-{active.id})" />
-							{:else if active.bottleType === 'dropper'}
-								<path d="M110 56 C98 56 92 70 92 92 H128 C128 70 122 56 110 56 Z" fill="#CFA6A0" />
-								<rect x="84" y="92" width="52" height="24" rx="4" fill="#C7A65B" />
-								<rect x="64" y="116" width="92" height="260" rx="26" fill="url(#bottleGrad-{active.id})" />
-							{:else if active.bottleType === 'oil'}
-								<rect x="78" y="66" width="64" height="58" rx="8" fill="#1C1D20" />
-								<path d="M84 124 H136 L160 176 V362 C160 374 150 382 138 382 H82 C70 382 60 374 60 362 V176 Z" fill="url(#bottleGrad-{active.id})" />
-							{:else}
-								<rect x="54" y="346" width="112" height="30" rx="4" fill="#B69956" />
-								<path d="M52 120 H168 L152 346 H68 Z" fill="url(#bottleGrad-{active.id})" />
-								<rect x="50" y="106" width="120" height="16" rx="2" fill="#E3DFD7" />
-							{/if}
+					<!-- Contact shadow breathes inversely as the bottle lifts -->
+					<div class="product-shadow-breath absolute -bottom-6 z-0 h-10 w-44 rounded-[100%] bg-black/25 blur-xl"></div>
 
-							<rect
-								x={active.bottleType === 'jar' ? 54 : 68}
-								y={active.bottleType === 'jar' ? 248 : 204}
-								width={active.bottleType === 'jar' ? 112 : 84}
-								height="74"
-								rx="2"
-								fill="#F6F2EA"
-								opacity="0.94"
-							/>
-							<text
-								x="110"
-								y={active.bottleType === 'jar' ? 281 : 237}
-								text-anchor="middle"
-								font-family="Georgia, serif"
-								font-size="11.5"
-								letter-spacing="2.2"
-								fill="#1C1E1B"
-							>
-								BRUME
-							</text>
-							<text
-								x="110"
-								y={active.bottleType === 'jar' ? 299 : 255}
-								text-anchor="middle"
-								font-family="sans-serif"
-								font-size="7.5"
-								letter-spacing="0.8"
-								fill="#1C1E1B"
-								opacity="0.65"
-							>
-								{active.title} · {active.size}
-							</text>
-						</svg>
-					{/if}
+					<div class="product-float-bob relative z-10 flex items-center justify-center">
+						{#if active.image && !failedImages[active.id]}
+							<div class="product-sheen-wrap relative overflow-visible">
+								<img
+									src={active.image}
+									alt="{active.title} ({active.size})"
+									onerror={() => markImageFailed(active.id)}
+									class="h-[48vh] max-h-[435px] w-auto object-contain {isDark
+										? 'mix-blend-normal brightness-105 contrast-105'
+										: 'mix-blend-multiply'}"
+								/>
+								<div
+									class="product-light-sweep pointer-events-none absolute inset-0 {isDark
+										? 'mix-blend-screen opacity-35'
+										: 'mix-blend-soft-light opacity-45'}"
+									style="background: linear-gradient(115deg, transparent 34%, rgba(255,252,245,0.7) 50%, transparent 66%);"
+								></div>
+							</div>
+						{:else}
+							<svg class="h-[48vh] max-h-[435px] w-auto drop-shadow-2xl" viewBox="0 0 220 420" fill="none">
+								<defs>
+									<linearGradient id="bottleGrad-{active.id}" x1="0%" y1="0%" x2="100%" y2="0%">
+										<stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.65" />
+										<stop offset="28%" stop-color={active.bottleColor} />
+										<stop offset="74%" stop-color={active.accent} stop-opacity="0.6" />
+										<stop offset="100%" stop-color="#1C1E1B" stop-opacity="0.32" />
+									</linearGradient>
+									<radialGradient id="studioKey-{active.id}" cx="28%" cy="18%" r="75%">
+										<stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.55" />
+										<stop offset="60%" stop-color="#FFFFFF" stop-opacity="0" />
+									</radialGradient>
+								</defs>
+
+								{#if active.bottleType === 'pump'}
+									<path d="M72 58 H118 V74 H82 L68 78 L66 66 Z" fill="#EFECE6" />
+									<rect x="96" y="74" width="28" height="32" rx="4" fill="#E3DFD7" />
+									<rect x="86" y="106" width="48" height="24" rx="5" fill="#F2EFEA" />
+									<rect x="52" y="130" width="116" height="248" rx="28" fill="url(#bottleGrad-{active.id})" />
+									<rect x="52" y="130" width="116" height="248" rx="28" fill="url(#studioKey-{active.id})" />
+								{:else if active.bottleType === 'spray'}
+									<rect x="86" y="68" width="48" height="44" rx="6" fill="#C7A65B" />
+									<rect x="78" y="112" width="64" height="18" rx="4" fill="#DFDBD2" />
+									<rect x="58" y="130" width="104" height="248" rx="24" fill="url(#bottleGrad-{active.id})" />
+									<rect x="58" y="130" width="104" height="248" rx="24" fill="url(#studioKey-{active.id})" />
+								{:else if active.bottleType === 'jar'}
+									<rect x="44" y="176" width="132" height="36" rx="8" fill="#E6E1D8" />
+									<rect x="40" y="212" width="140" height="154" rx="26" fill="url(#bottleGrad-{active.id})" />
+									<rect x="40" y="212" width="140" height="154" rx="26" fill="url(#studioKey-{active.id})" />
+								{:else if active.bottleType === 'dropper'}
+									<path d="M110 56 C98 56 92 70 92 92 H128 C128 70 122 56 110 56 Z" fill="#CFA6A0" />
+									<rect x="84" y="92" width="52" height="24" rx="4" fill="#C7A65B" />
+									<rect x="64" y="116" width="92" height="260" rx="26" fill="url(#bottleGrad-{active.id})" />
+									<rect x="64" y="116" width="92" height="260" rx="26" fill="url(#studioKey-{active.id})" />
+								{:else if active.bottleType === 'oil'}
+									<rect x="78" y="66" width="64" height="58" rx="8" fill="#1C1D20" />
+									<path d="M84 124 H136 L160 176 V362 C160 374 150 382 138 382 H82 C70 382 60 374 60 362 V176 Z" fill="url(#bottleGrad-{active.id})" />
+									<path d="M84 124 H136 L160 176 V362 C160 374 150 382 138 382 H82 C70 382 60 374 60 362 V176 Z" fill="url(#studioKey-{active.id})" />
+								{:else}
+									<rect x="54" y="346" width="112" height="30" rx="4" fill="#B69956" />
+									<path d="M52 120 H168 L152 346 H68 Z" fill="url(#bottleGrad-{active.id})" />
+									<path d="M52 120 H168 L152 346 H68 Z" fill="url(#studioKey-{active.id})" />
+									<rect x="50" y="106" width="120" height="16" rx="2" fill="#E3DFD7" />
+								{/if}
+
+								<rect
+									x={active.bottleType === 'jar' ? 54 : 68}
+									y={active.bottleType === 'jar' ? 248 : 204}
+									width={active.bottleType === 'jar' ? 112 : 84}
+									height="74"
+									rx="2"
+									fill="#F6F2EA"
+									opacity="0.94"
+								/>
+								<text
+									x="110"
+									y={active.bottleType === 'jar' ? 281 : 237}
+									text-anchor="middle"
+									font-family="Georgia, serif"
+									font-size="11.5"
+									letter-spacing="2.2"
+									fill="#1C1E1B"
+								>
+									BRUME
+								</text>
+								<text
+									x="110"
+									y={active.bottleType === 'jar' ? 299 : 255}
+									text-anchor="middle"
+									font-family="sans-serif"
+									font-size="7.5"
+									letter-spacing="0.8"
+									fill="#1C1E1B"
+									opacity="0.65"
+								>
+									{active.title} · {active.size}
+								</text>
+							</svg>
+						{/if}
+					</div>
 				</div>
 			</div>
 		{/key}
@@ -913,5 +990,135 @@
 
 	.animate-float-delayed {
 		animation: floatDelayed 7s ease-in-out infinite;
+	}
+
+	@keyframes productFloatBob {
+		0%,
+		100% {
+			transform: translate3d(0, 0px, 0) rotate(-1.05deg);
+		}
+		50% {
+			transform: translate3d(0, -17px, 0) rotate(1.15deg);
+		}
+	}
+
+	@keyframes productShadowBreath {
+		0%,
+		100% {
+			transform: scale(1);
+			opacity: 0.29;
+		}
+		50% {
+			transform: scale(0.79);
+			opacity: 0.12;
+		}
+	}
+
+	.product-float-bob {
+		animation: productFloatBob 8.2s ease-in-out infinite;
+		will-change: transform;
+	}
+
+	.product-shadow-breath {
+		animation: productShadowBreath 8.2s ease-in-out infinite;
+		transform-origin: center;
+		will-change: transform, opacity;
+	}
+
+	/* Softly feather the image wrapper so the photo border never snaps */
+	.product-sheen-wrap {
+		-webkit-mask-image: radial-gradient(
+			ellipse 76% 82% at 50% 48%,
+			#000 54%,
+			rgba(0, 0, 0, 0.65) 74%,
+			transparent 97%
+		);
+		mask-image: radial-gradient(
+			ellipse 76% 82% at 50% 48%,
+			#000 54%,
+			rgba(0, 0, 0, 0.65) 74%,
+			transparent 97%
+		);
+	}
+
+	@keyframes studioRimPulse {
+		0%,
+		100% {
+			transform: scale(0.95) translate3d(0, 0, 0);
+			opacity: 0.72;
+		}
+		50% {
+			transform: scale(1.09) translate3d(8px, -8px, 0);
+			opacity: 1;
+		}
+	}
+
+	@keyframes studioSweep {
+		0% {
+			transform: translate3d(-145%, 0, 0) skewX(-16deg);
+			opacity: 0;
+		}
+		16% {
+			opacity: 0.7;
+		}
+		50% {
+			transform: translate3d(155%, 0, 0) skewX(-16deg);
+			opacity: 0;
+		}
+		100% {
+			transform: translate3d(155%, 0, 0) skewX(-16deg);
+			opacity: 0;
+		}
+	}
+
+	.product-rim-light {
+		animation: studioRimPulse 9.2s ease-in-out infinite;
+		will-change: transform, opacity;
+	}
+
+	.product-bounce-light {
+		animation: productShadowBreath 8.2s ease-in-out infinite;
+		will-change: transform, opacity;
+	}
+
+	/* Feather the sweep itself on all sides so it reads as soft light, never a box */
+	.product-light-sweep {
+		top: 6%;
+		bottom: 6%;
+		width: 90%;
+		border-radius: 9999px;
+		background: linear-gradient(
+			115deg,
+			transparent 0%,
+			rgba(255, 252, 245, 0.04) 28%,
+			rgba(255, 252, 245, 0.55) 50%,
+			rgba(255, 252, 245, 0.04) 72%,
+			transparent 100%
+		);
+		filter: blur(14px);
+		-webkit-mask-image:
+			linear-gradient(to right, transparent 0%, #000 22%, #000 78%, transparent 100%),
+			linear-gradient(to bottom, transparent 0%, #000 20%, #000 80%, transparent 100%);
+		-webkit-mask-composite: source-in;
+		mask-image:
+			linear-gradient(to right, transparent 0%, #000 22%, #000 78%, transparent 100%),
+			linear-gradient(to bottom, transparent 0%, #000 20%, #000 80%, transparent 100%);
+		mask-composite: intersect;
+		animation: studioSweep 10s ease-in-out infinite;
+		will-change: transform, opacity;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.product-float-bob,
+		.product-shadow-breath,
+		.product-rim-light,
+		.product-bounce-light,
+		.product-light-sweep {
+			animation: none;
+		}
+
+		.product-light-sweep {
+			opacity: 0;
+		}
 	}
 </style>

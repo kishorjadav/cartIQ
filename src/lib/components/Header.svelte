@@ -5,7 +5,6 @@
 
 	let { spacer = false, variant = 'auto' } = $props(); // 'auto' | 'light' | 'dark'
 
-	let mobileOpen = $state(false);
 	let searchOpen = $state(false);
 	let searchText = $state('');
 	let scrolled = $state(false);
@@ -14,15 +13,33 @@
 	let path = $derived(page.url.pathname);
 
 	const navItems = [
-		{ label: 'Home', href: '/home', match: (p) => p === '/' || p === '/home' },
-		{ label: 'Blogs', href: '/blogs', match: (p) => p === '/blogs' || p.startsWith('/blogs/') },
 		{
-			label: 'Custom Gifts',
+			id: 'home',
+			label: 'Home',
+			href: '/home',
+			match: (p) => p === '/' || p === '/home'
+		},
+		{
+			id: 'blogs',
+			label: 'Blogs',
+			href: '/blogs',
+			match: (p) => p === '/blogs' || p.startsWith('/blogs/')
+		},
+		{
+			id: 'gifts',
+			label: 'Gifts',
 			href: '/gifts',
 			match: (p) => p.startsWith('/gifts') || p.startsWith('/routine')
 		},
-		{ label: 'Admin', href: '/admin/products', match: (p) => p.startsWith('/admin') }
+		{
+			id: 'admin',
+			label: 'Admin',
+			href: '/admin/products',
+			match: (p) => p.startsWith('/admin')
+		}
 	];
+
+	const mobileNavItems = $derived(navItems.slice(0, 6));
 
 	$effect(() => {
 		const onScroll = () => {
@@ -41,19 +58,23 @@
 		e.preventDefault();
 		const q = searchText.trim();
 		searchOpen = false;
-		mobileOpen = false;
 		await goto(q ? `/?q=${encodeURIComponent(q)}#catalog` : '/#catalog');
 	}
 </script>
 
-<header class="pointer-events-none fixed inset-x-0 top-0 z-50 w-full transition-colors duration-300">
-	<!-- Only blur/tint once scrolled (avoids the muddy band over dark heroes) -->
+<header
+	class="pointer-events-none fixed inset-x-0 top-0 z-50 w-full transition-colors duration-200 {scrolled
+		? 'border-b border-black/10 bg-[#F7F3EE]/90 backdrop-blur-xl md:border-b-0 md:bg-transparent md:backdrop-blur-none'
+		: ''}"
+>
+	<!-- Desktop-only masked scroll blur/fade -->
 	<div
-		class="pointer-events-none absolute inset-x-0 top-0 h-20 transition-opacity duration-300 md:h-24 {scrolled
+		class="pointer-events-none absolute inset-x-0 top-0 hidden h-24 transition-opacity duration-300 md:block {scrolled &&
+		variant !== 'dark'
 			? 'opacity-100'
 			: 'opacity-0'}"
 		style="
-			background: linear-gradient(to bottom, rgba(247, 243, 238, 0.86), rgba(247, 243, 238, 0));
+			background: linear-gradient(to bottom, rgba(247, 243, 238, 0.92), rgba(247, 243, 238, 0));
 			backdrop-filter: blur(12px);
 			-webkit-backdrop-filter: blur(12px);
 			-webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
@@ -62,7 +83,7 @@
 		aria-hidden="true"
 	></div>
 
-	<div class="relative mx-auto flex w-full max-w-[1440px] items-center justify-between px-5 py-4 md:px-10 md:py-5">
+	<div class="relative mx-auto flex w-full max-w-[1440px] items-center justify-between gap-2 px-4 pt-3 pb-2 md:gap-4 md:px-10 md:py-5">
 		<!-- Left: Brand Wordmark -->
 		<a
 			href="/"
@@ -76,10 +97,10 @@
 			</span>
 		</a>
 
-		<!-- Center: Frosted Pill Navigation -->
+		<!-- Center: Frosted Pill Navigation (Desktop) -->
 		<nav
 			aria-label="Primary"
-			class="pointer-events-auto hidden items-center gap-1 rounded-full border border-black/10 bg-[#F7F3EE]/80 p-1 text-[11px] font-medium tracking-wide text-[#1C1E1B] shadow-[0_2px_12px_rgba(28,30,27,0.06)] backdrop-blur-xl md:flex"
+			class="pointer-events-auto hidden items-center gap-1 rounded-full border border-black/10 bg-[#F7F3EE]/90 p-1 text-[11px] font-medium tracking-wide text-[#1C1E1B] shadow-[0_2px_12px_rgba(28,30,27,0.06)] backdrop-blur-xl md:flex"
 		>
 			{#each navItems as item (item.href)}
 				{@const active = item.match(path)}
@@ -87,7 +108,7 @@
 					href={item.href}
 					aria-current={active ? 'page' : undefined}
 					class="rounded-full px-4 py-1.5 no-underline transition {active
-						? 'bg-[#1C1E1B] font-semibold text-[#F7F3EE] shadow-xs'
+						? 'bg-[#1C1E1B] font-semibold text-[#F7F3EE]'
 						: 'text-[#1C1E1B]/70 hover:bg-black/5 hover:text-[#1C1E1B]'}"
 				>
 					{item.label}
@@ -95,16 +116,35 @@
 			{/each}
 		</nav>
 
-		<!-- Right: Search, Region Toggle & Mobile Menu -->
-		<div class="pointer-events-auto flex shrink-0 items-center gap-2">
+		<!-- Right: Search & Region Toggle -->
+		<div class="pointer-events-auto flex min-w-0 flex-1 items-center justify-end gap-2 md:flex-initial">
+			<!-- Mobile: direct inline search input -->
+			<form
+				onsubmit={submitSearch}
+				class="flex h-8 w-full max-w-[165px] items-center gap-1.5 rounded-full border border-black/10 bg-[#F7F3EE]/92 px-3 text-[#1C1E1B] backdrop-blur-xl transition focus-within:border-black/25 focus-within:bg-white sm:max-w-[210px] md:hidden"
+			>
+				<svg class="h-3.5 w-3.5 shrink-0 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<circle cx="11" cy="11" r="7" />
+					<path d="m20 20-3.5-3.5" />
+				</svg>
+				<input
+					type="search"
+					bind:value={searchText}
+					placeholder="Search..."
+					aria-label="Search skincare, actives, brands"
+					class="min-w-0 flex-1 bg-transparent text-[11px] text-[#1C1E1B] placeholder-black/45 outline-none"
+				/>
+			</form>
+
+			<!-- Desktop: search toggle button -->
 			<button
 				type="button"
 				onclick={() => {
 					searchOpen = !searchOpen;
-					if (searchOpen) mobileOpen = false;
 				}}
 				aria-label="Toggle search"
-				class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-black/10 bg-[#F7F3EE]/80 text-[#1C1E1B] backdrop-blur-xl transition hover:bg-white/90"
+				aria-expanded={searchOpen}
+				class="hidden h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-black/10 bg-[#F7F3EE]/92 text-[#1C1E1B] backdrop-blur-xl transition hover:bg-white md:flex"
 			>
 				<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 					<circle cx="11" cy="11" r="7" />
@@ -113,7 +153,7 @@
 			</button>
 
 			<div
-				class="flex items-center rounded-full border border-black/10 bg-[#F7F3EE]/80 p-0.5 text-[10px] font-semibold tracking-wider text-[#1C1E1B] backdrop-blur-xl"
+				class="flex shrink-0 items-center rounded-full border border-black/10 bg-[#F7F3EE]/92 p-0.5 text-[10px] font-semibold tracking-wider text-[#1C1E1B] backdrop-blur-xl"
 			>
 				<button
 					type="button"
@@ -134,25 +174,14 @@
 					US
 				</button>
 			</div>
-
-			<button
-				type="button"
-				onclick={() => {
-					mobileOpen = !mobileOpen;
-					if (mobileOpen) searchOpen = false;
-				}}
-				aria-label="Toggle menu"
-				class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-black/10 bg-[#F7F3EE]/80 text-xs text-[#1C1E1B] backdrop-blur-xl transition hover:bg-white/90 md:hidden"
-			>
-				{mobileOpen ? '✕' : '☰'}
-			</button>
 		</div>
 	</div>
 
+	<!-- Desktop: expandable search drawer -->
 	{#if searchOpen}
 		<form
 			onsubmit={submitSearch}
-			class="pointer-events-auto relative mx-auto mt-1 flex w-full max-w-[540px] items-center gap-2 rounded-full border border-black/10 bg-[#F7F3EE]/90 p-1.5 pl-4 shadow-sm backdrop-blur-xl"
+			class="pointer-events-auto relative mx-auto mt-1 hidden w-full max-w-[540px] items-center gap-2 rounded-full border border-black/10 bg-[#F7F3EE]/95 p-1.5 pl-4 shadow-sm backdrop-blur-xl md:flex"
 		>
 			<input
 				type="search"
@@ -169,27 +198,59 @@
 		</form>
 	{/if}
 
-	{#if mobileOpen}
-		<div
-			class="pointer-events-auto relative mx-5 mt-1 flex flex-col gap-1 rounded-2xl border border-black/10 bg-[#F7F3EE]/92 p-2.5 text-[#1C1E1B] shadow-sm backdrop-blur-xl md:hidden"
-		>
-			{#each navItems as item (item.href)}
-				{@const active = item.match(path)}
-				<a
-					href={item.href}
-					aria-current={active ? 'page' : undefined}
-					onclick={() => (mobileOpen = false)}
-					class="rounded-xl px-3.5 py-2.5 text-xs no-underline transition {active
-						? 'bg-[#1C1E1B] font-semibold text-[#F7F3EE]'
-						: 'font-medium text-[#1C1E1B]/80 hover:bg-black/5'}"
-				>
+	<!-- Mobile Navigation (icon up, text below, transparent inside unified header, active tab highlighted by color only) -->
+	<nav
+		aria-label="Mobile navigation"
+		class="pointer-events-auto relative flex w-full items-center justify-around bg-transparent px-2 pt-1 pb-1.5 transition-colors duration-200 md:hidden {scrolled
+			? 'text-[#1C1E1B]'
+			: variant === 'dark'
+				? 'border-b border-white/10 text-[#F7F3EE]'
+				: 'border-b border-black/8 text-[#1C1E1B]'}"
+	>
+		{#each mobileNavItems as item (item.href)}
+			{@const active = item.match(path)}
+			<a
+				href={item.href}
+				aria-current={active ? 'page' : undefined}
+				class="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-2 py-1 text-center no-underline transition {active
+					? variant === 'dark' && !scrolled
+						? 'text-white'
+						: 'text-[#0F172A]'
+					: variant === 'dark' && !scrolled
+						? 'text-[#F7F3EE]/55 hover:text-[#F7F3EE]/85'
+						: 'text-[#1C1E1B]/45 hover:text-[#1C1E1B]/80'}"
+			>
+				{#if item.id === 'home'}
+					<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
+						<path d="M3 10.5 12 3l9 7.5" />
+						<path d="M5.5 9.5V20h13V9.5" />
+					</svg>
+				{:else if item.id === 'blogs'}
+					<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
+						<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+						<path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+					</svg>
+				{:else if item.id === 'gifts'}
+					<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
+						<rect x="3" y="8" width="18" height="4" rx="1" />
+						<path d="M12 8v13" />
+						<path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
+					</svg>
+				{:else}
+					<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
+						<circle cx="12" cy="12" r="3" />
+						<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+					</svg>
+				{/if}
+
+				<span class="truncate text-[10px] leading-none {active ? 'font-semibold' : 'font-medium'}">
 					{item.label}
-				</a>
-			{/each}
-		</div>
-	{/if}
+				</span>
+			</a>
+		{/each}
+	</nav>
 </header>
 
 {#if spacer}
-	<div class="h-20 md:h-24" aria-hidden="true"></div>
+	<div class="h-28 md:h-24" aria-hidden="true"></div>
 {/if}
