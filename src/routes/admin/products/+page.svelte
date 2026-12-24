@@ -215,6 +215,12 @@
 			>
 				Keyword Search
 			</a>
+			<a
+				href="/admin/carasol-management"
+				class="inline-flex h-10 items-center rounded-full border border-emerald-400/30 bg-emerald-500/10 px-4 text-xs font-medium text-emerald-100 no-underline transition hover:bg-emerald-500/20"
+			>
+				Carasol
+			</a>
 			<button
 				type="button"
 				on:click={openCreate}

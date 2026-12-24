@@ -185,37 +185,48 @@ export async function load() {
 		try {
 			const rows = await sql`
 				SELECT
-					id,
-					word,
-					title,
-					description AS "desc",
-					meta,
-					rating,
-					reviews,
-					tags,
-					price,
-					size,
-					batch,
-					tagline,
-					remaining,
-					theme,
-					bg_light AS "bgLight",
-					bg,
-					bg_deep AS "bgDeep",
-					accent,
-					bottle_type AS "bottleType",
-					bottle_color AS "bottleColor",
-					asset_kind AS "assetKind",
-					image,
-					callout,
-					dot_color AS "dotColor"
-				FROM carousel_slides
-				WHERE is_active = true
-				ORDER BY sort_order ASC
+				id,
+				word,
+				title,
+				description AS "desc",
+				meta,
+				rating,
+				reviews,
+				tags,
+				price,
+				size,
+				batch,
+				tagline,
+				remaining,
+				theme,
+				bg_light AS "bgLight",
+				bg,
+				bg_deep AS "bgDeep",
+				accent,
+				bottle_type AS "bottleType",
+				bottle_color AS "bottleColor",
+				asset_kind AS "assetKind",
+				amazon_affiliate_link AS "amazonAffiliateLink",
+				image,
+				callout,
+				dot_color AS "dotColor"
+			FROM carousel_slides
+			WHERE is_active = true
+			ORDER BY sort_order ASC
 			`;
-
+			// console.log('[home load] count:', rows?.length ?? 0);
+			// console.log(
+			// 	'[home load] links:',
+			// 	(rows ?? []).map((r) => ({
+			// 		id: r.id,
+			// 		keys: Object.keys(r),
+			// 		amazonAffiliateLink: r.amazonAffiliateLink,
+			// 		amazon_affiliate_link: r.amazon_affiliate_link
+			// 	}))
+			// );
 			carouselSlides = rows ?? [];
-		} catch {
+		} catch (err) {
+			console.error('carouselSlides query failed:', err);
 			carouselSlides = [];
 		}
 	}

@@ -38,7 +38,7 @@
 	}
 </script>
 
-<Carousel />
+<Carousel slides={data.carouselSlides}/>
 
 <section class="min-h-screen w-full bg-[#F7F3EE] px-5 py-10 text-[#1C1E1B] md:px-10 lg:px-14">
 	{#if toast}

@@ -3,6 +3,41 @@
 	import { fly, fade } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 
+	const AFFILIATE_KEYS = [
+		'amazonAffiliateLink',
+		'amazon_affiliate_link',
+		'amazonLink',
+		'amazon_link',
+		'affiliateUrl',
+		'affiliate_url'
+	];
+
+	function getAffiliateUrl(slide) {
+		if (!slide || typeof slide !== 'object') return '';
+		let raw = '';
+		for (const key of AFFILIATE_KEYS) {
+			if (typeof slide[key] === 'string' && slide[key].trim()) {
+				raw = slide[key].trim();
+				break;
+			}
+		}
+		if (!raw) return '';
+
+		if (/^(www\.)?amazon\.[a-z.]{2,}\//i.test(raw) || /^amzn\.[a-z]{2,}\//i.test(raw)) {
+			raw = `https://${raw}`;
+		}
+
+		try {
+			const parsed = new URL(raw);
+			if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+				return parsed.toString();
+			}
+		} catch {
+			return '';
+		}
+		return '';
+	}
+
 	const FALLBACK_SLIDES = [
 		{
 			id: 'jasmine',
@@ -28,7 +63,8 @@
 			assetKind: 'jasmine',
 			image: '/carasol-imgs/vecteezy_luxury-spa-products-in-wicker-baskets-with-rolled-towel-and_56608467.png',
 			callout: { title: 'JASMINE FLOWER', sub: 'Grasse, FR' },
-			dotColor: '#F7E7B4'
+			dotColor: '#F7E7B4',
+			amazonAffiliateLink: ''
 		},
 		{
 			id: 'dew',
@@ -54,7 +90,8 @@
 			assetKind: 'dew',
 			image: '/carasol-imgs/vecteezy_luxury-spa-products-in-wicker-baskets-with-rolled-towel-and_56608467.png',
 			callout: { title: 'GOLDEN SQUALANE', sub: 'Cold-pressed' },
-			dotColor: '#6D8B47'
+			dotColor: '#6D8B47',
+			amazonAffiliateLink: ''
 		},
 		{
 			id: 'cloud',
@@ -80,7 +117,8 @@
 			assetKind: 'cloud',
 			image: '/carasol-imgs/vecteezy_luxury-spa-products-in-wicker-baskets-with-rolled-towel-and_56608467.png',
 			callout: { title: 'ROLLED OATS', sub: 'Colloidal' },
-			dotColor: '#D6B78A'
+			dotColor: '#D6B78A',
+			amazonAffiliateLink: ''
 		},
 		{
 			id: 'rose',
@@ -106,7 +144,8 @@
 			assetKind: 'rose',
 			image: '/carasol-imgs/vecteezy_luxury-spa-products-in-wicker-baskets-with-rolled-towel-and_56608467.png',
 			callout: { title: 'DAMASK ROSE', sub: 'Steam-distilled' },
-			dotColor: '#F3D2DA'
+			dotColor: '#F3D2DA',
+			amazonAffiliateLink: ''
 		},
 		{
 			id: 'night',
@@ -132,7 +171,8 @@
 			assetKind: 'night',
 			image: '/carasol-imgs/vecteezy_elegant-spa-setup-with-brown-towels-and-brown-liquid-soap_56098741.png',
 			callout: { title: 'ROSEHIP', sub: 'Wild-harvested' },
-			dotColor: '#D64A32'
+			dotColor: '#D64A32',
+			amazonAffiliateLink: ''
 		},
 		{
 			id: 'milk',
@@ -158,7 +198,8 @@
 			assetKind: 'cloud',
 			image: '/carasol-imgs/vecteezy_green-pump-bottle-of-organic-liquid-soap-with-lush-green-leaves_56608418.png',
 			callout: { title: 'SWEET ALMOND', sub: 'Cold-pressed oil' },
-			dotColor: '#C98A54'
+			dotColor: '#C98A54',
+			amazonAffiliateLink: ''
 		}
 	];
 
@@ -167,9 +208,11 @@
 		const cleaned = Object.fromEntries(
 			Object.entries(raw || {}).filter(([, v]) => v !== null && v !== undefined)
 		);
+		const affiliateLink = getAffiliateUrl(cleaned) || getAffiliateUrl(fallback);
 		return {
 			...fallback,
 			...cleaned,
+			amazonAffiliateLink: affiliateLink,
 			tags: Array.isArray(cleaned.tags) ? cleaned.tags : fallback.tags,
 			callout:
 				cleaned.callout && typeof cleaned.callout === 'object'
@@ -209,17 +252,28 @@
 	const SLIDES = $derived(dbSlides);
 	const active = $derived(dbSlides[activeIndex] ?? dbSlides[0]);
 	const isDark = $derived(active.theme === 'dark');
+	const activeAffiliateUrl = $derived(getAffiliateUrl(active));
 	const circumference = 2 * Math.PI * 11;
 	const dashOffset = $derived(circumference - (progress / 100) * circumference);
 
 	async function loadSlidesFromDb() {
 		if (!endpoint) return;
 		try {
-			const res = await fetch(endpoint);
+			const res = await fetch(endpoint, { cache: 'no-store' });
 			if (!res.ok) return;
 			const data = await res.json();
-			if (Array.isArray(data.slides) && data.slides.length > 0) {
-				dbSlides = data.slides.map((s, i) => normalizeSlide(s, i));
+			const rows = data.slides ?? data.carouselSlides ?? (Array.isArray(data) ? data : []);
+			if (Array.isArray(rows) && rows.length > 0) {
+				const prevById = new Map(dbSlides.map((s) => [s.id, s]));
+				dbSlides = rows.map((s, i) => {
+					const prev = prevById.get(s.id);
+					const fetchedUrl = getAffiliateUrl(s);
+					const merged =
+						!fetchedUrl && prev?.amazonAffiliateLink
+							? { ...s, amazonAffiliateLink: prev.amazonAffiliateLink }
+							: s;
+					return normalizeSlide(merged, i);
+				});
 				if (activeIndex >= dbSlides.length) activeIndex = 0;
 			}
 		} catch (err) {
@@ -259,6 +313,18 @@
 
 	function addToBag() {
 		toastMessage = `Added ${active.title} to bag`;
+		showToast = true;
+		clearTimeout(toastTimer);
+		toastTimer = setTimeout(() => (showToast = false), 2600);
+	}
+
+	function handleBuy() {
+		if (activeAffiliateUrl) {
+			isPlaying = false;
+			window.location.assign(activeAffiliateUrl);
+			return;
+		}
+		toastMessage = `No Amazon link set for ${active.title} — added to bag`;
 		showToast = true;
 		clearTimeout(toastTimer);
 		toastTimer = setTimeout(() => (showToast = false), 2600);
@@ -308,6 +374,15 @@
 
 		rafId = requestAnimationFrame(tick);
 	}
+
+	$effect(() => {
+	console.log('[Carousel prop slides]', slides?.[0]?.id, slides?.[0]?.amazonAffiliateLink);
+	if (Array.isArray(slides) && slides.length > 0) {
+		dbSlides = slides.map((s, i) => normalizeSlide(s, i));
+		loading = false;
+		if (activeIndex >= dbSlides.length) activeIndex = 0;
+	}
+});
 
 	onMount(() => {
 		if (!(Array.isArray(slides) && slides.length > 0)) {
@@ -816,21 +891,47 @@
 						<span class="text-lg font-semibold tracking-tight">{active.price}</span>
 						<span class="text-[10px] opacity-55">{active.size}</span>
 					</div>
-					<button
-						onclick={addToBag}
-						class="group flex cursor-pointer items-center gap-2 rounded-full px-5 py-2 text-[11px] font-medium transition hover:scale-[1.03] active:scale-[0.98] {isDark
-							? 'bg-white text-[#1C1E1B]'
-							: 'bg-[#1C1E1B] text-white'}"
-					>
-						<span>Add to bag</span>
-						<span
-							class="inline-flex h-4 w-4 items-center justify-center rounded-full text-[12px] transition-transform group-hover:rotate-90 {isDark
-								? 'bg-[#1C1E1B] text-white'
-								: 'bg-white text-[#1C1E1B]'}"
-						>
-							+
-						</span>
-					</button>
+					<!-- Buy control snippet (place where your Buy button lives inside Carousel.svelte) -->
+						{#if activeAffiliateUrl}
+							<a
+								href={activeAffiliateUrl}
+								target="_blank"
+								rel="noopener noreferrer nofollow sponsored"
+								onclick={() => {
+									isPlaying = false;
+								}}
+								class="group flex cursor-pointer items-center gap-2 rounded-full px-5 py-2 text-[11px] font-medium transition hover:scale-[1.03] active:scale-[0.98] {isDark
+									? 'bg-white text-[#1C1E1B]'
+									: 'bg-[#1C1E1B] text-white'}"
+							>
+								<span>Buy</span>
+								<span
+									class="inline-flex h-4 w-4 items-center justify-center rounded-full text-[12px] transition-transform group-hover:rotate-90 {isDark
+										? 'bg-[#1C1E1B] text-white'
+										: 'bg-white text-[#1C1E1B]'}"
+								>
+									&gt;
+								</span>
+							</a>
+						{:else}
+							<button
+								type="button"
+								onclick={handleBuy}
+								class="group flex cursor-pointer items-center gap-2 rounded-full px-5 py-2 text-[11px] font-medium transition hover:scale-[1.03] active:scale-[0.98] {isDark
+									? 'bg-white text-[#1C1E1B]'
+									: 'bg-[#1C1E1B] text-white'}"
+							>
+								<span>Buy</span>
+								<span
+									class="inline-flex h-4 w-4 items-center justify-center rounded-full text-[12px] transition-transform group-hover:rotate-90 {isDark
+										? 'bg-[#1C1E1B] text-white'
+										: 'bg-white text-[#1C1E1B]'}"
+								>
+									&gt;
+								</span>
+							</button>
+						{/if}
+					
 				</div>
 
 				<div class="pt-0.5 text-[8.5px] font-medium uppercase tracking-[0.18em] opacity-50">
