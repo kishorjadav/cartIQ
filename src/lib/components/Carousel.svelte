@@ -12,6 +12,96 @@
 		'affiliate_url'
 	];
 
+	const IMAGE_KEYS = [
+		'image',
+		'imageUrl',
+		'image_url',
+		'driveUrl',
+		'drive_url',
+		'driveLink',
+		'drive_link',
+		'photoUrl',
+		'photo_url',
+		'src'
+	];
+
+	function extractDriveId(raw) {
+		if (typeof raw !== 'string') return '';
+		const trimmed = raw.trim();
+		if (!trimmed) return '';
+
+		const fileMatch = trimmed.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+		if (fileMatch?.[1]) return fileMatch[1];
+
+		try {
+			const url = new URL(trimmed);
+			if (
+				url.hostname.includes('drive.google.com') ||
+				url.hostname.includes('docs.google.com') ||
+				url.hostname.includes('googleusercontent.com')
+			) {
+				const idParam = url.searchParams.get('id');
+				if (idParam) return idParam;
+				const dMatch = url.pathname.match(/\/d\/([a-zA-Z0-9_-]+)/);
+				if (dMatch?.[1]) return dMatch[1];
+			}
+		} catch {
+			// Ignore invalid URL
+		}
+
+		return '';
+	}
+
+	function extractGoogleImageRedirect(raw) {
+		try {
+			const url = new URL(raw);
+			if (url.hostname.includes('google.') && url.pathname === '/imgres') {
+				const imgurl = url.searchParams.get('imgurl');
+				if (imgurl) return imgurl;
+			}
+		} catch {
+			// Ignore invalid URL
+		}
+		return '';
+	}
+
+	function buildImageCandidates(raw) {
+		if (typeof raw !== 'string') return [];
+		let trimmed = raw.trim();
+		if (!trimmed) return [];
+
+		const unwrapped = extractGoogleImageRedirect(trimmed);
+		if (unwrapped) trimmed = unwrapped;
+
+		const driveId = extractDriveId(trimmed);
+		if (driveId) {
+			const enc = encodeURIComponent(driveId);
+			return [
+				`https://lh3.googleusercontent.com/d/${enc}=w1600`,
+				`https://drive.google.com/thumbnail?id=${enc}&sz=w1600`,
+				`https://drive.usercontent.google.com/download?id=${enc}&export=view`,
+				`https://drive.google.com/uc?export=view&id=${enc}`
+			];
+		}
+
+		if (/^(www\.)?(m\.)?amazon\.[a-z.]{2,}\//i.test(trimmed)) {
+			return [`https://${trimmed}`];
+		}
+
+		return [trimmed];
+	}
+
+	function getSlideImageCandidates(slide) {
+		if (!slide || typeof slide !== 'object') return [];
+		for (const key of IMAGE_KEYS) {
+			const val = slide[key];
+			if (typeof val === 'string' && val.trim()) {
+				return buildImageCandidates(val);
+			}
+		}
+		return [];
+	}
+
 	function getAffiliateUrl(slide) {
 		if (!slide || typeof slide !== 'object') return '';
 		let raw = '';
@@ -209,9 +299,15 @@
 			Object.entries(raw || {}).filter(([, v]) => v !== null && v !== undefined)
 		);
 		const affiliateLink = getAffiliateUrl(cleaned) || getAffiliateUrl(fallback);
+		const candidates = getSlideImageCandidates(cleaned);
+		const fallbackCandidates = buildImageCandidates(fallback.image);
+		const imageCandidates = [...new Set([...candidates, ...fallbackCandidates])];
+
 		return {
 			...fallback,
 			...cleaned,
+			image: imageCandidates[0] || fallback.image,
+			imageCandidates,
 			amazonAffiliateLink: affiliateLink,
 			tags: Array.isArray(cleaned.tags) ? cleaned.tags : fallback.tags,
 			callout:
@@ -221,12 +317,30 @@
 		};
 	}
 
+	function buildSlidesSignature(list) {
+		if (!Array.isArray(list)) return '';
+		return JSON.stringify(
+			list.map((s) => [
+				s?.id,
+				s?.image,
+				s?.imageUrl,
+				s?.driveUrl,
+				s?.driveLink,
+				s?.photoUrl,
+				s?.src,
+				s?.amazonAffiliateLink,
+				s?.amazon_affiliate_link,
+				s?.title
+			])
+		);
+	}
+
 	let { slides = null, endpoint = '/api/carousel' } = $props();
 
 	let dbSlides = $state(
 		Array.isArray(slides) && slides.length > 0
 			? slides.map((s, i) => normalizeSlide(s, i))
-			: FALLBACK_SLIDES
+			: FALLBACK_SLIDES.map((s, i) => normalizeSlide(s, i))
 	);
 	let loading = $state(!(Array.isArray(slides) && slides.length > 0));
 
@@ -238,6 +352,7 @@
 	let toastMessage = $state('');
 	let showToast = $state(false);
 	let failedImages = $state({});
+	let candidateIndices = $state({});
 
 	let mouseX = $state(0);
 	let mouseY = $state(0);
@@ -248,11 +363,19 @@
 	let lastTime = 0;
 	let toastTimer;
 	let touchStartX = 0;
+	let lastSlidesSig = '';
 
 	const SLIDES = $derived(dbSlides);
 	const active = $derived(dbSlides[activeIndex] ?? dbSlides[0]);
 	const isDark = $derived(active.theme === 'dark');
 	const activeAffiliateUrl = $derived(getAffiliateUrl(active));
+	const activeImageSrc = $derived.by(() => {
+		const list = active.imageCandidates?.length
+			? active.imageCandidates
+			: buildImageCandidates(active.image);
+		const idx = candidateIndices[active.id] ?? 0;
+		return list[Math.min(idx, Math.max(0, list.length - 1))] || active.image;
+	});
 	const circumference = 2 * Math.PI * 11;
 	const dashOffset = $derived(circumference - (progress / 100) * circumference);
 
@@ -274,6 +397,8 @@
 							: s;
 					return normalizeSlide(merged, i);
 				});
+				candidateIndices = {};
+				failedImages = {};
 				if (activeIndex >= dbSlides.length) activeIndex = 0;
 			}
 		} catch (err) {
@@ -285,6 +410,18 @@
 
 	function markImageFailed(id) {
 		failedImages = { ...failedImages, [id]: true };
+	}
+
+	function handleImageError(slide = active) {
+		const list = slide.imageCandidates?.length
+			? slide.imageCandidates
+			: buildImageCandidates(slide.image);
+		const currentIdx = candidateIndices[slide.id] ?? 0;
+		if (currentIdx + 1 < list.length) {
+			candidateIndices = { ...candidateIndices, [slide.id]: currentIdx + 1 };
+			return;
+		}
+		markImageFailed(slide.id);
 	}
 
 	function goTo(index) {
@@ -376,13 +513,17 @@
 	}
 
 	$effect(() => {
-	console.log('[Carousel prop slides]', slides?.[0]?.id, slides?.[0]?.amazonAffiliateLink);
-	if (Array.isArray(slides) && slides.length > 0) {
+		if (!Array.isArray(slides) || slides.length === 0) return;
+		const nextSig = buildSlidesSignature(slides);
+		if (nextSig === lastSlidesSig) return;
+		lastSlidesSig = nextSig;
+
 		dbSlides = slides.map((s, i) => normalizeSlide(s, i));
+		candidateIndices = {};
+		failedImages = {};
 		loading = false;
 		if (activeIndex >= dbSlides.length) activeIndex = 0;
-	}
-});
+	});
 
 	onMount(() => {
 		if (!(Array.isArray(slides) && slides.length > 0)) {
@@ -757,7 +898,7 @@
 									src={active.image}
 									alt="{active.title} ({active.size})"
 									onerror={() => markImageFailed(active.id)}
-									class="h-[48vh] max-h-[435px] w-auto object-contain {isDark
+									class="h-[400px] md:h-[720px] h-[720px] w-auto object-contain {isDark
 										? 'mix-blend-normal brightness-105 contrast-105'
 										: 'mix-blend-multiply'}"
 								/>

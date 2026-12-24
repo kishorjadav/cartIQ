@@ -5,6 +5,19 @@
 
 	let { data, form } = $props();
 
+	const IMAGE_KEYS = [
+		'image',
+		'imageUrl',
+		'image_url',
+		'driveUrl',
+		'drive_url',
+		'driveLink',
+		'drive_link',
+		'photoUrl',
+		'photo_url',
+		'src'
+	];
+
 	const EMPTY_FORM = {
 		id: '',
 		originalId: '',
@@ -44,6 +57,105 @@
 	let draft = $state({ ...EMPTY_FORM });
 	let deleteTarget = $state(null);
 	let submitting = $state(false);
+	let thumbIndices = $state({});
+	let thumbFailed = $state({});
+
+	function extractDriveId(raw) {
+		if (typeof raw !== 'string') return '';
+		const trimmed = raw.trim();
+		if (!trimmed) return '';
+
+		const fileMatch = trimmed.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+		if (fileMatch?.[1]) return fileMatch[1];
+
+		try {
+			const url = new URL(trimmed);
+			if (
+				url.hostname.includes('drive.google.com') ||
+				url.hostname.includes('docs.google.com') ||
+				url.hostname.includes('googleusercontent.com')
+			) {
+				const idParam = url.searchParams.get('id');
+				if (idParam) return idParam;
+				const dMatch = url.pathname.match(/\/d\/([a-zA-Z0-9_-]+)/);
+				if (dMatch?.[1]) return dMatch[1];
+			}
+		} catch {
+			// Ignore invalid URL
+		}
+
+		return '';
+	}
+
+	function extractGoogleImageRedirect(raw) {
+		try {
+			const url = new URL(raw);
+			if (url.hostname.includes('google.') && url.pathname === '/imgres') {
+				const imgurl = url.searchParams.get('imgurl');
+				if (imgurl) return imgurl;
+			}
+		} catch {
+			// Ignore invalid URL
+		}
+		return '';
+	}
+
+	function buildImageCandidates(raw) {
+		if (typeof raw !== 'string') return [];
+		let trimmed = raw.trim();
+		if (!trimmed) return [];
+
+		const unwrapped = extractGoogleImageRedirect(trimmed);
+		if (unwrapped) trimmed = unwrapped;
+
+		const driveId = extractDriveId(trimmed);
+		if (driveId) {
+			const enc = encodeURIComponent(driveId);
+			return [
+				`https://lh3.googleusercontent.com/d/${enc}=w800`,
+				`https://drive.google.com/thumbnail?id=${enc}&sz=w800`,
+				`https://drive.usercontent.google.com/download?id=${enc}&export=view`,
+				`https://drive.google.com/uc?export=view&id=${enc}`
+			];
+		}
+
+		if (/^(www\.)?(m\.)?amazon\.[a-z.]{2,}\//i.test(trimmed)) {
+			return [`https://${trimmed}`];
+		}
+
+		return [trimmed];
+	}
+
+	function getSlideImageCandidates(slide) {
+		if (!slide || typeof slide !== 'object') return [EMPTY_FORM.image];
+		const list = [];
+		for (const key of IMAGE_KEYS) {
+			const val = slide[key];
+			if (typeof val === 'string' && val.trim()) {
+				list.push(...buildImageCandidates(val));
+			}
+		}
+		list.push(EMPTY_FORM.image);
+		return [...new Set(list)];
+	}
+
+	function getThumbSrc(slide) {
+		const key = slide?.id ?? slide?.word ?? '';
+		const candidates = getSlideImageCandidates(slide);
+		const idx = thumbIndices[key] ?? 0;
+		return candidates[Math.min(idx, candidates.length - 1)] ?? EMPTY_FORM.image;
+	}
+
+	function handleThumbError(slide) {
+		const key = slide?.id ?? slide?.word ?? '';
+		const candidates = getSlideImageCandidates(slide);
+		const currentIdx = thumbIndices[key] ?? 0;
+		if (currentIdx + 1 < candidates.length) {
+			thumbIndices = { ...thumbIndices, [key]: currentIdx + 1 };
+			return;
+		}
+		thumbFailed = { ...thumbFailed, [key]: true };
+	}
 
 	function formatTags(tags) {
 		if (Array.isArray(tags)) return tags.join(', ');
@@ -135,6 +247,8 @@
 			submitting = false;
 			await update({ reset: false });
 			if (result.type === 'success') {
+				thumbIndices = {};
+				thumbFailed = {};
 				closeDrawer();
 				deleteTarget = null;
 			}
@@ -272,9 +386,13 @@
 											>
 												{#if slide.image}
 													<img
-														src={slide.image}
+														src={getThumbSrc(slide)}
 														alt={slide.title}
-														class="h-full w-full object-contain p-1 {slide.theme === 'dark' ? '' : 'mix-blend-multiply'}"
+														loading="lazy"
+														decoding="async"
+														referrerpolicy="no-referrer"
+														onerror={() => handleThumbError(slide)}
+														class="h-10 w-10 rounded-full object-cover"
 													/>
 												{/if}
 											</div>
