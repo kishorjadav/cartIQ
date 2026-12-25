@@ -394,7 +394,7 @@
 
 <svelte:window bind:scrollY />
 
-<div class="min-h-screen w-full bg-[#F7F3EE] text-[#1C1E1B]">
+<div class="min-h-screen w-full bg-[#F7F3EE] text-[#1C1E1B] mt-2.5 sm:mt-0">
 	{#if toast}
 		<div class="fixed bottom-5 right-5 z-50 rounded-full bg-[#1C1E1B] px-4 py-2 text-xs text-white shadow-lg">
 			{toast}

@@ -93,7 +93,7 @@
 				The Order Loft<span class="opacity-50">.</span>
 			</span>
 			<span class="mt-1 text-[9px] font-medium uppercase tracking-[0.22em] opacity-65">
-				Botanicals · {activeRegion}
+				smart way to buy · {activeRegion}
 			</span>
 		</a>
 
@@ -152,7 +152,7 @@
 				</svg>
 			</button>
 
-			<div
+			<!-- <div
 				class="flex shrink-0 items-center rounded-full border border-black/10 bg-[#F7F3EE]/92 p-0.5 text-[10px] font-semibold tracking-wider text-[#1C1E1B] backdrop-blur-xl"
 			>
 				<button
@@ -173,7 +173,7 @@
 				>
 					US
 				</button>
-			</div>
+			</div> -->
 		</div>
 	</div>
 

@@ -898,7 +898,7 @@
 									src={active.image}
 									alt="{active.title} ({active.size})"
 									onerror={() => markImageFailed(active.id)}
-									class="h-[400px] md:h-[720px] h-[720px] w-auto object-contain {isDark
+									class="h-[400px] md:h-[720px] -mt-32 sm:mt-0 h-[720px] w-auto object-contain {isDark
 										? 'mix-blend-normal brightness-105 contrast-105'
 										: 'mix-blend-multiply'}"
 								/>
