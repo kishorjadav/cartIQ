@@ -898,7 +898,7 @@
 									src={active.image}
 									alt="{active.title} ({active.size})"
 									onerror={() => markImageFailed(active.id)}
-									class="h-[400px] md:h-[720px] -mt-32 sm:mt-0 h-[720px] w-auto object-contain {isDark
+									class="h-auto  sm:mt-0 -mt-32 w-auto object-contain {isDark
 										? 'mix-blend-normal brightness-105 contrast-105'
 										: 'mix-blend-multiply'}"
 								/>
@@ -1269,19 +1269,26 @@
 
 	/* Softly feather the image wrapper so the photo border never snaps */
 	.product-sheen-wrap {
+	-webkit-mask-image: none;
+	mask-image: none;
+}
+
+@media (min-width: 640px) {
+	.product-sheen-wrap {
 		-webkit-mask-image: radial-gradient(
-			ellipse 76% 82% at 50% 48%,
-			#000 54%,
-			rgba(0, 0, 0, 0.65) 74%,
-			transparent 97%
+			ellipse 92% 94% at 50% 50%,
+			#000 72%,
+			rgba(0, 0, 0, 0.75) 88%,
+			transparent 100%
 		);
 		mask-image: radial-gradient(
-			ellipse 76% 82% at 50% 48%,
-			#000 54%,
-			rgba(0, 0, 0, 0.65) 74%,
-			transparent 97%
+			ellipse 92% 94% at 50% 50%,
+			#000 72%,
+			rgba(0, 0, 0, 0.75) 88%,
+			transparent 100%
 		);
 	}
+}
 
 	@keyframes studioRimPulse {
 		0%,
