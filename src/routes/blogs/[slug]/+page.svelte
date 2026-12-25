@@ -140,32 +140,53 @@
 		return [];
 	});
 
-	const activeOffer = $derived.by(() => {
-		if (!product) return null;
-		const offersMap =
-			product.offers_map && typeof product.offers_map === 'object'
-				? product.offers_map
-				: product.offers && typeof product.offers === 'object'
-					? product.offers
-					: {};
-		const offer = data?.offer && typeof data.offer === 'object' ? data.offer : null;
+	function parsePriceNumber(value) {
+		if (value == null || value === '') return null;
+		if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+		const cleaned = String(value).replace(/[^0-9.-]+/g, '');
+		if (!cleaned) return null;
+		const num = Number(cleaned);
+		return Number.isFinite(num) ? num : null;
+	}
 
-		if (activeRegion === 'US') {
+	function getRowOffer(row, code) {
+		if (!row || typeof row !== 'object') return null;
+		const map =
+			row.offers_map && typeof row.offers_map === 'object'
+				? row.offers_map
+				: row.offers && typeof row.offers === 'object'
+					? row.offers
+					: {};
+
+		if (code === 'US') {
 			return (
-				offer ??
-				offersMap.US ??
-				(product.price_us != null
-					? { price: product.price_us, currency: 'USD', amazon_url: product.amazon_url_us }
+				map.US ??
+				(row.price_us != null || row.usd_price != null
+					? {
+							price: row.price_us ?? row.usd_price,
+							currency: 'USD',
+							amazon_url: row.amazon_url_us ?? row.buy_url_us
+						}
 					: null)
 			);
 		}
+
 		return (
-			offer ??
-			offersMap.IN ??
-			(product.price_in != null
-				? { price: product.price_in, currency: 'INR', amazon_url: product.amazon_url_in }
+			map.IN ??
+			(row.price_in != null || row.inr_price != null || row.price != null
+				? {
+						price: row.price_in ?? row.inr_price ?? row.price,
+						currency: 'INR',
+						amazon_url: row.amazon_url_in ?? row.buy_url_in
+					}
 				: null)
 		);
+	}
+
+	const activeOffer = $derived.by(() => {
+		if (!product) return null;
+		const offer = data?.offer && typeof data.offer === 'object' ? data.offer : null;
+		return offer ?? getRowOffer(product, activeRegion);
 	});
 
 	function safeExternalUrl(url) {
@@ -204,11 +225,11 @@
 	});
 
 	function formatPriceValue(price, code) {
-		const num = price != null && Number.isFinite(Number(price)) ? Number(price) : null;
+		const num = parsePriceNumber(price);
 		if (num == null) return code === 'US' ? 'Check US' : 'Check IN';
 		const symbol = code === 'US' ? '$' : '₹';
 		return `${symbol}${num.toLocaleString(code === 'US' ? 'en-US' : 'en-IN', {
-			minimumFractionDigits: 2,
+			minimumFractionDigits: num % 1 === 0 ? 0 : 2,
 			maximumFractionDigits: 2
 		})}`;
 	}
@@ -279,11 +300,9 @@
 	}
 
 	function mapRelatedCard(item) {
-		const price =
-			activeRegion === 'US'
-				? formatPriceValue(item.price_us, 'US')
-				: formatPriceValue(item.price_in, 'IN');
-
+		const offer = getRowOffer(item, activeRegion);
+		const currency = offer?.currency === 'USD' || activeRegion === 'US' ? 'US' : 'IN';
+		const price = formatPriceValue(offer?.price, currency);
 		const rawImage = item.image_url || item.images?.[0] || FALLBACK_IMAGE;
 
 		return {
@@ -291,7 +310,7 @@
 			title: item.title || 'Untitled Product',
 			subtitle: item.brand || item.category_name || 'Botanical formula',
 			price,
-			image: rawImage,
+			image: toRenderableUrl(rawImage, 0),
 			fallbackImage: FALLBACK_IMAGE
 		};
 	}
