@@ -12,11 +12,10 @@
 			expandable: true,
 			children: [
 				{ label: 'Categories', href: '/admin/categories' },
-				{ label: 'Keyword Builder', href: '/admin/keyword-builder' },
-				
+				{ label: 'Keyword Builder', href: '/admin/keyword-builder' }
 			]
 		},
-		{ id: 'carasol ', label: 'Carasol', href: '/admin/carasol-management' },
+		{ id: 'carasol', label: 'Carasol', href: '/admin/carasol-management' },
 		{ id: 'customgift', label: 'Custom Gift', href: '/admin/gifts' },
 		{ id: 'message', label: 'Message', href: '/admin/message' },
 		{ id: 'campaigns', label: 'Campaigns', href: '/admin/campaigns' },
@@ -290,19 +289,19 @@
 {/snippet}
 
 <div class="sek-shell h-dvh w-full overflow-hidden" class:is-dark={dark}>
-	<div class="mx-auto flex h-full w-full max-w-[1440px]">
+	<div class="flex h-full w-full">
 		<!-- Desktop Fixed Collapsible Sidebar -->
 		<aside
-			class="sek-sidebar sticky top-0 hidden h-full shrink-0 flex-col justify-between overflow-y-auto border-r py-6 transition-all duration-200 lg:flex {collapsed
+			class="sek-sidebar sek-scroll sticky top-0 hidden h-full shrink-0 flex-col justify-between overflow-y-auto border-r py-6 transition-all duration-200 lg:flex {collapsed
 				? 'w-20 px-2.5'
-				: 'w-60 px-4'}"
+				: 'w-56 px-3.5'}"
 		>
 			{@render sidebarContent(false)}
 		</aside>
 
 		<!-- Right Column: Fixed Header + Scrollable Content -->
 		<div class="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
-			<header class="sek-header sticky top-0 z-20 flex shrink-0 flex-col gap-3 border-b px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-7">
+			<header class="sek-header sticky top-0 z-20 flex shrink-0 flex-col gap-3 border-b px-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-4 lg:px-5">
 				<div class="flex items-center justify-between gap-2.5 sm:justify-start">
 					<div class="flex items-center gap-2.5">
 						<button
@@ -377,7 +376,7 @@
 				</div>
 			</header>
 
-			<main class="min-w-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:space-y-5 sm:px-6 lg:px-7 lg:py-6">
+			<main class="sek-scroll min-w-0 flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:space-y-5 sm:px-4 lg:px-5 lg:py-5">
 				{@render children()}
 			</main>
 		</div>
@@ -395,7 +394,7 @@
 		></button>
 
 		<aside
-			class="sek-sidebar fixed inset-y-0 left-0 z-10 flex h-dvh w-72 max-w-[85vw] flex-col justify-between overflow-y-auto border-r px-4 py-5 shadow-2xl"
+			class="sek-sidebar sek-scroll fixed inset-y-0 left-0 z-10 flex h-dvh w-72 max-w-[85vw] flex-col justify-between overflow-y-auto border-r px-4 py-5 shadow-2xl"
 			onclick={(e) => e.stopPropagation()}
 		>
 			{@render sidebarContent(true)}
@@ -458,6 +457,44 @@
 			--theme-ink: #f5efe6;
 			--theme-border: rgba(245, 239, 230, 0.16);
 			--theme-control: #29221e;
+		}
+
+		.sek-scroll {
+			scrollbar-width: thin;
+			scrollbar-color: rgba(44, 31, 23, 0.22) transparent;
+		}
+
+		.sek-scroll::-webkit-scrollbar {
+			width: 7px;
+			height: 7px;
+		}
+
+		.sek-scroll::-webkit-scrollbar-track {
+			background: transparent;
+		}
+
+		.sek-scroll::-webkit-scrollbar-thumb {
+			background-color: rgba(44, 31, 23, 0.2);
+			border-radius: 9999px;
+		}
+
+		.sek-scroll::-webkit-scrollbar-thumb:hover {
+			background-color: rgba(44, 31, 23, 0.35);
+		}
+
+		.sek-shell.is-dark .sek-scroll,
+		.sek-drawer-root.is-dark .sek-scroll {
+			scrollbar-color: rgba(245, 239, 230, 0.22) transparent;
+		}
+
+		.sek-shell.is-dark .sek-scroll::-webkit-scrollbar-thumb,
+		.sek-drawer-root.is-dark .sek-scroll::-webkit-scrollbar-thumb {
+			background-color: rgba(245, 239, 230, 0.22);
+		}
+
+		.sek-shell.is-dark .sek-scroll::-webkit-scrollbar-thumb:hover,
+		.sek-drawer-root.is-dark .sek-scroll::-webkit-scrollbar-thumb:hover {
+			background-color: rgba(245, 239, 230, 0.38);
 		}
 	}
 </style>
