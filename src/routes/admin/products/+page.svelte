@@ -603,51 +603,51 @@
 					name="description"
 					rows="3"
 					bind:value={createForm.description}
-					placeholder="Full product overview, how to use, texture notes..."
+					placeholder="Full product overview, usage/care instructions, sizing, or material notes..."
 					class="w-full rounded-2xl border border-[#2c1f17]/15 bg-white px-4 py-2.5 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
 				></textarea>
 			</label>
 
 			<div class="grid gap-3 sm:grid-cols-3">
 				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
-					<span>Skin / Fit Types</span>
+					<span>Audience / Fit / Type</span>
 					<input
 						type="text"
 						name="skin_types"
 						bind:value={createForm.skin_types}
-						placeholder="oily, dry"
+						placeholder="e.g. oily skin, slim fit, kids 3–6 yrs"
 						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
 					/>
 				</label>
 				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
-					<span>Concerns</span>
+					<span>Use Case / Tags</span>
 					<input
 						type="text"
 						name="concerns"
 						bind:value={createForm.concerns}
-						placeholder="acne, comfort"
+						placeholder="e.g. acne, daily wear, gifting"
 						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
 					/>
 				</label>
 				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
-					<span>Actives / Specs</span>
+					<span>Materials / Key Specs</span>
 					<input
 						type="text"
 						name="actives"
 						bind:value={createForm.actives}
-						placeholder="niacinamide, leather"
+						placeholder="e.g. cotton, niacinamide, BPA-free"
 						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
 					/>
 				</label>
 			</div>
 
 			<label class="block space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
-				<span>Benefits <span class="font-normal normal-case text-[#2c1f17]/50">(optional, comma or line separated)</span></span>
+				<span>Key Highlights / Benefits <span class="font-normal normal-case text-[#2c1f17]/50">(optional, comma or line separated)</span></span>
 				<textarea
 					name="benefits"
 					rows="2"
 					bind:value={createForm.benefits}
-					placeholder="Unclogs pores, Controls excess sebum, Non-drying formula"
+					placeholder="e.g. Soft breathable fabric, Lightweight finish, Safe for toddlers"
 					class="w-full rounded-2xl border border-[#2c1f17]/15 bg-white px-4 py-2.5 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
 				></textarea>
 			</label>
@@ -799,27 +799,27 @@
 
 			<label class="block space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 				<span>Description <span class="font-normal normal-case text-[#2c1f17]/50">(optional)</span></span>
-				<textarea name="description" rows="3" bind:value={editForm.description} placeholder="Full product overview, how to use, texture notes..." class="w-full rounded-2xl border border-[#2c1f17]/15 bg-white px-4 py-2.5 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"></textarea>
+				<textarea name="description" rows="3" bind:value={editForm.description} placeholder="Full product overview, usage/care instructions, sizing, or material notes..." class="w-full rounded-2xl border border-[#2c1f17]/15 bg-white px-4 py-2.5 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"></textarea>
 			</label>
 
 			<div class="grid gap-3 sm:grid-cols-3">
 				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
-					<span>Skin / Fit Types</span>
-					<input type="text" name="skin_types" bind:value={editForm.skin_types} class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45" />
+					<span>Audience / Fit / Type</span>
+					<input type="text" name="skin_types" bind:value={editForm.skin_types} placeholder="e.g. oily skin, slim fit, kids 3–6 yrs" class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45" />
 				</label>
 				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
-					<span>Concerns</span>
-					<input type="text" name="concerns" bind:value={editForm.concerns} class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45" />
+					<span>Use Case / Tags</span>
+					<input type="text" name="concerns" bind:value={editForm.concerns} placeholder="e.g. acne, daily wear, gifting" class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45" />
 				</label>
 				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
-					<span>Actives / Specs</span>
-					<input type="text" name="actives" bind:value={editForm.actives} class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45" />
+					<span>Materials / Key Specs</span>
+					<input type="text" name="actives" bind:value={editForm.actives} placeholder="e.g. cotton, niacinamide, BPA-free" class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45" />
 				</label>
 			</div>
 
 			<label class="block space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
-				<span>Benefits <span class="font-normal normal-case text-[#2c1f17]/50">(optional, comma or line separated)</span></span>
-				<textarea name="benefits" rows="2" bind:value={editForm.benefits} placeholder="Unclogs pores, Controls excess sebum, Non-drying formula" class="w-full rounded-2xl border border-[#2c1f17]/15 bg-white px-4 py-2.5 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"></textarea>
+				<span>Key Highlights / Benefits <span class="font-normal normal-case text-[#2c1f17]/50">(optional, comma or line separated)</span></span>
+				<textarea name="benefits" rows="2" bind:value={editForm.benefits} placeholder="e.g. Soft breathable fabric, Lightweight finish, Safe for toddlers" class="w-full rounded-2xl border border-[#2c1f17]/15 bg-white px-4 py-2.5 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"></textarea>
 			</label>
 
 			<div class="space-y-3 border-t border-[#2c1f17]/10 pt-4">

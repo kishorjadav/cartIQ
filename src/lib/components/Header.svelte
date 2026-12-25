@@ -25,18 +25,19 @@
 			href: '/blogs',
 			match: (p) => p === '/blogs' || p.startsWith('/blogs/')
 		},
-		{
-			id: 'gifts',
-			label: 'Gifts',
-			href: '/gifts',
-			match: (p) => p.startsWith('/gifts') || p.startsWith('/routine')
-		},
-		{
-			id: 'admin',
-			label: 'Admin',
-			href: '/admin/products',
-			match: (p) => p.startsWith('/admin')
-		}
+		// {
+		// 	id: 'gifts',
+		// 	label: 'Gifts',
+		// 	href: '/gifts',
+		// 	match: (p) => p.startsWith('/gifts') || p.startsWith('/routine')
+		// },
+		// {
+		// 	id: 'admin',
+		// 	label: 'Admin',
+		// 	href: '/admin/products',
+		// 	match: (p) => p.startsWith('/admin')
+		// },
+		
 	];
 
 	const mobileNavItems = $derived(navItems.slice(0, 6));
@@ -119,7 +120,7 @@
 		<!-- Right: Search & Region Toggle -->
 		<div class="pointer-events-auto flex min-w-0 flex-1 items-center justify-end gap-2 md:flex-initial">
 			<!-- Mobile: direct inline search input -->
-			<form
+			<!-- <form
 				onsubmit={submitSearch}
 				class="flex h-8 w-full max-w-[165px] items-center gap-1.5 rounded-full border border-black/10 bg-[#F7F3EE]/92 px-3 text-[#1C1E1B] backdrop-blur-xl transition focus-within:border-black/25 focus-within:bg-white sm:max-w-[210px] md:hidden"
 			>
@@ -134,10 +135,10 @@
 					aria-label="Search skincare, actives, brands"
 					class="min-w-0 flex-1 bg-transparent text-[11px] text-[#1C1E1B] placeholder-black/45 outline-none"
 				/>
-			</form>
+			</form> -->
 
 			<!-- Desktop: search toggle button -->
-			<button
+			<!-- <button
 				type="button"
 				onclick={() => {
 					searchOpen = !searchOpen;
@@ -150,7 +151,7 @@
 					<circle cx="11" cy="11" r="7" />
 					<path d="m20 20-3.5-3.5" />
 				</svg>
-			</button>
+			</button> -->
 
 			<!-- <div
 				class="flex shrink-0 items-center rounded-full border border-black/10 bg-[#F7F3EE]/92 p-0.5 text-[10px] font-semibold tracking-wider text-[#1C1E1B] backdrop-blur-xl"
