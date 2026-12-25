@@ -9,6 +9,14 @@
 	const BATCH_SIZE = 10;
 	const SUB_CHIP_LIMIT = 6;
 
+	const SORT_OPTIONS = [
+		{ value: 'featured', label: 'Featured' },
+		{ value: 'alpha-asc', label: 'Alphabetically, A–Z' },
+		{ value: 'alpha-desc', label: 'Alphabetically, Z–A' },
+		{ value: 'price-asc', label: 'Price: Low to high' },
+		{ value: 'price-desc', label: 'Price: High to low' }
+	];
+
 	let { data } = $props();
 
 	let sentinelEl = $state(null);
@@ -21,6 +29,7 @@
 	let activeCategorySlug = $state(data?.filters?.sub || data?.filters?.main || '');
 	let sortBy = $state(data?.filters?.sort || 'featured');
 	let loadedCount = $state(BATCH_SIZE);
+	let mobileSheetOpen = $state(false);
 
 	const activeRegion = $derived($region === 'US' ? 'US' : data?.region === 'US' ? 'US' : 'IN');
 	const categories = $derived(Array.isArray(data?.categories) ? data.categories : []);
@@ -80,6 +89,14 @@
 
 	const hiddenSubCategoryCount = $derived(
 		Math.max(0, filteredSubCategories.length - visibleSubCategories.length)
+	);
+
+	const activeFilterCount = $derived(
+		(activeCategorySlug ? 1 : 0) + (searchQuery.trim() ? 1 : 0) + (sortBy !== 'featured' ? 1 : 0)
+	);
+
+	const activeSortLabel = $derived(
+		SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label ?? 'Featured'
 	);
 
 	function getDescendantCategoryIds(catList, rootId) {
@@ -288,6 +305,15 @@
 		return () => observer.disconnect();
 	});
 
+	$effect(() => {
+		if (!mobileSheetOpen || typeof window === 'undefined') return;
+		const onKeyDown = (e) => {
+			if (e.key === 'Escape') mobileSheetOpen = false;
+		};
+		window.addEventListener('keydown', onKeyDown);
+		return () => window.removeEventListener('keydown', onKeyDown);
+	});
+
 	const clampedScroll = $derived(Math.min(Math.max(scrollY, 0), 320));
 	const bgWordY = $derived(clampedScroll * 0.05);
 	const oatY = $derived(clampedScroll * -0.1);
@@ -338,8 +364,112 @@
 	</section>
 
 	<!-- Toolbar, Sub-Categories & Grid -->
-	<section class="mx-auto max-w-[1380px] scroll-mt-28 px-5 pb-20 pt-8 md:px-10 md:pt-9">
-		<div class="my-8 flex w-full flex-wrap items-center justify-between gap-3.5">
+	<section class="mx-auto max-w-[1380px] scroll-mt-28 px-4 pb-20 pt-6 md:px-10 md:pt-9">
+		<!-- Mobile Controls: Horizontal Department Rail + Search & Sheet Trigger -->
+		<div class="mb-6 space-y-3 md:hidden">
+			{#if topCategories.length > 0}
+				<div class="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1">
+					<button
+						type="button"
+						onclick={() => selectCategory('')}
+						class="inline-flex h-9 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-full border px-4 text-xs font-medium transition {activeCategorySlug === ''
+							? 'border-[#1C1E1B] bg-[#1C1E1B] text-white'
+							: 'border-black/15 bg-white/90 text-[#1C1E1B]'}"
+					>
+						All
+					</button>
+					{#each topCategories as cat (cat.id)}
+						{@const isInActiveBranch =
+							breadcrumbTrail.some((b) => Number(b.id) === Number(cat.id)) ||
+							activeCategorySlug.toLowerCase() === String(cat.slug || '').toLowerCase()}
+						<button
+							type="button"
+							onclick={() =>
+								selectCategory(isInActiveBranch && activeCategory?.id === cat.id ? '' : cat.slug)}
+							class="inline-flex h-9 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-full border px-4 text-xs font-medium transition {isInActiveBranch
+								? 'border-[#1C1E1B] bg-[#1C1E1B] text-white'
+								: 'border-black/15 bg-white/90 text-[#1C1E1B]'}"
+						>
+							{cat.name}
+						</button>
+					{/each}
+				</div>
+			{/if}
+
+			<div class="flex items-center gap-2">
+				<div class="relative min-w-0 flex-1">
+					<input
+						type="search"
+						bind:value={searchQuery}
+						oninput={resetBatch}
+						aria-label="Filter products by name, brand, or active"
+						placeholder="Search products, brands..."
+						class="h-10 w-full rounded-full border border-black/15 bg-white/95 pl-4 pr-9 text-xs text-[#1C1E1B] placeholder-[#1C1E1B]/45 outline-none focus:border-black/35"
+					/>
+					{#if searchQuery}
+						<button
+							type="button"
+							onclick={() => {
+								searchQuery = '';
+								resetBatch();
+							}}
+							aria-label="Clear search"
+							class="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-xs text-[#1C1E1B]/60"
+						>
+							✕
+						</button>
+					{/if}
+				</div>
+
+				<button
+					type="button"
+					onclick={() => (mobileSheetOpen = true)}
+					class="inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-[#1C1E1B] bg-[#1C1E1B] px-4 text-xs font-medium text-white"
+				>
+					<span>Filters</span>
+					{#if activeFilterCount > 0}
+						<span class="rounded-full bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#1C1E1B]">
+							{activeFilterCount}
+						</span>
+					{/if}
+				</button>
+			</div>
+
+			{#if activeCategory || sortBy !== 'featured'}
+				<div class="flex items-center justify-between gap-2 text-[11px] text-[#1C1E1B]/70">
+					<div class="flex min-w-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap">
+						{#if activeCategory}
+							<button
+								type="button"
+								onclick={() => (mobileSheetOpen = true)}
+								class="rounded-full bg-black/5 px-2.5 py-1 font-medium text-[#1C1E1B]"
+							>
+								{activeCategory.name}
+							</button>
+						{/if}
+						{#if sortBy !== 'featured'}
+							<button
+								type="button"
+								onclick={() => (mobileSheetOpen = true)}
+								class="rounded-full bg-black/5 px-2.5 py-1 text-[#1C1E1B]/80"
+							>
+								{activeSortLabel}
+							</button>
+						{/if}
+					</div>
+					<button
+						type="button"
+						onclick={resetFilters}
+						class="shrink-0 cursor-pointer font-medium underline underline-offset-4"
+					>
+						Reset
+					</button>
+				</div>
+			{/if}
+		</div>
+
+		<!-- Desktop Toolbar -->
+		<div class="my-8 hidden w-full flex-wrap items-center justify-between gap-3.5 md:flex">
 			<div class="flex flex-wrap items-center gap-2">
 				{#if topCategories.length > 0}
 					<button
@@ -387,7 +517,7 @@
 						oninput={resetBatch}
 						aria-label="Filter products by name, brand, or active"
 						placeholder="Filter by name, brand, active..."
-						class="h-8 w-36 rounded-full border border-black/15 bg-white/90 pl-3.5 pr-[30px] text-[11px] text-[#1C1E1B] placeholder-[#1C1E1B]/45 outline-none focus:border-black/35 focus:bg-white"
+						class="h-8 w-48 rounded-full border border-black/15 bg-white/90 pl-3.5 pr-[30px] text-[11px] text-[#1C1E1B] placeholder-[#1C1E1B]/45 outline-none focus:border-black/35 focus:bg-white"
 					/>
 					{#if searchQuery}
 						<button
@@ -412,18 +542,17 @@
 						onchange={resetBatch}
 						class="cursor-pointer bg-transparent font-medium text-[#1C1E1B] outline-none"
 					>
-						<option value="featured">Featured</option>
-						<option value="alpha-asc">Alphabetically, A-Z</option>
-						<option value="alpha-desc">Alphabetically, Z-A</option>
-						<option value="price-asc">Price, low to high</option>
-						<option value="price-desc">Price, high to low</option>
+						{#each SORT_OPTIONS as opt}
+							<option value={opt.value}>{opt.label}</option>
+						{/each}
 					</select>
 				</div>
 			</div>
 		</div>
 
+		<!-- Desktop Sub-Category Panel -->
 		{#if browseParent && allSubCategories.length > 0}
-			<div class="mb-8 rounded-2xl border border-black/10 bg-white/75 px-5 py-4 backdrop-blur-sm">
+			<div class="mb-8 hidden rounded-2xl border border-black/10 bg-white/75 px-5 py-4 backdrop-blur-sm md:block">
 				<div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 					<div class="flex flex-wrap items-center gap-2.5 text-[11px]">
 						<button
@@ -505,7 +634,7 @@
 				</div>
 			</div>
 		{:else}
-			<div class="mb-7"></div>
+			<div class="mb-7 hidden md:block"></div>
 		{/if}
 
 		{#if data?.connected === false}
@@ -514,7 +643,7 @@
 				<p class="mt-1 text-xs opacity-65">Check `getSql()` and database environment configuration.</p>
 			</div>
 		{:else if visibleProducts.length > 0}
-			<div class="product-grid grid grid-cols-2 gap-5 sm:grid-cols-2 md:grid-cols-4 md:gap-6">
+			<div class="product-grid grid grid-cols-2 gap-4 sm:grid-cols-2 md:grid-cols-4 md:gap-6">
 				{#each visibleProducts as item, i (item.id)}
 					<div class="collection-item w-full min-w-0" style="--stagger: {Math.min(i % BATCH_SIZE, 10) * 40}ms;">
 						<EditorialCard {item} onSelect={handleSelectProduct} />
@@ -543,9 +672,143 @@
 			</div>
 		{/if}
 	</section>
+
+	<!-- Mobile Bottom Sheet -->
+	{#if mobileSheetOpen}
+		<div
+			class="fixed inset-0 z-50 flex items-end bg-black/45 backdrop-blur-[2px] md:hidden"
+			role="dialog"
+			aria-modal="true"
+			aria-label="Filter products"
+		>
+			<button
+				type="button"
+				class="absolute inset-0 h-full w-full cursor-default"
+				aria-label="Close filters"
+				onclick={() => (mobileSheetOpen = false)}
+			></button>
+
+			<div class="relative z-10 flex max-h-[85vh] w-full flex-col rounded-t-3xl bg-[#F7F3EE] text-[#1C1E1B] shadow-2xl">
+				<div class="flex items-center justify-between border-b border-black/10 px-5 py-4">
+					<div>
+						<div class="mx-auto mb-2 h-1 w-10 rounded-full bg-black/20"></div>
+						<h2 class="text-sm font-semibold">Filters</h2>
+					</div>
+					<button
+						type="button"
+						onclick={() => (mobileSheetOpen = false)}
+						class="cursor-pointer rounded-full border border-black/15 bg-white px-3 py-1 text-xs font-medium"
+					>
+						Done
+					</button>
+				</div>
+
+				<div class="flex-1 space-y-6 overflow-y-auto px-5 py-5">
+					<!-- Sub-Category Drill-Down -->
+					{#if browseParent && allSubCategories.length > 0}
+						<div>
+							<div class="mb-3 flex items-center justify-between gap-2">
+								<div class="flex items-center gap-2 text-xs">
+									<button
+										type="button"
+										onclick={goBackCategory}
+										class="cursor-pointer rounded-full border border-black/15 bg-white px-3 py-1 font-medium"
+									>
+										← Back
+									</button>
+									<span class="font-semibold">{browseParent.name}</span>
+								</div>
+							</div>
+
+							<input
+								type="search"
+								bind:value={subCategoryQuery}
+								aria-label="Filter sub-categories"
+								placeholder="Filter sub-categories..."
+								class="mb-3 h-10 w-full rounded-full border border-black/15 bg-white px-4 text-xs outline-none focus:border-black/35"
+							/>
+
+							<div class="flex flex-wrap gap-2">
+								<button
+									type="button"
+									onclick={() => selectCategory(browseParent.slug)}
+									class="inline-flex h-9 cursor-pointer items-center rounded-full border px-3.5 text-xs font-medium {activeCategory?.id === browseParent.id
+										? 'border-[#1C1E1B] bg-[#1C1E1B] text-white'
+										: 'border-black/15 bg-white text-[#1C1E1B]'}"
+								>
+									All {browseParent.name.toLowerCase()}
+								</button>
+
+								{#each visibleSubCategories as sub (sub.id)}
+									{@const isSelected = activeCategory?.id === sub.id}
+									{@const hasMoreChildren = getChildren(sub.id).length > 0}
+									<button
+										type="button"
+										onclick={() => selectCategory(sub.slug)}
+										class="inline-flex h-9 cursor-pointer items-center rounded-full border px-3.5 text-xs font-medium {isSelected
+											? 'border-[#1C1E1B] bg-[#1C1E1B] text-white'
+											: 'border-black/15 bg-white text-[#1C1E1B]'}"
+									>
+										{sub.name}{hasMoreChildren ? ' ›' : ''}
+									</button>
+								{/each}
+
+								{#if hiddenSubCategoryCount > 0}
+									<button
+										type="button"
+										onclick={() => (showAllSubCategories = true)}
+										class="inline-flex h-9 cursor-pointer items-center rounded-full border border-dashed border-black/25 px-3.5 text-xs font-medium text-[#1C1E1B]/75"
+									>
+										+{hiddenSubCategoryCount} more
+									</button>
+								{:else if showAllSubCategories && filteredSubCategories.length > SUB_CHIP_LIMIT && !subCategoryQuery.trim()}
+									<button
+										type="button"
+										onclick={() => (showAllSubCategories = false)}
+										class="inline-flex h-9 cursor-pointer items-center rounded-full border border-dashed border-black/25 px-3.5 text-xs font-medium text-[#1C1E1B]/75"
+									>
+										Show less
+									</button>
+								{/if}
+							</div>
+						</div>
+					{:else}
+						<p class="text-xs text-[#1C1E1B]/60">
+							Select a department above to browse its sub-categories.
+						</p>
+					{/if}
+				</div>
+
+				<div class="flex items-center gap-3 border-t border-black/10 bg-white/80 px-5 py-4">
+					<button
+						type="button"
+						onclick={resetFilters}
+						class="h-11 flex-1 cursor-pointer rounded-full border border-black/15 bg-white text-xs font-semibold text-[#1C1E1B]"
+					>
+						Reset all
+					</button>
+					<button
+						type="button"
+						onclick={() => (mobileSheetOpen = false)}
+						class="h-11 flex-[2] cursor-pointer rounded-full bg-[#1C1E1B] text-xs font-semibold text-white"
+					>
+						Show {filteredProducts.length} products
+					</button>
+				</div>
+			</div>
+		</div>
+	{/if}
 </div>
 
+
 <style>
+	.no-scrollbar::-webkit-scrollbar {
+		display: none;
+	}
+	.no-scrollbar {
+		-ms-overflow-style: none;
+		scrollbar-width: none;
+	}
 	.collection-banner {
 		position: relative;
 		display: flex;
