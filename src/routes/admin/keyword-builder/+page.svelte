@@ -88,13 +88,7 @@
 	<div class="relative z-10 mx-auto max-w-4xl">
 		<!-- Top navigation -->
 		<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
-			<a
-				href="/admin/products"
-				class="inline-flex h-10 items-center gap-2 rounded-full border border-[#2c1f17]/15 bg-white/75 px-4 text-xs font-medium text-[#2c1f17]/80 no-underline backdrop-blur-md transition hover:bg-white hover:text-[#2c1f17]"
-			>
-				<span aria-hidden="true">←</span>
-				<span>Back to Products</span>
-			</a>
+			
 
 			<span
 				class="inline-flex items-center gap-2 rounded-full border border-[#2c1f17]/12 bg-white/70 px-3 py-1 text-[10px] font-semibold tracking-[0.16em] uppercase text-[#2c1f17]/70"

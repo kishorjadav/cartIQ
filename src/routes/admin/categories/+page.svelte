@@ -86,15 +86,7 @@
 				</p>
 			</div>
 
-			<div class="flex flex-wrap items-center gap-2.5">
-				<a
-					href="/admin/products"
-					class="inline-flex h-10 items-center gap-2 rounded-full border border-[#2c1f17]/15 bg-white/75 px-4 text-xs font-medium text-[#2c1f17]/80 no-underline backdrop-blur-md transition hover:bg-white hover:text-[#2c1f17]"
-				>
-					<span aria-hidden="true">←</span>
-					<span>Manage Products</span>
-				</a>
-			</div>
+		
 		</div>
 
 		<!-- Feedback banner -->

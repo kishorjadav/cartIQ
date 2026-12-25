@@ -1,11 +1,19 @@
 <script>
-	import { enhance } from '$app/forms';
+	import { applyAction, enhance } from '$app/forms';
 
 	let { form } = $props();
 
+	let email = $state(form?.email ?? '');
 	let password = $state('');
 	let showPassword = $state(false);
 	let submitting = $state(false);
+	let errorMessage = $state(form?.error ?? '');
+
+	$effect(() => {
+		if (form?.error) {
+			errorMessage = form.error;
+		}
+	});
 </script>
 
 <svelte:head>
@@ -16,7 +24,6 @@
 	class="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-12 select-none"
 	style="background: radial-gradient(circle at 22% 18%, #F4D5B8 0%, transparent 48%), radial-gradient(circle at 82% 84%, #DCE6D8 0%, transparent 50%), #F5F2EC;"
 >
-	<!-- Subtle editorial watermark -->
 	<div
 		class="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
 		aria-hidden="true"
@@ -58,15 +65,52 @@
 
 		<form
 			method="POST"
+			novalidate
 			use:enhance={() => {
 				submitting = true;
-				return async ({ update }) => {
-					await update();
+				errorMessage = '';
+				return async ({ result, update }) => {
+					console.log('[admin/login] enhance result:', result);
+
+					if (result.type === 'redirect') {
+						const target = result.location || '/admin/products';
+						window.location.replace(target);
+						return;
+					}
+
+					if (result.type === 'failure') {
+						errorMessage = result.data?.error ?? 'Invalid admin credentials.';
+					} else if (result.type === 'error') {
+						errorMessage = result.error?.message ?? 'Login failed. Please try again.';
+					}
+
+					await applyAction(result);
+					await update({ reset: false });
 					submitting = false;
 				};
 			}}
 			class="space-y-5"
 		>
+			<div>
+				<label
+					for="admin-email"
+					class="mb-2 block text-[11px] font-semibold tracking-[0.14em] uppercase text-[#2c1f17]/70"
+				>
+					Admin Email
+				</label>
+
+				<input
+					id="admin-email"
+					name="email"
+					type="email"
+					bind:value={email}
+					required
+					autocomplete="username"
+					placeholder="admin@yourdomain.com"
+					class="h-12 w-full rounded-full border border-[#2c1f17]/15 bg-white px-5 text-sm text-[#2c1f17] placeholder-[#2c1f17]/35 outline-none transition focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
+				/>
+			</div>
+
 			<div>
 				<label
 					for="admin-password"
@@ -97,13 +141,13 @@
 				</div>
 			</div>
 
-			{#if form?.error}
+			{#if errorMessage}
 				<div
 					role="alert"
 					class="flex items-center gap-2.5 rounded-2xl border border-[#C77D72]/35 bg-[#F7E6E3] px-4 py-2.5 text-xs font-medium text-[#8C3B32]"
 				>
 					<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#C04C3E]"></span>
-					<span>{form.error}</span>
+					<span>{errorMessage}</span>
 				</div>
 			{/if}
 
@@ -117,7 +161,6 @@
 			</button>
 		</form>
 
-		<!-- Subtle palette indicator matching your slide swatches -->
 		<div class="mt-7 flex items-center justify-between border-t border-[#2c1f17]/8 pt-4">
 			<span class="text-[11px] font-medium tracking-[0.1em] uppercase text-[#2c1f17]/45">
 				Protected Workspace

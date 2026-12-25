@@ -259,30 +259,7 @@
 			</div>
 
 			<div class="flex flex-wrap items-center gap-2">
-				<a
-					href="/admin/gifts"
-					class="inline-flex h-10 items-center rounded-full border border-[#2c1f17]/15 bg-white/75 px-4 text-xs font-medium text-[#2c1f17]/80 no-underline transition hover:bg-white hover:text-[#2c1f17]"
-				>
-					Gifts
-				</a>
-				<a
-					href="/admin/keyword-builder"
-					class="inline-flex h-10 items-center rounded-full border border-[#2c1f17]/15 bg-white/75 px-4 text-xs font-medium text-[#2c1f17]/80 no-underline transition hover:bg-white hover:text-[#2c1f17]"
-				>
-					Keyword Search
-				</a>
-				<a
-					href="/admin/carasol-management"
-					class="inline-flex h-10 items-center rounded-full border border-[#2c1f17]/15 bg-white/75 px-4 text-xs font-medium text-[#2c1f17]/80 no-underline transition hover:bg-white hover:text-[#2c1f17]"
-				>
-					Carasol
-				</a>
-				<a
-					href="/admin/categories"
-					class="inline-flex h-10 items-center rounded-full border border-[#2c1f17]/15 bg-white/75 px-4 text-xs font-medium text-[#2c1f17]/80 no-underline transition hover:bg-white hover:text-[#2c1f17]"
-				>
-					Categories &amp; Sub-Categories →
-				</a>
+				
 				<button
 					type="button"
 					on:click={openCreate}

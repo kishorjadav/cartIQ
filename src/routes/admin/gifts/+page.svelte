@@ -126,7 +126,7 @@
 </script>
 
 <section
-	class="relative min-h-screen w-full overflow-x-hidden px-4 py-8 text-[#2c1f17] sm:px-6 sm:py-10 mt-20"
+	class="relative min-h-screen w-full overflow-x-hidden px-4 py-8 text-[#2c1f17] sm:px-6 sm:py-10 "
 	style="background: radial-gradient(circle at 12% 8%, #F4D5B8 0%, transparent 42%), radial-gradient(circle at 88% 92%, #DCE6D8 0%, transparent 44%), #F5F2EC;"
 >
 	<div class="relative z-10 mx-auto w-[min(1180px,100%)] space-y-6">
@@ -148,18 +148,7 @@
 			</div>
 
 			<div class="flex flex-wrap items-center gap-2">
-				<a
-					href="/admin/products"
-					class="inline-flex h-10 items-center rounded-full border border-[#2c1f17]/15 bg-white/75 px-4 text-xs font-medium text-[#2c1f17]/80 no-underline transition hover:bg-white hover:text-[#2c1f17]"
-				>
-					Catalog Products
-				</a>
-				<a
-					href="/gifts"
-					class="inline-flex h-10 items-center rounded-full border border-[#2c1f17]/15 bg-white/75 px-4 text-xs font-medium text-[#2c1f17]/80 no-underline transition hover:bg-white hover:text-[#2c1f17]"
-				>
-					View Memory Studio →
-				</a>
+				
 				<button
 					type="button"
 					on:click={openCreate}

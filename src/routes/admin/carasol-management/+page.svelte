@@ -260,7 +260,7 @@
 	<title>Carousel Management · Admin</title>
 </svelte:head>
 
-<div class="min-h-screen bg-[#EFEAE2] px-4 py-8 text-[#1C1E1B] md:px-10 mt-20">
+<div class="min-h-screen bg-[#EFEAE2] px-4 py-8 text-[#1C1E1B] md:px-10 ">
 	<div class="mx-auto max-w-7xl space-y-6">
 		<!-- Header -->
 		<header class="flex flex-col gap-4 rounded-3xl border border-[#1C1E1B]/12 bg-[#F6F2EA] p-6 md:flex-row md:items-end md:justify-between">
