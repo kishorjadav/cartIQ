@@ -1,99 +1,30 @@
 <script>
-	import RangeCard from '$lib/components/RangeCard.svelte';
-	import { region } from '$lib/region.js';
 	import { goto } from '$app/navigation';
+	import { region } from '$lib/region.js';
+	import EditorialCard from '$lib/components/EditorialCard.svelte';
 
 	const FALLBACK_IMAGE =
 		'/carasol-imgs/vecteezy_luxury-spa-products-in-wicker-baskets-with-rolled-towel-and_56608467.png';
 
-	const PALETTES = [
-		{
-			bgLight: '#C5D8EA',
-			bg: '#B5CBE0',
-			bgDeep: '#A2BAD2',
-			wordColor: 'rgba(63, 86, 108, 0.25)',
-			wordHoverColor: 'rgba(63, 86, 108, 0.36)',
-			theme: 'light'
-		},
-		{
-			bgLight: '#E5BD42',
-			bg: '#DCB134',
-			bgDeep: '#CCA025',
-			wordColor: 'rgba(92, 70, 14, 0.24)',
-			wordHoverColor: 'rgba(92, 70, 14, 0.35)',
-			theme: 'light'
-		},
-		{
-			bgLight: '#ECC094',
-			bg: '#E4B486',
-			bgDeep: '#D5A272',
-			wordColor: 'rgba(95, 62, 34, 0.25)',
-			wordHoverColor: 'rgba(95, 62, 34, 0.36)',
-			theme: 'light'
-		},
-		{
-			bgLight: '#B6C9AE',
-			bg: '#A6BC9D',
-			bgDeep: '#93AA8A',
-			wordColor: 'rgba(54, 71, 49, 0.26)',
-			wordHoverColor: 'rgba(54, 71, 49, 0.37)',
-			theme: 'light'
-		},
-		{
-			bgLight: '#4A2C43',
-			bg: '#361E31',
-			bgDeep: '#241220',
-			wordColor: 'rgba(255, 244, 250, 0.17)',
-			wordHoverColor: 'rgba(255, 244, 250, 0.27)',
-			theme: 'dark'
-		},
-		{
-			bgLight: '#F0BAC8',
-			bg: '#E8ACBC',
-			bgDeep: '#D998AA',
-			wordColor: 'rgba(104, 58, 73, 0.24)',
-			wordHoverColor: 'rgba(104, 58, 73, 0.35)',
-			theme: 'light'
-		},
-		{
-			bgLight: '#EED8B4',
-			bg: '#E3C89E',
-			bgDeep: '#D1B182',
-			wordColor: 'rgba(92, 68, 36, 0.24)',
-			wordHoverColor: 'rgba(92, 68, 36, 0.35)',
-			theme: 'light'
-		},
-		{
-			bgLight: '#445349',
-			bg: '#344138',
-			bgDeep: '#232C26',
-			wordColor: 'rgba(244, 248, 245, 0.17)',
-			wordHoverColor: 'rgba(244, 248, 245, 0.27)',
-			theme: 'dark'
-		}
-	];
-
+	const BATCH_SIZE = 10;
 	const SUB_CHIP_LIMIT = 6;
 
 	let { data } = $props();
 
-	let gridTopEl = $state(null);
+	let sentinelEl = $state(null);
 	let scrollY = $state(0);
+	let isLoadingBatch = false;
+
 	let searchQuery = $state(data?.filters?.q ?? '');
 	let subCategoryQuery = $state('');
 	let showAllSubCategories = $state(false);
 	let activeCategorySlug = $state(data?.filters?.sub || data?.filters?.main || '');
 	let sortBy = $state(data?.filters?.sort || 'featured');
-	let currentPage = $state(1);
-	let pageSize = $state(10);
-	let bag = $state([]);
-	let toast = $state('');
-	let toastTimer;
+	let loadedCount = $state(BATCH_SIZE);
 
 	const activeRegion = $derived($region === 'US' ? 'US' : data?.region === 'US' ? 'US' : 'IN');
 	const categories = $derived(Array.isArray(data?.categories) ? data.categories : []);
 	const rawProducts = $derived(Array.isArray(data?.products) ? data.products : []);
-
 	const catById = $derived(new Map(categories.map((c) => [Number(c.id), c])));
 	const topCategories = $derived(categories.filter((c) => c.parent_id == null));
 
@@ -116,8 +47,9 @@
 		if (!activeCategory) return null;
 		const ownChildren = getChildren(activeCategory.id);
 		if (ownChildren.length > 0) return activeCategory;
-		if (activeCategory.parent_id != null) return catById.get(Number(activeCategory.parent_id)) || null;
-		return null;
+		return activeCategory.parent_id != null
+			? catById.get(Number(activeCategory.parent_id)) || null
+			: null;
 	});
 
 	const breadcrumbTrail = $derived.by(() => {
@@ -179,22 +111,6 @@
 		activeCategory ? getDescendantCategoryIds(categories, activeCategory.id) : null
 	);
 
-	function selectCategory(slug) {
-		activeCategorySlug = slug;
-		subCategoryQuery = '';
-		showAllSubCategories = false;
-		currentPage = 1;
-	}
-
-	function goBackCategory() {
-		if (!browseParent || browseParent.parent_id == null) {
-			selectCategory('');
-			return;
-		}
-		const grandParent = catById.get(Number(browseParent.parent_id));
-		selectCategory(grandParent?.slug || '');
-	}
-
 	function getOfferForRegion(row, code) {
 		const offers = row?.offers && typeof row.offers === 'object' ? row.offers : {};
 		if (code === 'US') {
@@ -224,47 +140,24 @@
 		})}`;
 	}
 
-	function extractWord(title) {
-		const clean =
-			String(title || 'ITEM')
-				.replace(/[^a-zA-Z0-9\s]/g, ' ')
-				.trim()
-				.split(/\s+/)[0] || 'ITEM';
-		return clean.toUpperCase();
-	}
-
 	const mappedProducts = $derived.by(() =>
-		rawProducts.map((row, idx) => {
-			const palette = PALETTES[idx % PALETTES.length];
+		rawProducts.map((row) => {
 			const offer = getOfferForRegion(row, activeRegion);
 			const numericPrice =
 				offer?.price != null && Number.isFinite(Number(offer.price))
 					? Number(offer.price)
 					: null;
-			const availStr = String(row.availability ?? '').toLowerCase();
-			const inStock = !availStr.includes('out') && !availStr.includes('unavailable');
-
 			const actives = Array.isArray(row.actives) ? row.actives : [];
 			const subtitleParts = [row.brand, row.category_name, actives[0]].filter(Boolean);
 
 			return {
 				...row,
-				word: extractWord(row.title),
 				title: row.title || 'Untitled Product',
 				subtitle: subtitleParts.join(' · ') || 'Botanical formula',
 				price: formatPrice(offer, activeRegion),
 				priceValue: numericPrice,
-				offerUrl: offer?.amazon_url || row.amazon_url_in || row.amazon_url_us || null,
-				inStock,
-				theme: palette.theme,
-				bgLight: palette.bgLight,
-				bg: palette.bg,
-				bgDeep: palette.bgDeep,
-				wordColor: palette.wordColor,
-				wordHoverColor: palette.wordHoverColor,
 				image: row.image_url || row.images?.[0] || FALLBACK_IMAGE,
-				fallbackImage: FALLBACK_IMAGE,
-				hoverAssets: []
+				fallbackImage: FALLBACK_IMAGE
 			};
 		})
 	);
@@ -306,67 +199,54 @@
 		});
 
 		const sorted = [...list];
-		if (sortBy === 'alpha-asc') {
-			sorted.sort((a, b) => a.title.localeCompare(b.title));
-		} else if (sortBy === 'alpha-desc') {
-			sorted.sort((a, b) => b.title.localeCompare(a.title));
-		} else if (sortBy === 'price-asc') {
+		if (sortBy === 'alpha-asc') sorted.sort((a, b) => a.title.localeCompare(b.title));
+		else if (sortBy === 'alpha-desc') sorted.sort((a, b) => b.title.localeCompare(a.title));
+		else if (sortBy === 'price-asc') {
 			sorted.sort(
 				(a, b) =>
-					(a.priceValue ?? Number.POSITIVE_INFINITY) -
-					(b.priceValue ?? Number.POSITIVE_INFINITY)
+					(a.priceValue ?? Number.POSITIVE_INFINITY) - (b.priceValue ?? Number.POSITIVE_INFINITY)
 			);
 		} else if (sortBy === 'price-desc') {
 			sorted.sort(
 				(a, b) =>
-					(b.priceValue ?? Number.NEGATIVE_INFINITY) -
-					(a.priceValue ?? Number.NEGATIVE_INFINITY)
+					(b.priceValue ?? Number.NEGATIVE_INFINITY) - (a.priceValue ?? Number.NEGATIVE_INFINITY)
 			);
 		}
 
 		return sorted;
 	});
 
-	const totalPages = $derived(Math.max(1, Math.ceil(filteredProducts.length / pageSize)));
-	const safePage = $derived(Math.min(currentPage, totalPages));
-	const pageStart = $derived((safePage - 1) * pageSize);
-	const paginatedProducts = $derived(filteredProducts.slice(pageStart, pageStart + pageSize));
+	const visibleProducts = $derived(filteredProducts.slice(0, loadedCount));
+	const hasMore = $derived(loadedCount < filteredProducts.length);
 
-	const pageNumbers = $derived.by(() => {
-		const pages = [];
-		for (let p = 1; p <= totalPages; p += 1) pages.push(p);
-		return pages;
-	});
-
-	const clampedScroll = $derived(Math.min(Math.max(scrollY, 0), 320));
-	const bgWordY = $derived(clampedScroll * 0.05);
-	const oatY = $derived(clampedScroll * -0.1);
-	const oatRotate = $derived(clampedScroll * 0.02);
-
-	function pushToast(msg) {
-		toast = msg;
-		clearTimeout(toastTimer);
-		toastTimer = setTimeout(() => {
-			toast = '';
-		}, 2400);
+	function resetBatch() {
+		isLoadingBatch = false;
+		loadedCount = BATCH_SIZE;
 	}
 
-	function handleSelect(item) {
-		if (item.offerUrl) {
-			window.open(item.offerUrl, '_blank', 'noopener,noreferrer');
-		} else {
-			pushToast(`${item.title} · ${item.price}`);
+	function loadNextBatch() {
+		if (!hasMore || isLoadingBatch) return;
+		isLoadingBatch = true;
+		loadedCount = Math.min(filteredProducts.length, loadedCount + BATCH_SIZE);
+		queueMicrotask(() => {
+			isLoadingBatch = false;
+		});
+	}
+
+	function selectCategory(slug) {
+		activeCategorySlug = slug;
+		subCategoryQuery = '';
+		showAllSubCategories = false;
+		resetBatch();
+	}
+
+	function goBackCategory() {
+		if (!browseParent || browseParent.parent_id == null) {
+			selectCategory('');
+			return;
 		}
-	}
-
-	function handleQuickAdd(item) {
-		bag = [...bag, item];
-		pushToast(`Saved ${item.title} · Bag: ${bag.length}`);
-	}
-
-	function goToPage(pageNum) {
-		currentPage = Math.min(Math.max(pageNum, 1), totalPages);
-		gridTopEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+		const grandParent = catById.get(Number(browseParent.parent_id));
+		selectCategory(grandParent?.slug || '');
 	}
 
 	function resetFilters() {
@@ -375,7 +255,7 @@
 		showAllSubCategories = false;
 		activeCategorySlug = '';
 		sortBy = 'featured';
-		currentPage = 1;
+		resetBatch();
 	}
 
 	function getProductSlug(item) {
@@ -390,21 +270,36 @@
 	function handleSelectProduct(item) {
 		goto(`/blogs/${getProductSlug(item)}`);
 	}
+
+	$effect(() => {
+		const target = sentinelEl;
+		if (!target || !hasMore || typeof IntersectionObserver === 'undefined') return;
+
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((entry) => entry.isIntersecting)) {
+					loadNextBatch();
+				}
+			},
+			{ rootMargin: '0px 0px 280px 0px', threshold: 0.01 }
+		);
+
+		observer.observe(target);
+		return () => observer.disconnect();
+	});
+
+	const clampedScroll = $derived(Math.min(Math.max(scrollY, 0), 320));
+	const bgWordY = $derived(clampedScroll * 0.05);
+	const oatY = $derived(clampedScroll * -0.1);
+	const oatRotate = $derived(clampedScroll * 0.02);
 </script>
 
 <svelte:window bind:scrollY />
 
-<div class="min-h-screen w-full bg-[#F7F3EE] text-[#1C1E1B] mt-2.5 sm:mt-0">
-	{#if toast}
-		<div class="fixed bottom-5 right-5 z-50 rounded-full bg-[#1C1E1B] px-4 py-2 text-xs text-white shadow-lg">
-			{toast}
-		</div>
-	{/if}
-
-	<!-- Clearance for fixed header -->
+<div class="mt-2.5 min-h-screen w-full bg-[#F7F3EE] text-[#1C1E1B] sm:mt-0">
 	<div class="h-24" aria-hidden="true"></div>
 
-	<!-- Full-Width Parallax Collection Banner -->
+	<!-- Parallax Banner -->
 	<section class="collection-banner">
 		<div
 			class="collection-banner__watermark"
@@ -417,9 +312,7 @@
 		<div class="collection-banner__content">
 			<div class="collection-banner__eyebrow">
 				<span class="collection-banner__rule"></span>
-				<span>
-					{filteredProducts.length} {filteredProducts.length === 1 ? 'Product' : 'Products'} · {activeRegion}
-				</span>
+				<span>{filteredProducts.length} Products · {activeRegion}</span>
 			</div>
 			<h1 class="collection-banner__title">Products</h1>
 		</div>
@@ -444,14 +337,10 @@
 		</div>
 	</section>
 
-	<!-- Categories, Sub-Category Drilldown, Search, Sort, Grid & Pagination -->
-	<section
-		bind:this={gridTopEl}
-		class="mx-auto max-w-[1380px] scroll-mt-28 px-5 pb-20 pt-8 md:px-10 md:pt-9"
-	>
-		<!-- Top Controls Row -->
+	<!-- Toolbar, Sub-Categories & Grid -->
+	<section class="mx-auto max-w-[1380px] scroll-mt-28 px-5 pb-20 pt-8 md:px-10 md:pt-9">
 		<div class="my-8 flex w-full flex-wrap items-center justify-between gap-3.5">
-			<div class="m-0 flex flex-wrap items-center justify-start gap-2">
+			<div class="flex flex-wrap items-center gap-2">
 				{#if topCategories.length > 0}
 					<button
 						type="button"
@@ -490,12 +379,13 @@
 				{/if}
 			</div>
 
-			<div class="m-0 flex flex-wrap items-center justify-end gap-2.5">
+			<div class="flex flex-wrap items-center justify-end gap-2.5">
 				<div class="relative inline-flex items-center">
 					<input
 						type="search"
 						bind:value={searchQuery}
-						oninput={() => (currentPage = 1)}
+						oninput={resetBatch}
+						aria-label="Filter products by name, brand, or active"
 						placeholder="Filter by name, brand, active..."
 						class="h-8 w-36 rounded-full border border-black/15 bg-white/90 pl-3.5 pr-[30px] text-[11px] text-[#1C1E1B] placeholder-[#1C1E1B]/45 outline-none focus:border-black/35 focus:bg-white"
 					/>
@@ -504,7 +394,7 @@
 							type="button"
 							onclick={() => {
 								searchQuery = '';
-								currentPage = 1;
+								resetBatch();
 							}}
 							aria-label="Clear search"
 							class="absolute right-2.5 cursor-pointer text-[10px] opacity-55 hover:opacity-100"
@@ -515,41 +405,25 @@
 				</div>
 
 				<div class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-black/15 bg-white/90 px-3 text-[11px]">
-					<label for="page-size-select" class="text-[#1C1E1B]/55">Show</label>
-					<select
-						id="page-size-select"
-						bind:value={pageSize}
-						onchange={() => (currentPage = 1)}
-						class="cursor-pointer bg-transparent font-medium text-[#1C1E1B] outline-none"
-					>
-						<option value={5}>5</option>
-						<option value={10}>10</option>
-						<option value={15}>15</option>
-						<option value={25}>25</option>
-					</select>
-				</div>
-
-				<div class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-black/15 bg-white/90 px-3 text-[11px]">
 					<label for="sort-by-select" class="text-[#1C1E1B]/55">Sort</label>
 					<select
 						id="sort-by-select"
 						bind:value={sortBy}
-						onchange={() => (currentPage = 1)}
+						onchange={resetBatch}
 						class="cursor-pointer bg-transparent font-medium text-[#1C1E1B] outline-none"
 					>
 						<option value="featured">Featured</option>
 						<option value="alpha-asc">Alphabetically, A-Z</option>
 						<option value="alpha-desc">Alphabetically, Z-A</option>
 						<option value="price-asc">Price, low to high</option>
-						<option value="price-desc">Price, high to low</option> 
+						<option value="price-desc">Price, high to low</option>
 					</select>
 				</div>
 			</div>
 		</div>
 
-		<!-- Drill-down Sub-Category Tray -->
 		{#if browseParent && allSubCategories.length > 0}
-			<div class="mb-8 rounded-2xl border border-black/10 bg-white-200 px-5 py-4  backdrop-blur-sm">
+			<div class="mb-8 rounded-2xl border border-black/10 bg-white/75 px-5 py-4 backdrop-blur-sm">
 				<div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 					<div class="flex flex-wrap items-center gap-2.5 text-[11px]">
 						<button
@@ -563,9 +437,7 @@
 
 						<div class="flex flex-wrap items-center gap-1.5 text-[#1C1E1B]/60">
 							{#each breadcrumbTrail as crumb, idx (crumb.id)}
-								{#if idx > 0}
-									<span class="opacity-40">/</span>
-								{/if}
+								{#if idx > 0}<span class="opacity-40">/</span>{/if}
 								<button
 									type="button"
 									onclick={() => selectCategory(crumb.slug)}
@@ -579,14 +451,13 @@
 						</div>
 					</div>
 
-					<div class="relative flex items-center">
-						<input
-							type="search"
-							bind:value={subCategoryQuery}
-							placeholder="Filter sub-categories..."
-							class="w-full rounded-full border border-black/12 bg-white px-3.5 py-1.5 text-[11px] text-[#1C1E1B] placeholder-black/40 outline-none transition focus:border-black/30 sm:w-56"
-						/>
-					</div>
+					<input
+						type="search"
+						bind:value={subCategoryQuery}
+						aria-label="Filter sub-categories"
+						placeholder="Filter sub-categories..."
+						class="w-full rounded-full border border-black/12 bg-white px-3.5 py-1.5 text-[11px] text-[#1C1E1B] placeholder-black/40 outline-none transition focus:border-black/30 sm:w-56"
+					/>
 				</div>
 
 				<div class="flex flex-wrap items-center gap-2">
@@ -637,67 +508,28 @@
 			<div class="mb-7"></div>
 		{/if}
 
-		<!-- Responsive 5-Column Product Grid -->
 		{#if data?.connected === false}
 			<div class="rounded-3xl border border-black/10 bg-white/60 px-6 py-14 text-center">
 				<p class="text-sm font-medium">Database connection unavailable.</p>
 				<p class="mt-1 text-xs opacity-65">Check `getSql()` and database environment configuration.</p>
 			</div>
-		{:else if paginatedProducts.length > 0}
-			{#key `${safePage}-${pageSize}-${sortBy}-${activeCategorySlug}-${searchQuery}-${activeRegion}`}
-				<div class="product-grid grid grid-cols-2 gap-5 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-5 md:gap-6">
-					{#each paginatedProducts as item, i (item.id)}
-						<div class="collection-item w-full min-w-0" style="--stagger: {i * 45}ms;">
-							<RangeCard {item}  onQuickAdd={handleQuickAdd} onSelect={handleSelectProduct}/>
-						</div>
-					{/each}
-				</div>
-			{/key}
+		{:else if visibleProducts.length > 0}
+			<div class="product-grid grid grid-cols-2 gap-5 sm:grid-cols-2 md:grid-cols-4 md:gap-6">
+				{#each visibleProducts as item, i (item.id)}
+					<div class="collection-item w-full min-w-0" style="--stagger: {Math.min(i % BATCH_SIZE, 10) * 40}ms;">
+						<EditorialCard {item} onSelect={handleSelectProduct} />
+					</div>
+				{/each}
+			</div>
 
-			<!-- Pagination Bar -->
-			<nav
-				aria-label="Pagination"
-				class="mt-12 flex flex-col items-center justify-between gap-4 border-t border-black/10 pt-6 sm:flex-row"
-			>
+			<div class="mt-12 flex flex-col items-center justify-center border-t border-black/10 pt-8">
 				<p class="text-[11px] tabular-nums text-[#1C1E1B]/60">
-					Showing {pageStart + 1}–{Math.min(pageStart + pageSize, filteredProducts.length)} of {filteredProducts.length}
+					Showing {visibleProducts.length} of {filteredProducts.length}
 				</p>
-
-				<div class="flex items-center gap-1.5">
-					<button
-						type="button"
-						disabled={safePage <= 1}
-						onclick={() => goToPage(safePage - 1)}
-						class="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-black/12 bg-white/75 px-3.5 text-[11px] font-medium text-[#1C1E1B] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-35"
-					>
-						<span>←</span>
-						<span>Previous</span>
-					</button>
-
-					{#each pageNumbers as pageNum (pageNum)}
-						<button
-							type="button"
-							onclick={() => goToPage(pageNum)}
-							aria-current={pageNum === safePage ? 'page' : undefined}
-							class="h-9 w-9 cursor-pointer rounded-full text-[11px] font-medium tabular-nums transition {pageNum === safePage
-								? 'bg-[#1C1E1B] text-white shadow-sm'
-								: 'border border-black/12 bg-white/75 text-[#1C1E1B] hover:bg-white'}"
-						>
-							{pageNum}
-						</button>
-					{/each}
-
-					<button
-						type="button"
-						disabled={safePage >= totalPages}
-						onclick={() => goToPage(safePage + 1)}
-						class="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-black/12 bg-white/75 px-3.5 text-[11px] font-medium text-[#1C1E1B] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-35"
-					>
-						<span>Next</span>
-						<span>→</span>
-					</button>
-				</div>
-			</nav>
+				{#if hasMore}
+					<div bind:this={sentinelEl} class="h-12 w-full" aria-hidden="true"></div>
+				{/if}
+			</div>
 		{:else}
 			<div class="rounded-3xl border border-black/10 bg-white/50 px-6 py-16 text-center">
 				<p class="text-sm font-medium">No products match your current filters.</p>
@@ -719,16 +551,14 @@
 		display: flex;
 		align-items: center;
 		width: 100%;
-		max-width: none;
 		height: clamp(230px, 24vw, 310px);
-		margin: 0;
 		overflow: hidden;
 		background: linear-gradient(125deg, #d3e2ef 0%, #bfd3e5 55%, #aec6dc 100%);
 	}
 
 	.collection-banner__watermark {
 		position: absolute;
-		inset: 0 -8% 0 -8%;
+		inset: 0 -8%;
 		z-index: 1;
 		display: flex;
 		align-items: center;
@@ -796,22 +626,16 @@
 	}
 
 	@media (min-width: 1024px) {
-	.product-grid {
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		.product-grid {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
 	}
-}
 
-@media (min-width: 1280px) {
-	.product-grid {
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+	@media (min-width: 1536px) {
+		.product-grid {
+			grid-template-columns: repeat(5, minmax(0, 1fr));
+		}
 	}
-}
-
-@media (min-width: 1536px) {
-	.product-grid {
-		grid-template-columns: repeat(5, minmax(0, 1fr));
-	}
-}
 
 	.collection-item {
 		opacity: 0;
@@ -824,6 +648,19 @@
 		to {
 			opacity: 1;
 			transform: translate3d(0, 0, 0);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.collection-item {
+			opacity: 1;
+			transform: none;
+			animation: none;
+		}
+
+		.collection-banner__watermark,
+		.collection-banner__oat {
+			transform: none !important;
 		}
 	}
 </style>

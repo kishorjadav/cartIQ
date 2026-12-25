@@ -217,6 +217,8 @@
 					: 'w-32 opacity-35'}"
 			></div>
 
+			
+
 			<img
 				src={activeSrc}
 				alt={item.title}
