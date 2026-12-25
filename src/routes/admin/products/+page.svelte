@@ -4,6 +4,9 @@
 	export let data;
 	export let form;
 
+	const DRIVE_FALLBACK_IMAGE =
+		'/carasol-imgs/vecteezy_luxury-spa-products-in-wicker-baskets-with-rolled-towel-and_56608467.png';
+
 	let searchQuery = '';
 	let page = 1;
 	const pageSize = 10;
@@ -13,6 +16,45 @@
 		{ value: 'IN_ONLY', label: 'India Only', badge: 'IN only' },
 		{ value: 'US_ONLY', label: 'US Only', badge: 'US only' }
 	];
+
+	function extractDriveId(url) {
+		if (!url || typeof url !== 'string') return null;
+		const trimmed = url.trim();
+		const patterns = [
+			/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/,
+			/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/,
+			/drive\.google\.com\/uc\?(?:[^#]*&)?id=([a-zA-Z0-9_-]+)/,
+			/drive\.google\.com\/thumbnail\?(?:[^#]*&)?id=([a-zA-Z0-9_-]+)/,
+			/docs\.google\.com\/uc\?(?:[^#]*&)?id=([a-zA-Z0-9_-]+)/
+		];
+		for (const re of patterns) {
+			const match = trimmed.match(re);
+			if (match?.[1]) return match[1];
+		}
+		return null;
+	}
+
+	function toDrivePreviewUrl(rawUrl) {
+		if (!rawUrl || typeof rawUrl !== 'string') return '';
+		const trimmed = rawUrl.trim();
+		if (!trimmed) return '';
+		const id = extractDriveId(trimmed);
+		return id ? `https://drive.google.com/thumbnail?id=${id}&sz=w1200` : trimmed;
+	}
+
+	function handlePreviewError(e, rawUrl) {
+		const el = e.currentTarget;
+		const id = extractDriveId(rawUrl || el.src);
+		if (id && !el.dataset.ucTried) {
+			el.dataset.ucTried = '1';
+			el.src = `https://drive.google.com/uc?export=view&id=${id}`;
+			return;
+		}
+		if (!el.dataset.fallbackApplied) {
+			el.dataset.fallbackApplied = '1';
+			el.src = DRIVE_FALLBACK_IMAGE;
+		}
+	}
 
 	function inferAvailability(product) {
 		const raw = String(product?.availability || '').toUpperCase();
@@ -303,12 +345,13 @@
 								<div class="flex items-center gap-3.5">
 									{#if product.image_url}
 										<img
-											src={product.image_url}
+											src={toDrivePreviewUrl(product.image_url)}
 											alt={product.title}
 											loading="lazy"
 											decoding="async"
 											referrerpolicy="no-referrer"
-											class="h-11 w-11 shrink-0 rounded-2xl border border-[#2c1f17]/10 object-cover bg-white"
+											on:error={(e) => handlePreviewError(e, product.image_url)}
+											class="h-11 w-11 shrink-0 rounded-2xl border border-[#2c1f17]/10 bg-white object-cover"
 										/>
 									{:else}
 										<div
@@ -493,12 +536,12 @@
 
 			<div class="grid gap-3 sm:grid-cols-2">
 				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
-					<span>Primary Image URL</span>
+					<span>Primary Image URL (Drive / Direct)</span>
 					<input
-						type="url"
+						type="text"
 						name="image_url"
 						bind:value={createForm.image_url}
-						placeholder="https://m.media-amazon.com/images/..."
+						placeholder="https://drive.google.com/file/d/... or https://..."
 						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
 					/>
 				</label>
@@ -508,7 +551,7 @@
 						type="text"
 						name="gallery_urls"
 						bind:value={createForm.gallery_urls}
-						placeholder="https://.../2.jpg, https://.../3.jpg"
+						placeholder="https://drive.google.com/file/d/..., https://.../3.jpg"
 						class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45"
 					/>
 				</label>
@@ -519,9 +562,10 @@
 					{#if createForm.image_url}
 						<div class="flex flex-col items-center gap-1">
 							<img
-								src={createForm.image_url}
+								src={toDrivePreviewUrl(createForm.image_url)}
 								alt="Primary preview"
 								referrerpolicy="no-referrer"
+								on:error={(e) => handlePreviewError(e, createForm.image_url)}
 								class="h-14 w-14 rounded-xl border-2 border-[#2c1f17] object-cover"
 							/>
 							<span class="text-[10px] font-semibold text-[#2c1f17]">Primary</span>
@@ -530,9 +574,10 @@
 					{#each createPreviewUrls as url, i}
 						<div class="flex flex-col items-center gap-1">
 							<img
-								src={url}
+								src={toDrivePreviewUrl(url)}
 								alt={`Gallery preview ${i + 1}`}
 								referrerpolicy="no-referrer"
+								on:error={(e) => handlePreviewError(e, url)}
 								class="h-14 w-14 rounded-xl border border-[#2c1f17]/15 object-cover"
 							/>
 							<span class="text-[10px] text-[#2c1f17]/60">#{i + 2}</span>
@@ -709,12 +754,12 @@
 
 			<div class="grid gap-3 sm:grid-cols-2">
 				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
-					<span>Primary Image URL</span>
-					<input type="url" name="image_url" bind:value={editForm.image_url} placeholder="https://m.media-amazon.com/images/..." class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45" />
+					<span>Primary Image URL (Drive / Direct)</span>
+					<input type="text" name="image_url" bind:value={editForm.image_url} placeholder="https://drive.google.com/file/d/... or https://..." class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45" />
 				</label>
 				<label class="space-y-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#2c1f17]/70">
 					<span>Secondary / Gallery Image URLs</span>
-					<input type="text" name="gallery_urls" bind:value={editForm.gallery_urls} placeholder="https://.../2.jpg, https://.../3.jpg" class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45" />
+					<input type="text" name="gallery_urls" bind:value={editForm.gallery_urls} placeholder="https://drive.google.com/file/d/..., https://.../3.jpg" class="h-11 w-full rounded-full border border-[#2c1f17]/15 bg-white px-4 text-sm font-normal normal-case tracking-normal text-[#2c1f17] outline-none focus:border-[#2c1f17]/45 focus:ring-2 focus:ring-[#E7C19E]/45" />
 				</label>
 			</div>
 
@@ -723,9 +768,10 @@
 					{#if editForm.image_url}
 						<div class="flex flex-col items-center gap-1">
 							<img
-								src={editForm.image_url}
+								src={toDrivePreviewUrl(editForm.image_url)}
 								alt="Primary preview"
 								referrerpolicy="no-referrer"
+								on:error={(e) => handlePreviewError(e, editForm.image_url)}
 								class="h-14 w-14 rounded-xl border-2 border-[#2c1f17] object-cover"
 							/>
 							<span class="text-[10px] font-semibold text-[#2c1f17]">Primary</span>
@@ -734,9 +780,10 @@
 					{#each editPreviewUrls as url, i}
 						<div class="flex flex-col items-center gap-1">
 							<img
-								src={url}
+								src={toDrivePreviewUrl(url)}
 								alt={`Gallery preview ${i + 1}`}
 								referrerpolicy="no-referrer"
+								on:error={(e) => handlePreviewError(e, url)}
 								class="h-14 w-14 rounded-xl border border-[#2c1f17]/15 object-cover"
 							/>
 							<span class="text-[10px] text-[#2c1f17]/60">#{i + 2}</span>
