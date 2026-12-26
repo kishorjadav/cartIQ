@@ -41,6 +41,10 @@
 		allCategories.filter((c) => c.parent_id == null || c.parent_id === '')
 	);
 
+	// Total tabs including "For You"
+	let totalCategoryTabs = $derived(mainCategories.length + 1);
+	let fitEvenly = $derived(totalCategoryTabs <= 5);
+
 	let activeCategory = $derived(page.url.searchParams.get('category') || 'all');
 
 	let activeMainId = $derived.by(() => {
@@ -274,16 +278,16 @@
 >
 	<!-- Row 1: Brand Logo (Left) + Desktop Nav (Center) + Search Box (Right) -->
 	<div
-		class="relative mx-auto flex w-full max-w-[1440px] items-center justify-between gap-2 px-3 pt-2.5 pb-1.5 md:grid md:grid-cols-[1fr_auto_1fr] md:gap-6 md:px-10 md:py-2.5"
+		class="relative mx-auto flex w-full max-w-[1440px] items-center justify-between gap-3 px-4 py-2.5 md:grid md:grid-cols-[1fr_auto_1fr] md:gap-6 md:px-10"
 	>
 		<a
 			href="/"
 			class="pointer-events-auto flex shrink-0 flex-col justify-self-start text-[#1C1E1B] no-underline transition hover:opacity-80"
 		>
-			<span class="font-serif text-base leading-none tracking-tight md:text-[22px]">
+			<span class="font-serif text-[19px] leading-none tracking-tight md:text-[22px]">
 				The Order Loft<span class="opacity-50">.</span>
 			</span>
-			<span class="mt-0.5 text-[8px] font-medium uppercase tracking-[0.18em] opacity-65 md:text-[8.5px]">
+			<span class="mt-1 text-[8px] font-medium uppercase tracking-[0.18em] opacity-65 md:text-[8.5px]">
 				smart way to buy
 			</span>
 		</a>
@@ -338,19 +342,23 @@
 			</a>
 		</nav>
 
-		<!-- Mobile: animated icon <-> 50% width drawer -->
-		<div class="pointer-events-auto relative flex h-8 w-1/2 shrink-0 items-center justify-end md:hidden">
+		<!-- Mobile: icon-only by default, smoothly expands to 50% width on tap -->
+		<div
+			class="pointer-events-auto relative flex h-10 shrink-0 items-center justify-end transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:hidden {mobileSearchOpen
+				? 'w-1/2'
+				: 'w-10'}"
+		>
 			<button
 				type="button"
 				onclick={openMobileSearch}
 				aria-label="Open search"
 				aria-expanded={mobileSearchOpen}
-				class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/12 bg-white/95 text-[#1C1E1B] shadow-[0_1px_2px_rgba(28,30,27,0.03)] transition-all duration-250 ease-out hover:border-[#1C1E1B]/40 {mobileSearchOpen
+				class="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/12 bg-white text-[#1C1E1B] shadow-[0_1px_4px_rgba(28,30,27,0.06)] transition-all duration-200 ease-out hover:border-[#1C1E1B]/40 {mobileSearchOpen
 					? 'pointer-events-none scale-75 opacity-0'
 					: 'scale-100 opacity-100'}"
 			>
 				<svg
-					class="h-3.5 w-3.5 text-[#1C1E1B]/75"
+					class="h-4 w-4 text-[#1C1E1B]/80"
 					viewBox="0 0 24 24"
 					fill="none"
 					stroke="currentColor"
@@ -367,9 +375,9 @@
 			<form
 				onsubmit={submitSearch}
 				role="search"
-				class="absolute right-0 flex h-8 origin-right items-center gap-1.5 overflow-hidden rounded-full border border-black/12 bg-white/95 pr-2 pl-3 text-[#1C1E1B] shadow-[0_1px_2px_rgba(28,30,27,0.03)] transition-[width,opacity,transform,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-within:border-[#1C1E1B]/45 focus-within:bg-white focus-within:ring-2 focus-within:ring-black/5 {mobileSearchOpen
+				class="absolute inset-y-0 right-0 flex origin-right items-center gap-1.5 overflow-hidden rounded-full border border-black/12 bg-white pr-2 pl-3 text-[#1C1E1B] shadow-[0_1px_4px_rgba(28,30,27,0.06)] transition-[width,opacity,transform,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-within:border-[#1C1E1B]/45 focus-within:ring-2 focus-within:ring-black/5 {mobileSearchOpen
 					? 'pointer-events-auto w-full translate-x-0 opacity-100'
-					: 'pointer-events-none w-8 translate-x-1 opacity-0'}"
+					: 'pointer-events-none w-10 translate-x-1 opacity-0'}"
 			>
 				<svg
 					class="h-3.5 w-3.5 shrink-0 text-[#1C1E1B]/45"
@@ -395,17 +403,17 @@
 						if (e.key === ' ') e.stopPropagation();
 						if (e.key === 'Escape') closeMobileSearch();
 					}}
-					placeholder="Search frames, SKU..."
+					placeholder="Search..."
 					aria-label="Search products"
-					class="h-full min-w-0 flex-1 bg-transparent text-[11px] leading-none text-[#1C1E1B] placeholder-[#1C1E1B]/40 outline-none"
+					class="h-full min-w-0 flex-1 bg-transparent text-xs leading-none text-[#1C1E1B] placeholder-[#1C1E1B]/40 outline-none"
 				/>
 				<button
 					type="button"
 					onclick={() => (searchText.length > 0 ? clearSearch('mobile') : closeMobileSearch())}
 					aria-label={searchText.length > 0 ? 'Clear search' : 'Close search'}
-					class="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#1C1E1B]/55 transition hover:bg-black/5 hover:text-[#1C1E1B]"
+					class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#1C1E1B]/55 transition hover:bg-black/5 hover:text-[#1C1E1B]"
 				>
-					<svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+					<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
 						<path d="M18 6 6 18" />
 						<path d="m6 6 12 12" />
 					</svg>
@@ -420,7 +428,7 @@
 				onclick={openDesktopSearch}
 				aria-label="Open search"
 				aria-expanded={desktopSearchOpen}
-				class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/12 bg-white/95 text-[#1C1E1B] shadow-[0_1px_2px_rgba(28,30,27,0.03)] transition-all duration-250 ease-out hover:border-[#1C1E1B]/40 {desktopSearchOpen
+				class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/12 bg-white/95 text-[#1C1E1B] shadow-[0_1px_2px_rgba(28,30,27,0.03)] transition-all duration-200 ease-out hover:border-[#1C1E1B]/40 {desktopSearchOpen
 					? 'pointer-events-none scale-75 opacity-0'
 					: 'scale-100 opacity-100'}"
 			>
@@ -517,12 +525,16 @@
 
 					<div
 						bind:this={categoryStripEl}
-						class="no-scrollbar mx-auto flex max-w-[1440px] items-end gap-1.5 overflow-x-auto scroll-smooth px-9 pt-1.5 md:gap-2 md:px-14"
+						class="no-scrollbar mx-auto flex w-full max-w-[1440px] items-end overflow-x-auto scroll-smooth pt-1.5 {fitEvenly
+							? 'justify-between gap-1 px-3 md:gap-3 md:px-14'
+							: 'justify-start gap-1.5 px-9 md:gap-2 md:px-14'}"
 					>
 						<button
 							type="button"
 							onclick={() => scheduleUrlSync({ category: 'all' })}
-							class="flex shrink-0 cursor-pointer flex-col items-center gap-1 border-b-2 px-2.5 pb-1.5 transition {activeMainId === 'all'
+							class="flex shrink-0 cursor-pointer flex-col items-center gap-1 border-b-2 px-2 pb-1.5 transition {fitEvenly
+								? 'min-w-0 flex-1'
+								: 'px-2.5'} {activeMainId === 'all'
 								? 'border-[#2563EB] text-[#1C1E1B]'
 								: 'border-transparent text-[#1C1E1B]/65 hover:text-[#1C1E1B]'}"
 						>
@@ -547,7 +559,9 @@
 							<button
 								type="button"
 								onclick={() => scheduleUrlSync({ category: String(main.id) })}
-								class="flex shrink-0 cursor-pointer flex-col items-center gap-1 border-b-2 px-2.5 pb-1.5 transition {isActive
+								class="flex shrink-0 cursor-pointer flex-col items-center gap-1 border-b-2 px-2 pb-1.5 transition {fitEvenly
+									? 'min-w-0 flex-1'
+									: 'px-2.5'} {isActive
 									? 'border-[#2563EB] text-[#1C1E1B]'
 									: 'border-transparent text-[#1C1E1B]/65 hover:text-[#1C1E1B]'}"
 							>
