@@ -1,23 +1,172 @@
 <script>
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { region } from '$lib/region.js';
 
-	let { spacer = false, variant = 'auto' } = $props(); // 'auto' | 'light' | 'dark'
+	let {
+		spacer = false,
+		variant = 'auto', // 'auto' | 'light' | 'dark'
+		categories: categoriesProp = undefined,
+		cartCount = 0,
+		onCartClick = undefined
+	} = $props();
 
-	let searchOpen = $state(false);
 	let searchText = $state('');
+	let mobileInputEl = $state(null);
+	let desktopInputEl = $state(null);
+	let mobileSearchOpen = $state(false);
+	let desktopSearchOpen = $state(false);
+	let lastSyncedQ = $state('');
 	let scrolled = $state(false);
+	let isMobile = $state(false);
+	let categoriesExpanded = $state(false);
+	let headerHeight = $state(0);
+	let navTimer;
 
-	let activeRegion = $derived($region === 'US' ? 'US' : 'IN');
+	let categoryStripEl = $state(null);
+	let canScrollLeft = $state(false);
+	let canScrollRight = $state(false);
+
 	let path = $derived(page.url.pathname);
+	let isHome = $derived(path === '/' || path === '/home');
+
+	let allCategories = $derived(
+		Array.isArray(categoriesProp)
+			? categoriesProp
+			: Array.isArray(page.data?.categories)
+				? page.data.categories
+				: []
+	);
+
+	let mainCategories = $derived(
+		allCategories.filter((c) => c.parent_id == null || c.parent_id === '')
+	);
+
+	let activeCategory = $derived(page.url.searchParams.get('category') || 'all');
+
+	let activeMainId = $derived.by(() => {
+		if (!activeCategory || activeCategory === 'all') return 'all';
+		const map = new Map(allCategories.map((c) => [String(c.id), c]));
+		let current = map.get(String(activeCategory));
+		while (current && current.parent_id != null && current.parent_id !== '') {
+			const parent = map.get(String(current.parent_id));
+			if (!parent) break;
+			current = parent;
+		}
+		return current ? String(current.id) : 'all';
+	});
+
+	// On mobile (< 768px), scroll down collapses the strip unless expanded; on md+ it stays visible.
+	const showCategoryStrip = $derived(
+		isHome && mainCategories.length > 0 && (!isMobile || !scrolled || categoriesExpanded)
+	);
+
+	function getCategoryIconKey(cat) {
+		const raw = `${cat?.slug ?? ''} ${cat?.name ?? ''}`.toLowerCase();
+		if (raw.includes('fashion') || raw.includes('apparel') || raw.includes('cloth')) return 'fashion';
+		if (raw.includes('mobile') || raw.includes('phone')) return 'mobile';
+		if (raw.includes('elect') || raw.includes('laptop') || raw.includes('tech')) return 'electronics';
+		if (raw.includes('beauty') || raw.includes('skin') || raw.includes('cosmetic')) return 'beauty';
+		if (raw.includes('home') || raw.includes('decor') || raw.includes('lamp')) return 'home';
+		if (
+			raw.includes('frame') ||
+			raw.includes('photo') ||
+			raw.includes('acrylic') ||
+			raw.includes('custom')
+		)
+			return 'frame';
+		if (raw.includes('toy') || raw.includes('kid')) return 'toys';
+		if (raw.includes('gift')) return 'gift';
+		return 'default';
+	}
+
+	function syncCategoryScrollArrows() {
+		if (!categoryStripEl) {
+			canScrollLeft = false;
+			canScrollRight = false;
+			return;
+		}
+		const { scrollLeft, scrollWidth, clientWidth } = categoryStripEl;
+		canScrollLeft = scrollLeft > 4;
+		canScrollRight = scrollLeft + clientWidth < scrollWidth - 4;
+	}
+
+	function scrollCategories(direction) {
+		if (!categoryStripEl) return;
+		const delta = Math.max(220, Math.round(categoryStripEl.clientWidth * 0.65)) * direction;
+		categoryStripEl.scrollBy({ left: delta, behavior: 'smooth' });
+	}
+
+	$effect(() => {
+		const urlQ = page.url.searchParams.get('q') ?? '';
+		const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+		const isFocused = activeEl === mobileInputEl || activeEl === desktopInputEl;
+
+		if (urlQ !== lastSyncedQ && !isFocused) {
+			searchText = urlQ;
+			lastSyncedQ = urlQ;
+			if (urlQ) {
+				mobileSearchOpen = true;
+				desktopSearchOpen = true;
+			}
+		}
+	});
+
+	// Track mobile breakpoint (< 768px, matching Tailwind's `md:`)
+	$effect(() => {
+		const mq = window.matchMedia('(max-width: 767px)');
+		const syncViewport = () => {
+			isMobile = mq.matches;
+			if (!mq.matches) {
+				categoriesExpanded = false;
+				mobileSearchOpen = false;
+			} else {
+				desktopSearchOpen = false;
+			}
+		};
+		syncViewport();
+		mq.addEventListener('change', syncViewport);
+		return () => mq.removeEventListener('change', syncViewport);
+	});
+
+	// One-way hysteresis prevents scroll-collapse jitter
+	$effect(() => {
+		const onScroll = () => {
+			const y = window.scrollY || 0;
+			if (!scrolled && y > 44) {
+				scrolled = true;
+				if (isMobile) categoriesExpanded = false;
+			} else if (scrolled && y <= 14) {
+				scrolled = false;
+			}
+		};
+		onScroll();
+		window.addEventListener('scroll', onScroll, { passive: true });
+		return () => window.removeEventListener('scroll', onScroll);
+	});
+
+	$effect(() => {
+		if (!isHome || mainCategories.length === 0 || !categoryStripEl) return;
+		const el = categoryStripEl;
+		const timer = setTimeout(syncCategoryScrollArrows, 60);
+		const onResize = () => syncCategoryScrollArrows();
+
+		el.addEventListener('scroll', syncCategoryScrollArrows, { passive: true });
+		window.addEventListener('resize', onResize, { passive: true });
+
+		return () => {
+			clearTimeout(timer);
+			el.removeEventListener('scroll', syncCategoryScrollArrows);
+			window.removeEventListener('resize', onResize);
+		};
+	});
 
 	const navItems = [
+		{ id: 'home', label: 'Home', href: '/home', match: (p) => p === '/' || p === '/home' },
 		{
-			id: 'home',
-			label: 'Home',
-			href: '/home',
-			match: (p) => p === '/' || p === '/home'
+			id: 'category',
+			label: 'Category',
+			href: '/categories',
+			match: (p) => p === '/categories' || p.startsWith('/categories/')
 		},
 		{
 			id: 'blogs',
@@ -25,233 +174,564 @@
 			href: '/blogs',
 			match: (p) => p === '/blogs' || p.startsWith('/blogs/')
 		},
-		// {
-		// 	id: 'gifts',
-		// 	label: 'Gifts',
-		// 	href: '/gifts',
-		// 	match: (p) => p.startsWith('/gifts') || p.startsWith('/routine')
-		// },
-		// {
-		// 	id: 'admin',
-		// 	label: 'Admin',
-		// 	href: '/admin/products',
-		// 	match: (p) => p.startsWith('/admin')
-		// },
-		
+		{
+			id: 'account',
+			label: 'Account',
+			href: '/account',
+			match: (p) => p === '/account' || p.startsWith('/account/')
+		}
 	];
 
-	const mobileNavItems = $derived(navItems.slice(0, 6));
+	const primaryNavItems = $derived(navItems.slice(0, 3));
+	const accountItem = $derived(navItems[3]);
+	const accountActive = $derived(accountItem.match(path));
 
-	$effect(() => {
-		const onScroll = () => {
-			scrolled = window.scrollY > 24;
-		};
-		onScroll();
-		window.addEventListener('scroll', onScroll, { passive: true });
-		return () => window.removeEventListener('scroll', onScroll);
-	});
+	function scheduleUrlSync(next = {}) {
+		clearTimeout(navTimer);
+		navTimer = setTimeout(() => {
+			const params = new URLSearchParams(page.url.searchParams);
+			const rawQ = next.q ?? searchText;
+			const qVal = rawQ.trim();
+			const catVal = next.category ?? activeCategory;
 
-	function setRegion(code) {
-		region.set(code);
+			lastSyncedQ = qVal;
+
+			if (qVal) params.set('q', qVal);
+			else params.delete('q');
+
+			if (catVal && catVal !== 'all') params.set('category', String(catVal));
+			else params.delete('category');
+
+			const qs = params.toString();
+			goto(qs ? `/home?${qs}` : '/home', {
+				replaceState: isHome,
+				keepFocus: true,
+				noScroll: isHome
+			});
+		}, 180);
 	}
 
-	async function submitSearch(e) {
+	function openMobileSearch() {
+		mobileSearchOpen = true;
+		requestAnimationFrame(() => mobileInputEl?.focus());
+	}
+
+	function closeMobileSearch() {
+		clearTimeout(navTimer);
+		searchText = '';
+		lastSyncedQ = '';
+		mobileSearchOpen = false;
+		if (page.url.searchParams.has('q')) {
+			scheduleUrlSync({ q: '' });
+		}
+	}
+
+	function openDesktopSearch() {
+		desktopSearchOpen = true;
+		requestAnimationFrame(() => desktopInputEl?.focus());
+	}
+
+	function closeDesktopSearch() {
+		clearTimeout(navTimer);
+		searchText = '';
+		lastSyncedQ = '';
+		desktopSearchOpen = false;
+		if (page.url.searchParams.has('q')) {
+			scheduleUrlSync({ q: '' });
+		}
+	}
+
+	function clearSearch(target = 'auto') {
+		clearTimeout(navTimer);
+		searchText = '';
+		lastSyncedQ = '';
+		if (target === 'mobile') mobileInputEl?.focus();
+		else if (target === 'desktop') desktopInputEl?.focus();
+		else (isMobile ? mobileInputEl : desktopInputEl)?.focus();
+		scheduleUrlSync({ q: '' });
+	}
+
+	function submitSearch(e) {
 		e.preventDefault();
-		const q = searchText.trim();
-		searchOpen = false;
-		await goto(q ? `/?q=${encodeURIComponent(q)}#catalog` : '/#catalog');
+		scheduleUrlSync({ q: searchText });
+	}
+
+	function handleCartPress() {
+		if (typeof onCartClick === 'function') {
+			onCartClick();
+			return;
+		}
+		goto('/cart');
 	}
 </script>
 
 <header
-	class="pointer-events-none fixed inset-x-0 top-0 z-50 w-full transition-colors duration-200 {scrolled
-		? 'border-b border-black/10 bg-[#F7F3EE]/90 backdrop-blur-xl md:border-b-0 md:bg-transparent md:backdrop-blur-none'
+	bind:clientHeight={headerHeight}
+	class="pointer-events-none fixed inset-x-0 top-0 z-50 w-full transition-colors duration-200 {scrolled ||
+	isHome
+		? 'border-b border-black/10 bg-[#F7F3EE]/95 backdrop-blur-xl'
 		: ''}"
 >
-	<!-- Desktop-only masked scroll blur/fade -->
+	<!-- Row 1: Brand Logo (Left) + Desktop Nav (Center) + Search Box (Right) -->
 	<div
-		class="pointer-events-none absolute inset-x-0 top-0 hidden h-24 transition-opacity duration-300 md:block {scrolled &&
-		variant !== 'dark'
-			? 'opacity-100'
-			: 'opacity-0'}"
-		style="
-			background: linear-gradient(to bottom, rgba(247, 243, 238, 0.92), rgba(247, 243, 238, 0));
-			backdrop-filter: blur(12px);
-			-webkit-backdrop-filter: blur(12px);
-			-webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
-			mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
-		"
-		aria-hidden="true"
-	></div>
-
-	<div class="relative mx-auto flex w-full max-w-[1440px] items-center justify-between gap-2 px-4 pt-3 pb-2 md:gap-4 md:px-10 md:py-5">
-		<!-- Left: Brand Wordmark -->
+		class="relative mx-auto flex w-full max-w-[1440px] items-center justify-between gap-2 px-3 pt-2.5 pb-1.5 md:grid md:grid-cols-[1fr_auto_1fr] md:gap-6 md:px-10 md:py-2.5"
+	>
 		<a
 			href="/"
-			class="pointer-events-auto flex shrink-0 flex-col text-[#1C1E1B] no-underline transition hover:opacity-80"
+			class="pointer-events-auto flex shrink-0 flex-col justify-self-start text-[#1C1E1B] no-underline transition hover:opacity-80"
 		>
-			<span class="font-serif text-xl leading-none tracking-tight md:text-2xl">
+			<span class="font-serif text-base leading-none tracking-tight md:text-[22px]">
 				The Order Loft<span class="opacity-50">.</span>
 			</span>
-			<span class="mt-1 text-[9px] font-medium uppercase tracking-[0.22em] opacity-65">
-				smart way to buy · {activeRegion}
+			<span class="mt-0.5 text-[8px] font-medium uppercase tracking-[0.18em] opacity-65 md:text-[8.5px]">
+				smart way to buy
 			</span>
 		</a>
 
-		<!-- Center: Frosted Pill Navigation (Desktop) -->
 		<nav
 			aria-label="Primary"
-			class="pointer-events-auto hidden items-center gap-1 rounded-full border border-black/10 bg-[#F7F3EE]/90 p-1 text-[11px] font-medium tracking-wide text-[#1C1E1B] shadow-[0_2px_12px_rgba(28,30,27,0.06)] backdrop-blur-xl md:flex"
+			class="pointer-events-auto hidden h-9 shrink-0 items-center justify-self-center gap-0.5 rounded-full border border-black/12 bg-white/85 p-0.5 text-[12px] font-medium text-[#1C1E1B] shadow-[0_1px_6px_rgba(28,30,27,0.05)] backdrop-blur-md md:flex"
 		>
-			{#each navItems as item (item.href)}
+			{#each primaryNavItems as item (item.href)}
 				{@const active = item.match(path)}
 				<a
 					href={item.href}
 					aria-current={active ? 'page' : undefined}
-					class="rounded-full px-4 py-1.5 no-underline transition {active
+					class="inline-flex h-8 items-center rounded-full px-3.5 no-underline transition {active
 						? 'bg-[#1C1E1B] font-semibold text-[#F7F3EE]'
 						: 'text-[#1C1E1B]/70 hover:bg-black/5 hover:text-[#1C1E1B]'}"
 				>
 					{item.label}
 				</a>
 			{/each}
+
+			<button
+				type="button"
+				onclick={handleCartPress}
+				aria-label="Cart"
+				class="relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 transition {path ===
+				'/cart'
+					? 'bg-[#1C1E1B] font-semibold text-[#F7F3EE]'
+					: 'text-[#1C1E1B]/75 hover:bg-black/5 hover:text-[#1C1E1B]'}"
+			>
+				<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+					<circle cx="8" cy="21" r="1" />
+					<circle cx="19" cy="21" r="1" />
+					<path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
+				</svg>
+				<span>Cart</span>
+				{#if cartCount > 0}
+					<span class="rounded-full bg-[#2563EB] px-1.5 py-0.5 text-[9px] font-bold leading-none text-white">
+						{cartCount}
+					</span>
+				{/if}
+			</button>
+
+			<a
+				href={accountItem.href}
+				aria-current={accountActive ? 'page' : undefined}
+				class="inline-flex h-8 items-center rounded-full px-3.5 no-underline transition {accountActive
+					? 'bg-[#1C1E1B] font-semibold text-[#F7F3EE]'
+					: 'text-[#1C1E1B]/70 hover:bg-black/5 hover:text-[#1C1E1B]'}"
+			>
+				{accountItem.label}
+			</a>
 		</nav>
 
-		<!-- Right: Search & Region Toggle -->
-		<div class="pointer-events-auto flex min-w-0 flex-1 items-center justify-end gap-2 md:flex-initial">
-			<!-- Mobile: direct inline search input -->
-			<!-- <form
-				onsubmit={submitSearch}
-				class="flex h-8 w-full max-w-[165px] items-center gap-1.5 rounded-full border border-black/10 bg-[#F7F3EE]/92 px-3 text-[#1C1E1B] backdrop-blur-xl transition focus-within:border-black/25 focus-within:bg-white sm:max-w-[210px] md:hidden"
+		<!-- Mobile: animated icon <-> 50% width drawer -->
+		<div class="pointer-events-auto relative flex h-8 w-1/2 shrink-0 items-center justify-end md:hidden">
+			<button
+				type="button"
+				onclick={openMobileSearch}
+				aria-label="Open search"
+				aria-expanded={mobileSearchOpen}
+				class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/12 bg-white/95 text-[#1C1E1B] shadow-[0_1px_2px_rgba(28,30,27,0.03)] transition-all duration-250 ease-out hover:border-[#1C1E1B]/40 {mobileSearchOpen
+					? 'pointer-events-none scale-75 opacity-0'
+					: 'scale-100 opacity-100'}"
 			>
-				<svg class="h-3.5 w-3.5 shrink-0 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<svg
+					class="h-3.5 w-3.5 text-[#1C1E1B]/75"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
+					<circle cx="11" cy="11" r="7" />
+					<path d="m20 20-3.5-3.5" />
+				</svg>
+			</button>
+
+			<form
+				onsubmit={submitSearch}
+				role="search"
+				class="absolute right-0 flex h-8 origin-right items-center gap-1.5 overflow-hidden rounded-full border border-black/12 bg-white/95 pr-2 pl-3 text-[#1C1E1B] shadow-[0_1px_2px_rgba(28,30,27,0.03)] transition-[width,opacity,transform,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-within:border-[#1C1E1B]/45 focus-within:bg-white focus-within:ring-2 focus-within:ring-black/5 {mobileSearchOpen
+					? 'pointer-events-auto w-full translate-x-0 opacity-100'
+					: 'pointer-events-none w-8 translate-x-1 opacity-0'}"
+			>
+				<svg
+					class="h-3.5 w-3.5 shrink-0 text-[#1C1E1B]/45"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
 					<circle cx="11" cy="11" r="7" />
 					<path d="m20 20-3.5-3.5" />
 				</svg>
 				<input
-					type="search"
+					bind:this={mobileInputEl}
+					type="text"
+					enterkeyhint="search"
+					tabindex={mobileSearchOpen ? 0 : -1}
 					bind:value={searchText}
-					placeholder="Search..."
-					aria-label="Search skincare, actives, brands"
-					class="min-w-0 flex-1 bg-transparent text-[11px] text-[#1C1E1B] placeholder-black/45 outline-none"
+					oninput={() => scheduleUrlSync({ q: searchText })}
+					onkeydown={(e) => {
+						if (e.key === ' ') e.stopPropagation();
+						if (e.key === 'Escape') closeMobileSearch();
+					}}
+					placeholder="Search frames, SKU..."
+					aria-label="Search products"
+					class="h-full min-w-0 flex-1 bg-transparent text-[11px] leading-none text-[#1C1E1B] placeholder-[#1C1E1B]/40 outline-none"
 				/>
-			</form> -->
+				<button
+					type="button"
+					onclick={() => (searchText.length > 0 ? clearSearch('mobile') : closeMobileSearch())}
+					aria-label={searchText.length > 0 ? 'Clear search' : 'Close search'}
+					class="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#1C1E1B]/55 transition hover:bg-black/5 hover:text-[#1C1E1B]"
+				>
+					<svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+						<path d="M18 6 6 18" />
+						<path d="m6 6 12 12" />
+					</svg>
+				</button>
+			</form>
+		</div>
 
-			<!-- Desktop: search toggle button -->
-			<!-- <button
+		<!-- Desktop: animated icon <-> 50% of right column -->
+		<div class="pointer-events-auto relative hidden h-9 w-full items-center justify-end justify-self-end md:flex">
+			<button
 				type="button"
-				onclick={() => {
-					searchOpen = !searchOpen;
-				}}
-				aria-label="Toggle search"
-				aria-expanded={searchOpen}
-				class="hidden h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-black/10 bg-[#F7F3EE]/92 text-[#1C1E1B] backdrop-blur-xl transition hover:bg-white md:flex"
+				onclick={openDesktopSearch}
+				aria-label="Open search"
+				aria-expanded={desktopSearchOpen}
+				class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/12 bg-white/95 text-[#1C1E1B] shadow-[0_1px_2px_rgba(28,30,27,0.03)] transition-all duration-250 ease-out hover:border-[#1C1E1B]/40 {desktopSearchOpen
+					? 'pointer-events-none scale-75 opacity-0'
+					: 'scale-100 opacity-100'}"
 			>
-				<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<svg
+					class="h-3.5 w-3.5 text-[#1C1E1B]/75"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
 					<circle cx="11" cy="11" r="7" />
 					<path d="m20 20-3.5-3.5" />
 				</svg>
-			</button> -->
+			</button>
 
-			<!-- <div
-				class="flex shrink-0 items-center rounded-full border border-black/10 bg-[#F7F3EE]/92 p-0.5 text-[10px] font-semibold tracking-wider text-[#1C1E1B] backdrop-blur-xl"
+			<form
+				onsubmit={submitSearch}
+				role="search"
+				class="absolute right-0 flex h-9 origin-right items-center gap-2 overflow-hidden rounded-full border border-black/12 bg-white/95 pr-2 pl-3.5 text-[#1C1E1B] shadow-[0_1px_2px_rgba(28,30,27,0.03)] transition-[width,opacity,transform,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-within:border-[#1C1E1B]/45 focus-within:bg-white focus-within:ring-2 focus-within:ring-black/5 {desktopSearchOpen
+					? 'pointer-events-auto w-1/2 min-w-52 translate-x-0 opacity-100'
+					: 'pointer-events-none w-9 min-w-0 translate-x-1.5 opacity-0'}"
 			>
+				<svg
+					class="h-3.5 w-3.5 shrink-0 text-[#1C1E1B]/45"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
+					<circle cx="11" cy="11" r="7" />
+					<path d="m20 20-3.5-3.5" />
+				</svg>
+				<input
+					bind:this={desktopInputEl}
+					type="text"
+					enterkeyhint="search"
+					tabindex={desktopSearchOpen ? 0 : -1}
+					bind:value={searchText}
+					oninput={() => scheduleUrlSync({ q: searchText })}
+					onkeydown={(e) => {
+						if (e.key === ' ') e.stopPropagation();
+						if (e.key === 'Escape') closeDesktopSearch();
+					}}
+					placeholder="Search frames, SKU..."
+					aria-label="Search products"
+					class="h-full min-w-0 flex-1 bg-transparent text-xs leading-none text-[#1C1E1B] placeholder-[#1C1E1B]/40 outline-none"
+				/>
 				<button
 					type="button"
-					onclick={() => setRegion('IN')}
-					class="cursor-pointer rounded-full px-2.5 py-1 transition {activeRegion === 'IN'
-						? 'bg-[#1C1E1B] text-white'
-						: 'opacity-65 hover:opacity-100'}"
+					onclick={() => (searchText.length > 0 ? clearSearch('desktop') : closeDesktopSearch())}
+					aria-label={searchText.length > 0 ? 'Clear search' : 'Close search'}
+					class="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#1C1E1B]/55 transition hover:bg-black/5 hover:text-[#1C1E1B]"
 				>
-					IN
+					<svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+						<path d="M18 6 6 18" />
+						<path d="m6 6 12 12" />
+					</svg>
 				</button>
-				<button
-					type="button"
-					onclick={() => setRegion('US')}
-					class="cursor-pointer rounded-full px-2.5 py-1 transition {activeRegion === 'US'
-						? 'bg-[#1C1E1B] text-white'
-						: 'opacity-65 hover:opacity-100'}"
-				>
-					US
-				</button>
-			</div> -->
+			</form>
 		</div>
 	</div>
 
-	<!-- Desktop: expandable search drawer -->
-	{#if searchOpen}
-		<form
-			onsubmit={submitSearch}
-			class="pointer-events-auto relative mx-auto mt-1 hidden w-full max-w-[540px] items-center gap-2 rounded-full border border-black/10 bg-[#F7F3EE]/95 p-1.5 pl-4 shadow-sm backdrop-blur-xl md:flex"
+	<!-- Row 2: Collapsible Category Strip (Home only; collapses on scroll down on mobile only) -->
+	{#if isHome && mainCategories.length > 0}
+		<div
+			class="pointer-events-auto grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:grid-rows-[1fr] md:opacity-100 {showCategoryStrip
+				? 'grid-rows-[1fr] opacity-100'
+				: 'grid-rows-[0fr] opacity-0'}"
 		>
-			<input
-				type="search"
-				bind:value={searchText}
-				placeholder="Search skincare, actives, brands..."
-				class="flex-1 bg-transparent text-xs text-[#1C1E1B] placeholder-black/45 outline-none"
-			/>
-			<button
-				type="submit"
-				class="cursor-pointer rounded-full bg-[#1C1E1B] px-4 py-1.5 text-[11px] font-medium text-white transition hover:scale-[1.02] active:scale-[0.98]"
-			>
-				Search
-			</button>
-		</form>
+			<div class="overflow-hidden">
+				<div
+					class="relative border-t border-black/5 bg-[#F7F3EE]/95 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:translate-y-0 {showCategoryStrip
+						? 'translate-y-0'
+						: '-translate-y-2'}"
+				>
+					{#if canScrollLeft}
+						<button
+							type="button"
+							onclick={() => scrollCategories(-1)}
+							aria-label="Scroll categories left"
+							class="absolute top-1/2 left-1.5 z-10 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-black/15 bg-white text-[#1C1E1B] shadow-sm transition hover:bg-[#1C1E1B] hover:text-white md:left-6"
+						>
+							<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+								<path d="m15 18-6-6 6-6" />
+							</svg>
+						</button>
+					{/if}
+
+					<div
+						bind:this={categoryStripEl}
+						class="no-scrollbar mx-auto flex max-w-[1440px] items-end gap-1.5 overflow-x-auto scroll-smooth px-9 pt-1.5 md:gap-2 md:px-14"
+					>
+						<button
+							type="button"
+							onclick={() => scheduleUrlSync({ category: 'all' })}
+							class="flex shrink-0 cursor-pointer flex-col items-center gap-1 border-b-2 px-2.5 pb-1.5 transition {activeMainId === 'all'
+								? 'border-[#2563EB] text-[#1C1E1B]'
+								: 'border-transparent text-[#1C1E1B]/65 hover:text-[#1C1E1B]'}"
+						>
+							<span
+								class="flex h-8 w-8 items-center justify-center rounded-xl border transition md:h-9 md:w-9 {activeMainId === 'all'
+									? 'border-[#2563EB]/30 bg-[#EFF6FF] text-[#2563EB]'
+									: 'border-black/10 bg-white text-[#1C1E1B]'}"
+							>
+								<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+									<rect x="3" y="3" width="7" height="7" rx="1.5" />
+									<rect x="14" y="3" width="7" height="7" rx="1.5" />
+									<rect x="3" y="14" width="7" height="7" rx="1.5" />
+									<rect x="14" y="14" width="7" height="7" rx="1.5" />
+								</svg>
+							</span>
+							<span class="whitespace-nowrap text-[10px] font-semibold md:text-[11px]">For You</span>
+						</button>
+
+						{#each mainCategories as main (main.id)}
+							{@const isActive = String(activeMainId) === String(main.id)}
+							{@const iconKey = getCategoryIconKey(main)}
+							<button
+								type="button"
+								onclick={() => scheduleUrlSync({ category: String(main.id) })}
+								class="flex shrink-0 cursor-pointer flex-col items-center gap-1 border-b-2 px-2.5 pb-1.5 transition {isActive
+									? 'border-[#2563EB] text-[#1C1E1B]'
+									: 'border-transparent text-[#1C1E1B]/65 hover:text-[#1C1E1B]'}"
+							>
+								<span
+									class="flex h-8 w-8 items-center justify-center rounded-xl border transition md:h-9 md:w-9 {isActive
+										? 'border-[#2563EB]/30 bg-[#EFF6FF] text-[#2563EB]'
+										: 'border-black/10 bg-white text-[#1C1E1B]'}"
+								>
+									{#if iconKey === 'fashion'}
+										<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+											<path d="M6 4l3 2h6l3-2 3 4-2.5 3L17 9.5V20H7V9.5L5.5 11 3 8l3-4z" />
+										</svg>
+									{:else if iconKey === 'mobile'}
+										<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+											<rect x="7" y="2" width="10" height="20" rx="2" />
+											<path d="M11 18h2" />
+										</svg>
+									{:else if iconKey === 'electronics'}
+										<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+											<rect x="3" y="4" width="18" height="12" rx="2" />
+											<path d="M2 20h20" />
+										</svg>
+									{:else if iconKey === 'beauty'}
+										<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+											<path d="M10 11h4v10h-4z" />
+											<path d="M11 11V6l2-3 1 3v5" />
+										</svg>
+									{:else if iconKey === 'home'}
+										<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+											<path d="M5 12h14l-1.5 8h-11L5 12z" />
+											<path d="M12 3v9" />
+											<path d="M8 20h8" />
+										</svg>
+									{:else if iconKey === 'frame'}
+										<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+											<rect x="3" y="4" width="18" height="16" rx="2" />
+											<circle cx="8.5" cy="9.5" r="1.5" />
+											<path d="m21 15-5-5L5 20" />
+										</svg>
+									{:else if iconKey === 'toys'}
+										<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+											<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+										</svg>
+									{:else if iconKey === 'gift'}
+										<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+											<rect x="3" y="8" width="18" height="4" rx="1" />
+											<path d="M12 8v13" />
+											<path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
+										</svg>
+									{:else}
+										<span class="text-[10px] font-bold uppercase">{main.name?.slice(0, 2)}</span>
+									{/if}
+								</span>
+								<span class="whitespace-nowrap text-[10px] font-semibold md:text-[11px]">
+									{main.name}
+								</span>
+							</button>
+						{/each}
+					</div>
+
+					{#if canScrollRight}
+						<button
+							type="button"
+							onclick={() => scrollCategories(1)}
+							aria-label="Scroll categories right"
+							class="absolute top-1/2 right-1.5 z-10 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-black/15 bg-white text-[#1C1E1B] shadow-sm transition hover:bg-[#1C1E1B] hover:text-white md:right-6"
+						>
+							<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+								<path d="m9 18 6-6-6-6" />
+							</svg>
+						</button>
+					{/if}
+				</div>
+			</div>
+		</div>
 	{/if}
-
-	<!-- Mobile Navigation (icon up, text below, transparent inside unified header, active tab highlighted by color only) -->
-	<nav
-		aria-label="Mobile navigation"
-		class="pointer-events-auto relative flex w-full items-center justify-around bg-transparent px-2 pt-1 pb-1.5 transition-colors duration-200 md:hidden {scrolled
-			? 'text-[#1C1E1B]'
-			: variant === 'dark'
-				? 'border-b border-white/10 text-[#F7F3EE]'
-				: 'border-b border-black/8 text-[#1C1E1B]'}"
-	>
-		{#each mobileNavItems as item (item.href)}
-			{@const active = item.match(path)}
-			<a
-				href={item.href}
-				aria-current={active ? 'page' : undefined}
-				class="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-2 py-1 text-center no-underline transition {active
-					? variant === 'dark' && !scrolled
-						? 'text-white'
-						: 'text-[#0F172A]'
-					: variant === 'dark' && !scrolled
-						? 'text-[#F7F3EE]/55 hover:text-[#F7F3EE]/85'
-						: 'text-[#1C1E1B]/45 hover:text-[#1C1E1B]/80'}"
-			>
-				{#if item.id === 'home'}
-					<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
-						<path d="M3 10.5 12 3l9 7.5" />
-						<path d="M5.5 9.5V20h13V9.5" />
-					</svg>
-				{:else if item.id === 'blogs'}
-					<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
-						<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-						<path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-					</svg>
-				{:else if item.id === 'gifts'}
-					<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
-						<rect x="3" y="8" width="18" height="4" rx="1" />
-						<path d="M12 8v13" />
-						<path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
-					</svg>
-				{:else}
-					<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
-						<circle cx="12" cy="12" r="3" />
-						<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-					</svg>
-				{/if}
-
-				<span class="truncate text-[10px] leading-none {active ? 'font-semibold' : 'font-medium'}">
-					{item.label}
-				</span>
-			</a>
-		{/each}
-	</nav>
 </header>
 
 {#if spacer}
-	<div class="h-28 md:h-24" aria-hidden="true"></div>
+	<div style="height: {headerHeight}px" class="transition-[height] duration-300" aria-hidden="true"></div>
 {/if}
+
+<!-- Mobile Bottom Fixed Navigation (Home, Category, Blogs, Cart, Account) -->
+<nav
+	aria-label="Mobile navigation"
+	class="fixed inset-x-0 bottom-0 z-50 flex w-full items-center justify-around border-t px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] backdrop-blur-xl transition-colors duration-200 md:hidden {variant === 'dark'
+		? 'border-white/10 bg-[#1C1E1B]/92 text-[#F7F3EE]'
+		: 'border-black/10 bg-[#F7F3EE]/95 text-[#1C1E1B]'}"
+>
+	{#each primaryNavItems as item (item.href)}
+		{@const active = item.match(path)}
+		<a
+			href={item.href}
+			aria-current={active ? 'page' : undefined}
+			class="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-2 py-1 text-center no-underline transition {active
+				? variant === 'dark'
+					? 'text-white'
+					: 'text-[#0F172A]'
+				: variant === 'dark'
+					? 'text-[#F7F3EE]/55 hover:text-[#F7F3EE]/85'
+					: 'text-[#1C1E1B]/45 hover:text-[#1C1E1B]/80'}"
+		>
+			{#if item.id === 'home'}
+				<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
+					<path d="M3 10.5 12 3l9 7.5" />
+					<path d="M5.5 9.5V20h13V9.5" />
+				</svg>
+			{:else if item.id === 'category'}
+				<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
+					<rect x="3" y="3" width="7" height="7" rx="1.5" />
+					<rect x="14" y="3" width="7" height="7" rx="1.5" />
+					<rect x="3" y="14" width="7" height="7" rx="1.5" />
+					<rect x="14" y="14" width="7" height="7" rx="1.5" />
+				</svg>
+			{:else}
+				<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
+					<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+					<path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+				</svg>
+			{/if}
+
+			<span class="truncate text-[10px] leading-none {active ? 'font-semibold' : 'font-medium'}">
+				{item.label}
+			</span>
+		</a>
+	{/each}
+
+	<button
+		type="button"
+		onclick={handleCartPress}
+		aria-label="Cart"
+		class="relative flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 px-2 py-1 text-center transition {path ===
+		'/cart'
+			? variant === 'dark'
+				? 'text-white'
+				: 'text-[#0F172A]'
+			: variant === 'dark'
+				? 'text-[#F7F3EE]/55 hover:text-[#F7F3EE]/85'
+				: 'text-[#1C1E1B]/45 hover:text-[#1C1E1B]/80'}"
+	>
+		<span class="relative inline-flex">
+			<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={path === '/cart' ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
+				<circle cx="8" cy="21" r="1" />
+				<circle cx="19" cy="21" r="1" />
+				<path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
+			</svg>
+			{#if cartCount > 0}
+				<span class="absolute -top-1.5 -right-2.5 rounded-full bg-[#2563EB] px-1 text-[8px] font-bold leading-tight text-white">
+					{cartCount}
+				</span>
+			{/if}
+		</span>
+		<span class="truncate text-[10px] leading-none {path === '/cart' ? 'font-semibold' : 'font-medium'}">
+			Cart
+		</span>
+	</button>
+
+	<a
+		href={accountItem.href}
+		aria-current={accountActive ? 'page' : undefined}
+		class="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-2 py-1 text-center no-underline transition {accountActive
+			? variant === 'dark'
+				? 'text-white'
+				: 'text-[#0F172A]'
+			: variant === 'dark'
+				? 'text-[#F7F3EE]/55 hover:text-[#F7F3EE]/85'
+				: 'text-[#1C1E1B]/45 hover:text-[#1C1E1B]/80'}"
+	>
+		<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={accountActive ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
+			<path d="M20 21a8 8 0 0 0-16 0" />
+			<circle cx="12" cy="8" r="4" />
+		</svg>
+		<span class="truncate text-[10px] leading-none {accountActive ? 'font-semibold' : 'font-medium'}">
+			{accountItem.label}
+		</span>
+	</a>
+</nav>
+
+<style>
+	.no-scrollbar::-webkit-scrollbar {
+		display: none;
+	}
+	.no-scrollbar {
+		-ms-overflow-style: none;
+		scrollbar-width: none;
+	}
+</style>

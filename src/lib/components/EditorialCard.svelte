@@ -1,17 +1,22 @@
 <script>
 	let {
 		item,
-		onSelect = null
+		onSelect = null,
+		intervalMs = 3800
 	} = $props();
 
 	const FALLBACK_IMAGE =
 		'/carasol-imgs/vecteezy_luxury-spa-products-in-wicker-baskets-with-rolled-towel-and_56608467.png';
 
+	const SCRATCH_UPLIFTS = [0.1, 0.15, 0.2];
+
 	let isHovered = $state(false);
-	let errorStage = $state(0); // 0: primary, 1: drive uc fallback, 2: fallbackImage
+	let activeIndex = $state(0);
+	let prevIndex = $state(-1);
+	let isTransitioning = $state(false);
+	let stageByIndex = $state({});
 	let sheenX = $state(50);
 	let sheenY = $state(45);
-	let autoFit = $state(null); // 'contain' | 'cover'
 
 	function extractDriveId(url) {
 		if (!url || typeof url !== 'string') return null;
@@ -35,57 +40,234 @@
 		const driveId = extractDriveId(rawUrl);
 		if (!driveId) return rawUrl;
 
-		if (stage === 0) {
-			return `https://drive.google.com/thumbnail?id=${driveId}&sz=w1200`;
-		}
-		if (stage === 1) {
-			return `https://drive.google.com/uc?export=view&id=${driveId}`;
-		}
+		if (stage === 0) return `https://drive.google.com/thumbnail?id=${driveId}&sz=w1200`;
+		if (stage === 1) return `https://drive.google.com/uc?export=view&id=${driveId}`;
 		return rawUrl;
 	}
 
-	const rawCandidate = $derived(item?.cutoutImage || item?.image || item?.image_url || '');
+	function parseJsonObject(val) {
+		if (!val) return null;
+		if (typeof val === 'object' && !Array.isArray(val)) return val;
+		if (typeof val === 'string') {
+			const trimmed = val.trim();
+			if (!trimmed) return null;
+			try {
+				const parsed = JSON.parse(trimmed);
+				return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+			} catch {
+				return null;
+			}
+		}
+		return null;
+	}
+
+	function normalizeList(val) {
+		if (!val) return [];
+		if (Array.isArray(val)) return val;
+		if (typeof val === 'string') {
+			const trimmed = val.trim();
+			if (!trimmed) return [];
+			if (trimmed.startsWith('[')) {
+				try {
+					const parsed = JSON.parse(trimmed);
+					return Array.isArray(parsed) ? parsed : [];
+				} catch {
+					// fall through
+				}
+			}
+			return trimmed.split(',').map((s) => s.trim()).filter(Boolean);
+		}
+		return [];
+	}
+
+	function extractUrlString(entry) {
+		if (!entry) return '';
+		if (typeof entry === 'string') return entry.trim();
+		if (typeof entry === 'object') {
+			return String(entry.url || entry.image_url || entry.image || entry.src || '').trim();
+		}
+		return '';
+	}
+
+	function parseAmount(val) {
+		if (val == null || val === '') return null;
+		if (typeof val === 'number') return Number.isFinite(val) && val > 0 ? val : null;
+		const cleaned = String(val).replace(/[^\d.]/g, '');
+		if (!cleaned) return null;
+		const num = Number(cleaned);
+		return Number.isFinite(num) && num > 0 ? num : null;
+	}
+
+	function pickMapAmount(mapObj) {
+		if (!mapObj) return null;
+		for (const key of ['IN', 'in', 'INR', 'inr']) {
+			if (key in mapObj) {
+				const amt = parseAmount(mapObj[key]);
+				if (amt != null) return amt;
+			}
+		}
+		for (const val of Object.values(mapObj)) {
+			const amt = parseAmount(val);
+			if (amt != null) return amt;
+		}
+		return null;
+	}
+
+	function formatINR(amount) {
+		if (amount == null) return '';
+		return `₹${new Intl.NumberFormat('en-IN', {
+			maximumFractionDigits: 0
+		}).format(Math.round(amount))}`;
+	}
+
+	function pickUplift(seedInput) {
+		const seed = String(seedInput ?? 'product');
+		let hash = 0;
+		for (let i = 0; i < seed.length; i++) {
+			hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+		}
+		return SCRATCH_UPLIFTS[hash % SCRATCH_UPLIFTS.length];
+	}
+
+	const pricing = $derived.by(() => {
+		const v =
+			item?.defaultVariant ??
+			item?.default_variant ??
+			(Array.isArray(item?.variants) ? item.variants[0] : null) ??
+			item?.pricing ??
+			{};
+
+		const pricesMap = parseJsonObject(item?.prices) ?? parseJsonObject(v?.prices) ?? null;
+		const compareMap =
+			parseJsonObject(item?.compare_at_prices ?? item?.compareAtPrices) ??
+			parseJsonObject(v?.compare_at_prices ?? v?.compareAtPrices) ??
+			null;
+
+		const current = parseAmount(
+			pickMapAmount(pricesMap) ??
+				item?.discounted_price ??
+				item?.discount_price ??
+				item?.sale_price ??
+				item?.price ??
+				v?.price
+		);
+
+		const explicitOriginal = parseAmount(
+			pickMapAmount(compareMap) ??
+				item?.mrp ??
+				item?.original_price ??
+				item?.compare_at_price ??
+				v?.compare_at_price
+		);
+
+		let scratchPrice = null;
+		let discountPct = 0;
+
+		if (current != null) {
+			if (explicitOriginal != null && explicitOriginal > current) {
+				scratchPrice = explicitOriginal;
+			} else {
+				const uplift = pickUplift(item?.id ?? item?.slug ?? item?.title);
+				scratchPrice = Math.round((current * (1 + uplift)) / 10) * 10;
+				if (scratchPrice <= current) scratchPrice = Math.round(current * (1 + uplift));
+			}
+			discountPct = Math.max(1, Math.round(((scratchPrice - current) / scratchPrice) * 100));
+		}
+
+		return {
+			currentLabel:
+				current != null ? formatINR(current) : String(item?.priceLabel ?? v?.priceLabel ?? '').trim(),
+			scratchLabel: scratchPrice != null ? formatINR(scratchPrice) : '',
+			discountPct
+		};
+	});
+
 	const fallbackCandidate = $derived(item?.fallbackImage || FALLBACK_IMAGE);
 
-	const activeSrc = $derived.by(() => {
-		if (errorStage >= 2) return fallbackCandidate;
-		return toRenderableUrl(rawCandidate, errorStage);
+	const imageList = $derived.by(() => {
+		const rawEntries = [
+			item?.cutoutImage,
+			item?.image,
+			item?.image_url,
+			item?.secondary_image,
+			item?.secondary_image_url,
+			item?.hoverImage,
+			...normalizeList(item?.secondaryImages),
+			...normalizeList(item?.secondary_images),
+			...normalizeList(item?.images),
+			...normalizeList(item?.gallery),
+			...normalizeList(item?.gallery_images),
+			...normalizeList(item?.additional_images)
+		];
+
+		const seen = new Set();
+		const result = [];
+		for (const entry of rawEntries) {
+			const url = extractUrlString(entry);
+			if (!url) continue;
+			const key = extractDriveId(url) || url;
+			if (seen.has(key)) continue;
+			seen.add(key);
+			result.push(url);
+		}
+
+		return result.length > 0 ? result : [fallbackCandidate];
 	});
+
+	const hasMultiple = $derived(imageList.length > 1);
 
 	const primaryActive = $derived(
 		Array.isArray(item?.actives) && item.actives.length > 0 ? item.actives[0] : null
 	);
 
-	const fitMode = $derived.by(() => {
-		if (item?.fit === 'cover' || item?.fit === 'contain') return item.fit;
-		if (item?.hasWhiteBg === true) return 'contain';
-		if (item?.hasWhiteBg === false) return 'cover';
-		if (autoFit) return autoFit;
-
-		const brand = String(item?.brand ?? '').toLowerCase();
-		const title = String(item?.title ?? '').toLowerCase();
-		if (brand.includes('deconstruct')) return 'cover';
-		if (title.includes('light fluid')) return 'cover';
-		return 'contain';
+	$effect(() => {
+		const len = imageList.length;
+		if (activeIndex >= len) {
+			activeIndex = 0;
+			prevIndex = -1;
+			isTransitioning = false;
+		}
 	});
 
-	function handleLoad(e) {
-		if (item?.fit || typeof item?.hasWhiteBg === 'boolean') return;
-		const img = e.currentTarget;
-		if (!img?.naturalWidth || !img?.naturalHeight) return;
-		const ratio = img.naturalWidth / img.naturalHeight;
-		autoFit = ratio > 1.38 ? 'contain' : autoFit;
+	$effect(() => {
+		if (!hasMultiple || isHovered) return;
+		const len = imageList.length;
+		let settleTimer;
+
+		const id = setInterval(() => {
+			const next = (activeIndex + 1) % len;
+			prevIndex = activeIndex;
+			activeIndex = next;
+			isTransitioning = true;
+
+			clearTimeout(settleTimer);
+			settleTimer = setTimeout(() => {
+				isTransitioning = false;
+				prevIndex = -1;
+			}, 1450);
+		}, intervalMs);
+
+		return () => {
+			clearInterval(id);
+			clearTimeout(settleTimer);
+		};
+	});
+
+	function getSrc(rawUrl, idx) {
+		const stage = stageByIndex[idx] ?? 0;
+		if (stage >= 2) return fallbackCandidate;
+		return toRenderableUrl(rawUrl, stage);
 	}
 
-	function handleError() {
-		const driveId = extractDriveId(rawCandidate);
-		if (driveId && errorStage === 0) {
-			errorStage = 1;
+	function handleError(rawUrl, idx) {
+		const stage = stageByIndex[idx] ?? 0;
+		const driveId = extractDriveId(rawUrl);
+		if (driveId && stage === 0) {
+			stageByIndex = { ...stageByIndex, [idx]: 1 };
 			return;
 		}
-		if (errorStage < 2 && fallbackCandidate && activeSrc !== fallbackCandidate) {
-			errorStage = 2;
-			autoFit = 'cover';
+		if (stage < 2 && fallbackCandidate && getSrc(rawUrl, idx) !== fallbackCandidate) {
+			stageByIndex = { ...stageByIndex, [idx]: 2 };
 		}
 	}
 
@@ -121,7 +303,7 @@
 		type="button"
 		onclick={() => onSelect?.(item)}
 		class="flex w-full min-w-0 cursor-pointer flex-col text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-black/35"
-		aria-label="Open {item?.title ?? 'product'} — {item?.priceLabel ?? item?.price ?? ''}"
+		aria-label="Open {item?.title ?? 'product'}{pricing.currentLabel ? ` — ${pricing.currentLabel}` : ''}"
 	>
 		<!-- Uniform Editorial Header -->
 		<div class="flex h-10 shrink-0 items-center justify-between gap-2 px-3.5">
@@ -134,55 +316,91 @@
 				>
 					{primaryActive}
 				</span>
+			{:else if pricing.discountPct > 0}
+				<span class="shrink-0 rounded-full bg-[#1C1E1B] px-2 py-0.5 text-[9px] font-semibold tracking-wide text-[#FAF8F4]">
+					{pricing.discountPct}% OFF
+				</span>
 			{/if}
 		</div>
 
 		<!-- Fixed-Ratio Stage -->
-		<div
-			class="stage relative aspect-[4/4.2] w-full overflow-hidden border-y border-black/8 {fitMode === 'contain'
-				? 'bg-white'
-				: 'bg-[#F2EFE9]'}"
-		>
-			<div class="stage-glow pointer-events-none absolute inset-0 z-10" aria-hidden="true"></div>
-			<div class="stage-sweep pointer-events-none absolute inset-0 z-10" aria-hidden="true"></div>
+		<div class="stage relative aspect-[4/4.2] w-full overflow-hidden border-y border-black/8 bg-[#F2EFE9]">
+			<div class="stage-glow pointer-events-none absolute inset-0 z-20" aria-hidden="true"></div>
+			<div class="stage-sweep pointer-events-none absolute inset-0 z-20" aria-hidden="true"></div>
 
-			<img
-				src={activeSrc}
-				alt={item?.title ?? 'Product'}
-				loading="lazy"
-				decoding="async"
-				referrerpolicy="no-referrer"
-				onload={handleLoad}
-				onerror={handleError}
-				class="stage-img block h-full w-full {fitMode === 'contain'
-					? 'object-contain p-3'
-					: 'object-cover'}"
-			/>
+			{#each imageList as rawUrl, idx (`${idx}-${rawUrl}`)}
+				{@const isCurrent = idx === activeIndex}
+				{@const isLeaving = idx === prevIndex && isTransitioning}
+				<img
+					src={getSrc(rawUrl, idx)}
+					alt={item?.title ?? 'Product'}
+					loading={idx === 0 ? 'eager' : 'lazy'}
+					decoding="async"
+					referrerpolicy="no-referrer"
+					onerror={() => handleError(rawUrl, idx)}
+					class="stage-img absolute inset-0 block h-full w-full object-cover object-center {isCurrent
+						? isTransitioning
+							? 'slide-enter z-10 opacity-100'
+							: 'slide-rest z-10 opacity-100'
+						: isLeaving
+							? 'slide-exit z-[5] opacity-0'
+							: 'pointer-events-none z-0 opacity-0'}"
+				/>
+			{/each}
+
+			{#if hasMultiple}
+				<div class="pointer-events-none absolute inset-x-0 bottom-2.5 z-30 flex items-center justify-center gap-1" aria-hidden="true">
+					{#each imageList as _, idx (idx)}
+						<span
+							class="h-1 rounded-full transition-all duration-500 {idx === activeIndex
+								? 'w-4 bg-[#1C1E1B]/80'
+								: 'w-1 bg-[#1C1E1B]/25'}"
+						></span>
+					{/each}
+				</div>
+			{/if}
 		</div>
 
-		<!-- Bottom Meta Row -->
-		<div class="flex h-[58px] shrink-0 items-center justify-between gap-2.5 px-3.5">
+		<!-- Bottom Meta Row: Balanced single-row editorial lockup -->
+		<div class="flex min-h-[60px] shrink-0 items-center justify-between gap-2.5 px-3.5 py-2.5">
 			<div class="min-w-0 flex-1">
-				<h3 class="truncate text-[12px] font-semibold leading-snug tracking-[-0.015em] text-[#1C1E1B] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5">
+				<h3 class="truncate text-[12px] capitalize font-semibold leading-tight tracking-[-0.015em] text-[#1C1E1B] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5">
 					{item?.title ?? 'Untitled Product'}
 				</h3>
-				<p class="truncate text-[10px] text-[#1C1E1B]/60">
+				<p class="mt-0.5 truncate text-[10px] text-[#1C1E1B]/55">
 					{item?.subtitle || item?.category_name || 'Daily formulation'}
 				</p>
 			</div>
 
-			<div class="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-right text-[11px] font-semibold tabular-nums text-[#1C1E1B]">
-				<span>{item?.priceLabel ?? item?.price ?? ''}</span>
-				<svg
-					viewBox="0 0 16 16"
-					class="h-3.5 w-3.5 opacity-45 transition-all duration-300 group-hover:translate-x-0.5 group-hover:opacity-100"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="1.8"
+			<div class="flex shrink-0 items-center gap-2.5 whitespace-nowrap tabular-nums">
+				{#if pricing.currentLabel}
+					<div class="flex flex-col items-end leading-none">
+						<div class="flex items-baseline gap-1.5">
+							{#if pricing.scratchLabel}
+								<span class="text-[10px] font-normal text-[#1C1E1B]/40 line-through">
+									{pricing.scratchLabel}
+								</span>
+							{/if}
+							<span class="text-[13px] font-semibold tracking-tight text-[#1C1E1B]">
+								{pricing.currentLabel}
+							</span>
+						</div>
+						{#if pricing.discountPct > 0}
+							<span class="mt-1 text-[9px] font-medium tracking-wide text-[#15803D]">
+								Save {pricing.discountPct}%
+							</span>
+						{/if}
+					</div>
+				{/if}
+
+				<span
+					class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1C1E1B] text-[#FAF8F4] transition-transform duration-300 group-hover:translate-x-0.5 group-hover:scale-105"
 					aria-hidden="true"
 				>
-					<path d="M3.2 8h9.6M8.9 4.1 12.8 8l-3.9 3.9" stroke-linecap="round" stroke-linejoin="round" />
-				</svg>
+					<svg viewBox="0 0 16 16" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2">
+						<path d="M3.2 8h9.6M8.9 4.1 12.8 8l-3.9 3.9" stroke-linecap="round" stroke-linejoin="round" />
+					</svg>
+				</span>
 			</div>
 		</div>
 	</button>
@@ -191,6 +409,7 @@
 <style>
 	.editorial-card {
 		--ease: cubic-bezier(0.22, 1, 0.36, 1);
+		--motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
 		transform: translate3d(0, 0, 0);
 		transition:
 			transform 620ms var(--ease),
@@ -246,13 +465,46 @@
 	}
 
 	.stage-img {
-		transform: translate3d(0, 0, 0) scale(1);
-		transition: transform 650ms var(--ease);
-		will-change: transform;
+		will-change: transform, opacity;
 	}
 
-	.editorial-card.is-hovered .stage-img {
-		transform: scale(1.045);
+	.slide-rest {
+		transform: translate3d(0, 0, 0) scale(1.015);
+		transition: transform 900ms var(--ease);
+	}
+
+	.editorial-card.is-hovered .slide-rest {
+		transform: translate3d(0, 0, 0) scale(1.06);
+	}
+
+	.slide-enter {
+		animation: kenBurnsIn 1450ms var(--motion-ease) forwards;
+	}
+
+	.slide-exit {
+		animation: kenBurnsOut 1200ms var(--motion-ease) forwards;
+	}
+
+	@keyframes kenBurnsIn {
+		0% {
+			opacity: 0;
+			transform: translate3d(4%, 0, 0) scale(1.085);
+		}
+		100% {
+			opacity: 1;
+			transform: translate3d(0, 0, 0) scale(1.02);
+		}
+	}
+
+	@keyframes kenBurnsOut {
+		0% {
+			opacity: 1;
+			transform: translate3d(0, 0, 0) scale(1.02);
+		}
+		100% {
+			opacity: 0;
+			transform: translate3d(-3%, 0, 0) scale(1);
+		}
 	}
 
 	@media (prefers-reduced-motion: reduce) {
@@ -260,7 +512,10 @@
 		.stage,
 		.stage-glow,
 		.stage-sweep,
-		.stage-img {
+		.stage-img,
+		.slide-rest,
+		.slide-enter,
+		.slide-exit {
 			transition: none !important;
 			animation: none !important;
 		}

@@ -1,16 +1,124 @@
 <script>
-  import Carousel from '$lib/components/Carousel.svelte';
-  import RangeCard from '$lib/components/RangeCard.svelte';
+	import { onDestroy } from 'svelte';
+	import { goto, beforeNavigate } from '$app/navigation';
+	import { page } from '$app/state';
+	import { region as regionStore } from '$lib/region.js';
+	import Carousel from '$lib/components/Carousel.svelte';
+	import EditorialCard from '$lib/components/EditorialCard.svelte';
+	import { getProductHref } from '$lib/catalog/productCard.js';
 
-  let { data } = $props();
+	let { data } = $props();
 
-	let showAll = $state(false);
+	const EDITORIAL_BATCH_SIZE = 8;
+
+	let visibleEditorialCount = $state(EDITORIAL_BATCH_SIZE);
+	let sentinelEl = $state(null);
 	let bag = $state([]);
 	let toast = $state('');
 	let toastTimer;
 
-	const allProducts = $derived(data.products ?? []);
-	const visibleItems = $derived(showAll ? allProducts : allProducts.slice(0, 6));
+	const activeRegion = $derived(
+		$regionStore === 'US' ? 'US' : page.url.searchParams.get('region') === 'US' ? 'US' : 'IN'
+	);
+	const activeCategory = $derived(
+		page.url.searchParams.get('category') || data?.filters?.category || 'all'
+	);
+	const searchQuery = $derived((page.url.searchParams.get('q') || data?.filters?.q || '').trim());
+
+	function clearOverflowLocks() {
+		if (typeof document === 'undefined') return;
+		document.body.style.overflow = '';
+		document.documentElement.style.overflow = '';
+	}
+
+	$effect(() => {
+		clearOverflowLocks();
+	});
+
+	beforeNavigate(() => {
+		clearOverflowLocks();
+	});
+
+	const rawProducts = $derived(Array.isArray(data?.products) ? data.products : []);
+	const categories = $derived(Array.isArray(data?.categories) ? data.categories : []);
+
+	function collectDescendantIds(rootId) {
+		const ids = new Set([String(rootId)]);
+		let added = true;
+		while (added) {
+			added = false;
+			for (const c of categories) {
+				if (c.parent_id != null && ids.has(String(c.parent_id)) && !ids.has(String(c.id))) {
+					ids.add(String(c.id));
+					added = true;
+				}
+			}
+		}
+		return ids;
+	}
+
+	const products = $derived.by(() => {
+		const q = searchQuery.toLowerCase();
+		const allowedCats =
+			activeCategory && activeCategory !== 'all' ? collectDescendantIds(activeCategory) : null;
+
+		return rawProducts.filter((p) => {
+			if (allowedCats && !allowedCats.has(String(p.category_id))) return false;
+			if (!q) return true;
+			const hay = `${p.title ?? ''} ${p.slug ?? ''} ${p.sku ?? ''} ${p.category_name ?? ''} ${p.summary ?? ''}`.toLowerCase();
+			return hay.includes(q);
+		});
+	});
+
+	const renderedEditorial = $derived(products.slice(0, visibleEditorialCount));
+	const hasMoreEditorial = $derived(visibleEditorialCount < products.length);
+
+	function resolveImage(product) {
+		return (
+			product?.thumbnail_url ||
+			product?.gallery?.[0]?.url ||
+			product?.variants?.[0]?.image_url ||
+			product?.image ||
+			''
+		);
+	}
+
+	function formatPrice(product) {
+		const prices = product?.prices && typeof product.prices === 'object' ? product.prices : {};
+		if (activeRegion === 'US' && prices.US != null) {
+			return `$${Number(prices.US).toLocaleString('en-US')}`;
+		}
+		if (prices.IN != null) {
+			return `₹${Number(prices.IN).toLocaleString('en-IN')}`;
+		}
+		if (prices.US != null) {
+			return `$${Number(prices.US).toLocaleString('en-US')}`;
+		}
+		return '';
+	}
+
+	$effect(() => {
+		if (!sentinelEl || !hasMoreEditorial || typeof IntersectionObserver === 'undefined') {
+			return;
+		}
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((e) => e.isIntersecting)) {
+					visibleEditorialCount = Math.min(
+						products.length,
+						visibleEditorialCount + EDITORIAL_BATCH_SIZE
+					);
+				}
+			},
+			{ rootMargin: '240px 0px' }
+		);
+		observer.observe(sentinelEl);
+		return () => observer.disconnect();
+	});
+
+	onDestroy(() => {
+		clearTimeout(toastTimer);
+	});
 
 	function pushToast(msg) {
 		toast = msg;
@@ -20,66 +128,108 @@
 		}, 2200);
 	}
 
-	function handleSelect(item) {
-		pushToast(`Opened ${item.title} (${item.subtitle})`);
+	function openProductDetail(item) {
+		const href = getProductHref(item);
+		if (href) goto(href);
 	}
 
 	function handleQuickAdd(item) {
 		bag = [...bag, item];
-		pushToast(`Added ${item.title} · Bag: ${bag.length}`);
-	}
-
-	function handleToggleRange() {
-		showAll = !showAll;
-		pushToast(
-			showAll ? `Showing ${allProducts.length} products` : 'Showing 6 core products'
-		);
-	
+		pushToast(`Added ${item?.title ?? 'item'} · Bag: ${bag.length}`);
 	}
 </script>
 
-<Carousel slides={data.carouselSlides}/>
+<Carousel />
 
-<section class="min-h-screen w-full bg-[#F7F3EE] px-5 py-10 text-[#1C1E1B] md:px-10 lg:px-14">
+<section class="w-full bg-[#F7F3EE] px-5 py-10 text-[#1C1E1B] md:px-10 lg:px-14">
 	{#if toast}
-		<div class="fixed right-5 top-5 z-50 rounded-full bg-[#1C1E1B] px-4 py-2 text-xs text-white shadow-lg">
+		<div
+			class="fixed right-5 top-28 z-50 rounded-full bg-[#1C1E1B] px-4 py-2 text-xs text-white shadow-lg"
+		>
 			{toast}
 		</div>
 	{/if}
 
-	<div class="mx-auto max-w-[1160px]">
-		<div class="mb-6 flex flex-col justify-between gap-3 md:flex-row md:items-end">
-			<h1 class="max-w-md font-sans text-[2rem] font-medium leading-[1.04] tracking-[-0.03em] md:text-[2.5rem]">
-				{showAll ? 'All in the range.' : "Six things. That's the range."}
-			</h1>
-			<p class="max-w-[260px] text-[11px] leading-[1.45] text-[#1C1E1B]/65 md:text-right">
-				Hover a jar to see what's in it. Every product has its own colour, so you'll know it on the shelf.
-			</p>
+	{#if data?.dbError}
+		<div
+			class="mx-auto mb-6 max-w-[1160px] rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-800"
+		>
+			DB Error: {data.dbError}
 		</div>
+	{/if}
 
-		<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-			{#each visibleItems as item (item.id)}
-				<RangeCard
-					{item}
-					onSelect={handleSelect}
-					onQuickAdd={handleQuickAdd}
-				/>
-			{/each}
-		</div>
+	<div
+		class="mx-auto max-w-[1440px] px-1 pt-2 pb-[calc(5.5rem+env(safe-area-inset-bottom))] scroll-pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:px-10 md:pb-14 md:scroll-pb-14"
+	>
+		<div id="catalog" class="border-t border-black/10 pt-9">
+			<header class="mb-7 flex flex-col gap-3 border-b border-black/8 pb-5 sm:flex-row sm:items-end sm:justify-between">
+				<div class="space-y-1">
+					<div class="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#1C1E1B]/55">
+						<span class="inline-block h-1.5 w-1.5 rounded-full bg-[#1C1E1B]"></span>
+						<span>The order loft</span>
+					</div>
+					<h2 class="font-serif text-[2rem] font-normal leading-none tracking-[-0.025em] md:text-[2.5rem]">
+						Keepsakes <span class="italic text-[#1C1E1B]/70">&amp; Editions</span>
+					</h2>
+				</div>
 
-		{#if allProducts.length > 6}
-			<div class="mt-7 flex justify-center">
-				<button
-					type="button"
-					onclick={handleToggleRange}
-					class="group inline-flex cursor-pointer items-center gap-2.5 rounded-full border border-black/10 bg-[#EFEAE3] px-4 py-2 text-[11px] font-medium text-[#1C1E1B] transition-colors duration-300 hover:bg-[#1C1E1B] hover:text-white"
-				>
-					<span>{showAll ? 'Show six core' : 'Shop everything'}</span>
-					<span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#1C1E1B] text-[10px] text-white transition-transform duration-300 group-hover:translate-x-0.5 group-hover:bg-white group-hover:text-[#1C1E1B]">
-						→
+				<div class="flex items-center gap-2.5 text-[11px] text-[#1C1E1B]/60">
+					<span class="rounded-full border border-black/10 bg-[#EFEAE3] px-3 py-1 font-medium text-[#1C1E1B]/80">
+						{activeRegion === 'US' ? 'USD · Global' : 'INR · India'}
 					</span>
-				</button>
-			</div>
-		{/if}
+					<span class="tabular-nums">
+						{products.length} {products.length === 1 ? 'piece' : 'pieces'}
+					</span>
+				</div>
+			</header>
+
+			{#if products.length === 0}
+				<div
+					class="rounded-2xl border border-black/10 bg-white/70 p-8 text-center text-sm text-[#1C1E1B]/70"
+				>
+					No active products match your search or category.
+				</div>
+			{:else}
+				<div class="grid grid-cols-2 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+					{#each renderedEditorial as product (product.id)}
+						<EditorialCard
+							item={product}
+							product={product}
+							title={product.title}
+							subtitle={product.summary || product.category_name || 'The order loft'}
+							image={resolveImage(product)}
+							alt={product.thumbnail_alt || product.title}
+							price={formatPrice(product)}
+							href={getProductHref(product)}
+							onSelect={() => openProductDetail(product)}
+							onQuickAdd={() => handleQuickAdd(product)}
+						/>
+					{/each}
+				</div>
+
+				{#if hasMoreEditorial}
+					<div
+						bind:this={sentinelEl}
+						class="mt-8 flex flex-col items-center justify-center gap-2 py-3 text-xs text-[#1C1E1B]/65"
+					>
+						<span>
+							Showing {renderedEditorial.length} of {products.length} — scroll for more
+						</span>
+						<button
+							type="button"
+							onclick={() => {
+								visibleEditorialCount = Math.min(
+									products.length,
+									visibleEditorialCount + EDITORIAL_BATCH_SIZE
+								);
+							}}
+							class="rounded-full border border-black/15 bg-white px-4 py-1.5 font-medium text-[#1C1E1B] transition hover:bg-[#1C1E1B] hover:text-white"
+						>
+							Load more
+						</button>
+					</div>
+				{/if}
+			{/if}
+		</div>
 	</div>
 </section>
