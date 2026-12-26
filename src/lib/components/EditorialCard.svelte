@@ -2,7 +2,8 @@
 	let {
 		item,
 		onSelect = null,
-		intervalMs = 3800
+		intervalMs = 3800,
+		region = 'IN'
 	} = $props();
 
 	const FALLBACK_IMAGE =
@@ -15,8 +16,7 @@
 	let prevIndex = $state(-1);
 	let isTransitioning = $state(false);
 	let stageByIndex = $state({});
-	let sheenX = $state(50);
-	let sheenY = $state(45);
+	let loadedByIndex = $state({});
 
 	function extractDriveId(url) {
 		if (!url || typeof url !== 'string') return null;
@@ -98,11 +98,20 @@
 		return Number.isFinite(num) && num > 0 ? num : null;
 	}
 
-	function pickMapAmount(mapObj) {
+	function pickMapAmount(mapObj, activeRegion) {
 		if (!mapObj) return null;
-		for (const key of ['IN', 'in', 'INR', 'inr']) {
+		const keys =
+			activeRegion === 'US'
+				? ['US', 'us', 'USD', 'usd', 'IN', 'in', 'INR', 'inr']
+				: ['IN', 'in', 'INR', 'inr', 'US', 'us', 'USD', 'usd'];
+		for (const key of keys) {
 			if (key in mapObj) {
-				const amt = parseAmount(mapObj[key]);
+				const entry = mapObj[key];
+				if (entry && typeof entry === 'object') {
+					const nested = parseAmount(entry.amount ?? entry.price ?? entry.sale_price ?? entry.current);
+					if (nested != null) return nested;
+				}
+				const amt = parseAmount(entry);
 				if (amt != null) return amt;
 			}
 		}
@@ -113,11 +122,14 @@
 		return null;
 	}
 
-	function formatINR(amount) {
+	function formatMoney(amount, activeRegion) {
 		if (amount == null) return '';
-		return `₹${new Intl.NumberFormat('en-IN', {
-			maximumFractionDigits: 0
-		}).format(Math.round(amount))}`;
+		const isUS = activeRegion === 'US';
+		return new Intl.NumberFormat(isUS ? 'en-US' : 'en-IN', {
+			style: 'currency',
+			currency: isUS ? 'USD' : 'INR',
+			maximumFractionDigits: isUS ? 2 : 0
+		}).format(isUS ? amount : Math.round(amount));
 	}
 
 	function pickUplift(seedInput) {
@@ -130,6 +142,7 @@
 	}
 
 	const pricing = $derived.by(() => {
+		const activeRegion = region === 'US' ? 'US' : 'IN';
 		const v =
 			item?.defaultVariant ??
 			item?.default_variant ??
@@ -144,7 +157,7 @@
 			null;
 
 		const current = parseAmount(
-			pickMapAmount(pricesMap) ??
+			pickMapAmount(pricesMap, activeRegion) ??
 				item?.discounted_price ??
 				item?.discount_price ??
 				item?.sale_price ??
@@ -153,7 +166,7 @@
 		);
 
 		const explicitOriginal = parseAmount(
-			pickMapAmount(compareMap) ??
+			pickMapAmount(compareMap, activeRegion) ??
 				item?.mrp ??
 				item?.original_price ??
 				item?.compare_at_price ??
@@ -176,8 +189,10 @@
 
 		return {
 			currentLabel:
-				current != null ? formatINR(current) : String(item?.priceLabel ?? v?.priceLabel ?? '').trim(),
-			scratchLabel: scratchPrice != null ? formatINR(scratchPrice) : '',
+				current != null
+					? formatMoney(current, activeRegion)
+					: String(item?.priceLabel ?? v?.priceLabel ?? '').trim(),
+			scratchLabel: scratchPrice != null ? formatMoney(scratchPrice, activeRegion) : '',
 			discountPct
 		};
 	});
@@ -189,6 +204,7 @@
 			item?.cutoutImage,
 			item?.image,
 			item?.image_url,
+			item?.thumbnail_url,
 			item?.secondary_image,
 			item?.secondary_image_url,
 			item?.hoverImage,
@@ -219,6 +235,24 @@
 	const primaryActive = $derived(
 		Array.isArray(item?.actives) && item.actives.length > 0 ? item.actives[0] : null
 	);
+
+	function imgAction(node, idx) {
+		function syncState() {
+			if (node.complete && node.naturalWidth > 0) {
+				loadedByIndex = { ...loadedByIndex, [idx]: true };
+			}
+		}
+		syncState();
+		node.addEventListener('load', syncState);
+		return {
+			update() {
+				syncState();
+			},
+			destroy() {
+				node.removeEventListener('load', syncState);
+			}
+		};
+	}
 
 	$effect(() => {
 		const len = imageList.length;
@@ -259,6 +293,10 @@
 		return toRenderableUrl(rawUrl, stage);
 	}
 
+	function handleLoad(idx) {
+		loadedByIndex = { ...loadedByIndex, [idx]: true };
+	}
+
 	function handleError(rawUrl, idx) {
 		const stage = stageByIndex[idx] ?? 0;
 		const driveId = extractDriveId(rawUrl);
@@ -268,34 +306,15 @@
 		}
 		if (stage < 2 && fallbackCandidate && getSrc(rawUrl, idx) !== fallbackCandidate) {
 			stageByIndex = { ...stageByIndex, [idx]: 2 };
+			return;
 		}
-	}
-
-	function handlePointerMove(e) {
-		const rect = e.currentTarget.getBoundingClientRect();
-		if (!rect.width || !rect.height) return;
-		sheenX = ((e.clientX - rect.left) / rect.width) * 100;
-		sheenY = ((e.clientY - rect.top) / rect.height) * 100;
-	}
-
-	function handlePointerEnter(e) {
-		isHovered = true;
-		handlePointerMove(e);
-	}
-
-	function handlePointerLeave() {
-		isHovered = false;
-		sheenX = 50;
-		sheenY = 45;
+		loadedByIndex = { ...loadedByIndex, [idx]: true };
 	}
 </script>
 
 <article
-	onpointerenter={handlePointerEnter}
-	onpointermove={handlePointerMove}
-	onpointerleave={handlePointerLeave}
-	style:--sheen-x="{sheenX}%"
-	style:--sheen-y="{sheenY}%"
+	onpointerenter={() => (isHovered = true)}
+	onpointerleave={() => (isHovered = false)}
 	class="editorial-card group relative flex w-full min-w-0 flex-col overflow-hidden rounded-[20px] border border-black/10 bg-[#FAF8F4] text-[#1C1E1B]"
 	class:is-hovered={isHovered}
 >
@@ -325,23 +344,31 @@
 
 		<!-- Fixed-Ratio Stage -->
 		<div class="stage relative aspect-[4/4.2] w-full overflow-hidden border-y border-black/8 bg-[#F2EFE9]">
-			<div class="stage-glow pointer-events-none absolute inset-0 z-20" aria-hidden="true"></div>
-			<div class="stage-sweep pointer-events-none absolute inset-0 z-20" aria-hidden="true"></div>
+			{#if !loadedByIndex[activeIndex]}
+				<div class="lazy-shimmer pointer-events-none absolute inset-0 z-[1]" aria-hidden="true"></div>
+			{/if}
 
 			{#each imageList as rawUrl, idx (`${idx}-${rawUrl}`)}
 				{@const isCurrent = idx === activeIndex}
 				{@const isLeaving = idx === prevIndex && isTransitioning}
+				{@const isLoaded = Boolean(loadedByIndex[idx])}
 				<img
+					use:imgAction={idx}
 					src={getSrc(rawUrl, idx)}
 					alt={item?.title ?? 'Product'}
 					loading={idx === 0 ? 'eager' : 'lazy'}
 					decoding="async"
 					referrerpolicy="no-referrer"
+					onload={() => handleLoad(idx)}
 					onerror={() => handleError(rawUrl, idx)}
-					class="stage-img absolute inset-0 block h-full w-full object-cover object-center {isCurrent
+					class="stage-img absolute inset-0 block h-full w-full object-cover object-center transition-opacity duration-500 ease-out {isCurrent
 						? isTransitioning
-							? 'slide-enter z-10 opacity-100'
-							: 'slide-rest z-10 opacity-100'
+							? isLoaded
+								? 'slide-enter z-10 opacity-100'
+								: 'z-10 opacity-0'
+							: isLoaded
+								? 'slide-rest z-10 opacity-100'
+								: 'z-10 opacity-0'
 						: isLeaving
 							? 'slide-exit z-[5] opacity-0'
 							: 'pointer-events-none z-0 opacity-0'}"
@@ -431,37 +458,24 @@
 		border-color: rgba(28, 30, 27, 0.14);
 	}
 
-	.stage-glow {
-		opacity: 0;
-		background: radial-gradient(
-			220px circle at var(--sheen-x) var(--sheen-y),
-			rgba(255, 255, 255, 0.55),
-			rgba(255, 255, 255, 0) 70%
-		);
-		transition: opacity 420ms var(--ease);
-	}
-
-	.editorial-card.is-hovered .stage-glow {
-		opacity: 1;
-	}
-
-	.stage-sweep {
-		transform: translate3d(-135%, 0, 0) skewX(-18deg);
+	.lazy-shimmer {
 		background: linear-gradient(
-			90deg,
-			rgba(255, 255, 255, 0) 0%,
-			rgba(255, 255, 255, 0.32) 50%,
-			rgba(255, 255, 255, 0) 100%
+			110deg,
+			rgba(28, 30, 27, 0.03) 20%,
+			rgba(255, 255, 255, 0.55) 50%,
+			rgba(28, 30, 27, 0.03) 80%
 		);
-		opacity: 0;
-		transition:
-			transform 820ms var(--ease),
-			opacity 320ms var(--ease);
+		background-size: 200% 100%;
+		animation: shimmerSlide 1.4s ease-in-out infinite;
 	}
 
-	.editorial-card.is-hovered .stage-sweep {
-		opacity: 1;
-		transform: translate3d(185%, 0, 0) skewX(-18deg);
+	@keyframes shimmerSlide {
+		0% {
+			background-position: 200% 0;
+		}
+		100% {
+			background-position: -200% 0;
+		}
 	}
 
 	.stage-img {
@@ -510,8 +524,7 @@
 	@media (prefers-reduced-motion: reduce) {
 		.editorial-card,
 		.stage,
-		.stage-glow,
-		.stage-sweep,
+		.lazy-shimmer,
 		.stage-img,
 		.slide-rest,
 		.slide-enter,

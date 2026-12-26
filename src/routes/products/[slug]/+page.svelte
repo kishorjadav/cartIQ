@@ -1,1183 +1,820 @@
 <script>
-	import { region, setRegion, REGION_CONFIG } from '$lib/region.js';
-	import GlassProductCard from '$lib/components/GlassProductCard.svelte';
+	import Header from '$lib/components/Header.svelte';
+	import EditorialCard from '$lib/components/EditorialCard.svelte';
+	import { goto } from '$app/navigation';
+	import {
+		computeProductPricing,
+		FALLBACK_PRODUCT_IMAGE,
+		formatMoney,
+		parseAmount,
+		parseJsonObject
+	} from '$lib/catalog/productCard.js';
 
 	let { data } = $props();
 
-	let activeThumb = $state(0);
-	let activeTab = $state('overview'); // 'overview' | 'benefits' | 'specs' | 'compare' | 'fit'
-	let selectedFit = $state('daily');
-	let brokenImages = $state(new Set());
-	let savedIds = $state(new Set());
-	let copiedLink = $state(false);
+	const product = $derived(data.product);
+	const related = $derived(data.related ?? []);
+	const region = $derived(data.region === 'US' ? 'US' : 'IN');
 
-	let activeRegion = $derived($region === 'US' ? 'US' : 'IN');
-	let altRegion = $derived(activeRegion === 'IN' ? 'US' : 'IN');
-	let currencySymbol = $derived(
-		REGION_CONFIG[activeRegion]?.currency ?? (activeRegion === 'IN' ? '₹' : '$')
-	);
-	let storeLabel = $derived(
-		REGION_CONFIG[activeRegion]?.storeLabel ??
-			(activeRegion === 'IN' ? 'Amazon.in' : 'Amazon.com')
-	);
+	const variants = $derived(Array.isArray(product?.variants) ? product.variants : []);
 
-	let product = $derived(data?.product ?? null);
-	let inOffer = $derived(product?.offers?.IN ?? null);
-	let usOffer = $derived(product?.offers?.US ?? null);
-	let offer = $derived(product?.offers?.[activeRegion] ?? null);
-	let altOffer = $derived(product?.offers?.[altRegion] ?? null);
+	const COLOR_SWATCHES = {
+		black: '#1C1E1B',
+		charcoal: '#374151',
+		white: '#F9FAFB',
+		cream: '#F5EFE6',
+		beige: '#D6C7B2',
+		brown: '#7C4A2D',
+		tan: '#B58963',
+		navy: '#1E3A5F',
+		blue: '#2563EB',
+		green: '#2F6F4E',
+		olive: '#556B2F',
+		red: '#B91C1C',
+		gold: '#C59B27',
+		silver: '#9CA3AF',
+		grey: '#6B7280',
+		gray: '#6B7280'
+	};
 
-	function hasValidOffer(itemOffer) {
-		if (!itemOffer || typeof itemOffer !== 'object') return false;
-		const hasPrice =
-			itemOffer.price != null &&
-			itemOffer.price !== '' &&
-			Number.isFinite(Number(itemOffer.price));
-		const hasUrl = Boolean(String(itemOffer.amazon_url ?? '').trim());
-		return hasPrice || hasUrl;
+	function getSwatchHex(name) {
+		const key = String(name ?? '').trim().toLowerCase();
+		return COLOR_SWATCHES[key] ?? null;
 	}
 
-	function productMatchesRegion(item, regionCode) {
-		if (!item) return false;
-		const code = regionCode === 'US' ? 'US' : 'IN';
-		const oppCode = code === 'IN' ? 'US' : 'IN';
+	function extractColor(variant) {
+		const opts = parseJsonObject(variant?.options) ?? variant?.options ?? {};
+		const raw =
+			opts.color ??
+			opts.colour ??
+			opts.shade ??
+			opts.finish ??
+			variant?.color ??
+			'';
+		if (String(raw).trim()) return String(raw).trim();
 
-		const avail = String(
-			item.availability ?? item.region_availability ?? item.region ?? ''
-		)
-			.trim()
-			.toUpperCase();
-
-		if (avail === `${oppCode}_ONLY` || avail === oppCode) return false;
-		if (avail === `${code}_ONLY` || avail === code) return true;
-
-		const activeHasOffer = hasValidOffer(item.offers?.[code]);
-		const oppHasOffer = hasValidOffer(item.offers?.[oppCode]);
-
-		if (activeHasOffer) return true;
-		if (oppHasOffer) return false;
-
-		return true;
-	}
-
-	let related = $derived(
-		(Array.isArray(data?.related) ? data.related : []).filter((item) =>
-			productMatchesRegion(item, activeRegion)
-		)
-	);
-
-	let isSaved = $derived(product?.id != null ? savedIds.has(product.id) : false);
-
-	const fitProfiles = [
-		{
-			id: 'daily',
-			label: 'Daily Routine',
-			note: 'Balanced for repeat morning/evening use without overload.'
-		},
-		{
-			id: 'sensitive',
-			label: 'Sensitive / Barrier',
-			note: 'Prioritizes low-irritation specs & verified seller authenticity.'
-		},
-		{
-			id: 'value',
-			label: 'Value Hunt',
-			note: 'Compare live INR/USD offers & ASIN availability before checkout.'
-		}
-	];
-
-	const thumbPresets = [
-		{ filter: 'none', transform: 'scale(1)' },
-		{ filter: 'contrast(1.08) saturate(1.12)', transform: 'scale(1.06) rotate(-2deg)' },
-		{ filter: 'brightness(0.94) contrast(1.12)', transform: 'scale(1.04) rotate(2deg)' },
-		{ filter: 'saturate(0.85) contrast(1.05)', transform: 'scale(1.08)' }
-	];
-
-	function markBroken(src) {
-		if (!src) return;
-		const next = new Set(brokenImages);
-		next.add(src);
-		brokenImages = next;
-	}
-
-	function canShow(src) {
-		return Boolean(src) && !brokenImages.has(src);
-	}
-
-	function toggleSave(id) {
-		if (id == null) return;
-		const next = new Set(savedIds);
-		if (next.has(id)) next.delete(id);
-		else next.add(id);
-		savedIds = next;
-	}
-
-	async function copyProductLink() {
-		if (typeof window === 'undefined' || !navigator?.clipboard) return;
-		try {
-			await navigator.clipboard.writeText(window.location.href);
-			copiedLink = true;
-			setTimeout(() => {
-				copiedLink = false;
-			}, 1800);
-		} catch {
-			copiedLink = false;
-		}
-	}
-
-	function norm(val) {
-		return val == null ? '' : String(val).trim().toLowerCase();
-	}
-
-	function coerceStringArray(raw) {
-		if (Array.isArray(raw)) return raw;
-		if (typeof raw !== 'string') return [];
-		const trimmed = raw.trim();
-		if (!trimmed) return [];
-
-		if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
-			try {
-				const parsed = JSON.parse(trimmed);
-				if (Array.isArray(parsed)) return parsed;
-			} catch {
-				// fall through
-			}
-		}
-
-		if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
-			const inner = trimmed.slice(1, -1);
-			const matches = [...inner.matchAll(/"((?:\\.|[^"])*)"|([^,]+)/g)];
-			return matches.map((m) =>
-				m[1] != null ? m[1].replace(/\\"/g, '"').replace(/\\\\/g, '\\') : m[2]
-			);
-		}
-
-		return trimmed.split(/\r?\n+/);
-	}
-
-	function parseBenefits(rawBenefits) {
-		return coerceStringArray(rawBenefits)
-			.map((s) =>
-				String(s ?? '')
-					.replace(/^[-•*]\s*/, '')
-					.trim()
-			)
-			.filter(Boolean);
-	}
-
-	function parseDescriptionBullets(rawDescription) {
-		const text = String(rawDescription ?? '').trim();
-		if (!text) return [];
-
-		return text
-			.replace(/\r\n/g, '\n')
-			.replace(/\s+[•▪▸]\s+/g, '\n')
-			.split(/\n+/)
-			.map((line) => line.replace(/^[-•*]\s*/, '').trim())
-			.filter(Boolean);
-	}
-
-	function parseHighlights(rawSummary, explicitHighlights) {
-		if (Array.isArray(explicitHighlights) && explicitHighlights.length > 0) {
-			return explicitHighlights
-				.map((item) => String(item ?? '').trim())
-				.filter(Boolean)
-				.slice(0, 5);
-		}
-
-		const text = String(rawSummary ?? '').trim();
-		if (!text) {
-			return [
-				'Vetted for everyday safety, clean specs, and seller reliability',
-				'Live multi-region pricing synced across India and US storefronts',
-				'Direct affiliate checkout with zero paid ranking fluff'
-			];
-		}
-
-		const normalized = text
-			.replace(/\r\n/g, '\n')
-			.replace(/\s+[•▪▸]\s+/g, '\n')
-			.replace(/\s+-\s+(?=[A-Z]{2,})/g, '\n');
-
-		const chunks = normalized
-			.split(/\n+/)
-			.flatMap((part) => {
-				const trimmed = part.trim();
-				if (!trimmed) return [];
-				const sentences = trimmed.match(/[^.!?]+[.!?]?/g) ?? [trimmed];
-				if (sentences.length <= 2) return [trimmed];
-				const grouped = [];
-				for (let i = 0; i < sentences.length; i += 2) {
-					grouped.push(sentences.slice(i, i + 2).join(' ').trim());
-				}
-				return grouped;
-			})
-			.map((line) => line.replace(/^[-•*]\s*/, '').trim())
-			.filter(Boolean);
-
-		const deduped = [];
-		const seen = new Set();
-		for (const chunk of chunks) {
-			const key = chunk
-				.toLowerCase()
-				.replace(/[^a-z0-9]+/g, ' ')
-				.slice(0, 48);
-			if (!seen.has(key)) {
-				seen.add(key);
-				deduped.push(chunk);
-			}
-			if (deduped.length >= 4) break;
-		}
-
-		return deduped;
-	}
-
-	let productSummary = $derived.by(() => String(product?.summary ?? '').trim());
-	let productDescription = $derived.by(() => String(product?.description ?? '').trim());
-	let productBenefits = $derived.by(() => parseBenefits(product?.benefits));
-	let productDescriptionBullets = $derived.by(() => parseDescriptionBullets(productDescription));
-
-	let descriptionBullets = $derived.by(() =>
-		parseHighlights(productSummary || productDescription, product?.highlights)
-	);
-
-	let activeFitProfile = $derived(
-		fitProfiles.find((f) => f.id === selectedFit) ?? fitProfiles[0]
-	);
-
-	let trustChecks = $derived.by(() => {
-		const hasIn = inOffer?.price != null;
-		const hasUs = usOffer?.price != null;
-		const hasActives = Array.isArray(product?.actives) && product.actives.length > 0;
-		return [
-			{ label: 'Multi-region price check', ok: hasIn || hasUs },
-			{
-				label: 'Specs & actives documented',
-				ok: hasActives || Boolean(productSummary || productDescription)
-			},
-			{ label: 'Direct storefront link', ok: Boolean(offer?.amazon_url) }
-		];
-	});
-
-	let seoTitle = $derived.by(() => {
-		if (!product) return 'Product Not Found — The Order Loft';
-		return (
-			product?.meta_title?.trim() ||
-			[product.title, product.brand].filter(Boolean).join(' — ') + ' — The Order Loft'
+		const label = String(variant?.title ?? variant?.name ?? '').trim();
+		const match = label.match(
+			/\b(black|white|charcoal|navy|beige|olive|brown|red|blue|green|gold|silver|cream|grey|gray)\b/i
 		);
-	});
+		return match ? match[1] : '';
+	}
 
-	let seoDescription = $derived.by(() => {
-		if (!product) return '';
-		return (
-			product?.meta_description?.trim() ||
-			productSummary ||
-			productDescription ||
-			''
-		).slice(0, 160);
-	});
+	function extractSize(variant) {
+		const opts = parseJsonObject(variant?.options) ?? variant?.options ?? {};
+		const raw = opts.size ?? opts.dimension ?? opts.variant_size ?? variant?.size ?? '';
+		return String(raw).trim();
+	}
 
-	let canonicalUrl = $derived.by(() => {
-		const slug = product?.slug;
-		if (!slug) return '';
-		const origin = data?.origin || 'https://theorderloft.com';
-		return `${origin.replace(/\/+$/, '')}/products/${slug}`;
-	});
-
-	let primaryImage = $derived.by(() => {
-		if (!product) return '';
-		if (Array.isArray(product.images) && product.images.length > 0) {
-			return String(product.images[0] ?? '').trim();
+	function extractVariantPrice(variant, activeRegion) {
+		if (!variant) return null;
+		const map = parseJsonObject(variant.prices);
+		if (map) {
+			const keys =
+				activeRegion === 'US'
+					? ['US', 'us', 'USD', 'usd', 'IN', 'in', 'INR', 'inr']
+					: ['IN', 'in', 'INR', 'inr', 'US', 'us', 'USD', 'usd'];
+			for (const k of keys) {
+				const v = map[k];
+				if (v && typeof v === 'object') {
+					const nested = parseAmount(v.amount ?? v.price ?? v.sale_price ?? v.current);
+					if (nested != null) return nested;
+				}
+				const amt = parseAmount(v);
+				if (amt != null) return amt;
+			}
 		}
-		return String(product.image_url ?? '').trim();
+
+		return parseAmount(
+			activeRegion === 'US'
+				? variant.price_usd ??
+						variant.usd_price ??
+						variant.sale_price ??
+						variant.price ??
+						variant.amount ??
+						variant.unit_price
+				: variant.price_inr ??
+						variant.inr_price ??
+						variant.sale_price ??
+						variant.price ??
+						variant.amount ??
+						variant.unit_price
+		);
+	}
+
+	function extractVariantCompare(variant, activeRegion) {
+		if (!variant) return null;
+		const map = parseJsonObject(variant.compare_at_prices ?? variant.compareAtPrices);
+		if (map) {
+			const keys =
+				activeRegion === 'US'
+					? ['US', 'us', 'USD', 'usd', 'IN', 'in', 'INR', 'inr']
+					: ['IN', 'in', 'INR', 'inr', 'US', 'us', 'USD', 'usd'];
+			for (const k of keys) {
+				const amt = parseAmount(map[k]);
+				if (amt != null) return amt;
+			}
+		}
+		return parseAmount(variant.compare_at_price ?? variant.mrp ?? variant.original_price);
+	}
+
+	function normalizeHighlights(raw) {
+		if (!raw) return [];
+		if (Array.isArray(raw)) {
+			return raw
+				.flatMap((line) => String(line ?? '').split(/\r?\n/))
+				.map((s) => s.trim())
+				.filter(Boolean);
+		}
+		if (typeof raw === 'string') {
+			const trimmed = raw.trim();
+			if (!trimmed) return [];
+			if (trimmed.startsWith('[')) {
+				try {
+					const parsed = JSON.parse(trimmed);
+					if (Array.isArray(parsed)) return normalizeHighlights(parsed);
+				} catch {
+					// fall through
+				}
+			}
+			return trimmed
+				.split(/\r?\n/)
+				.map((s) => s.trim())
+				.filter(Boolean);
+		}
+		return [];
+	}
+
+	const colorOptions = $derived.by(() => {
+		const seen = new Set();
+		const list = [];
+		for (const v of variants) {
+			const c = extractColor(v);
+			if (!c) continue;
+			const key = c.toLowerCase();
+			if (seen.has(key)) continue;
+			seen.add(key);
+			list.push(c);
+		}
+		return list;
 	});
 
-	let productJsonLd = $derived.by(() => {
-		if (!product) return null;
+	const sizeOptions = $derived.by(() => {
+		const fromVariants = variants.map(extractSize).filter(Boolean);
+		const unique = [...new Set(fromVariants)];
+		if (unique.length > 0) return unique;
+		return Array.isArray(product?.sizes) ? product.sizes.filter(Boolean) : [];
+	});
 
-		const images =
-			Array.isArray(product.images) && product.images.length > 0
-				? product.images.map((u) => String(u ?? '').trim()).filter(Boolean)
-				: primaryImage
-					? [primaryImage]
-					: [];
+	let selectedColor = $state(variants[0] ? extractColor(variants[0]) : '');
+	let selectedSize = $state(
+		variants[0] ? extractSize(variants[0]) || product?.sizes?.[0] || '' : product?.sizes?.[0] ?? ''
+	);
+	let activeImageIndex = $state(0);
+	let quantity = $state(1);
+	let orderRef = $state('');
+	let mediaNote = $state('');
+	let customFieldValues = $state({});
+	let cartCount = $state(0);
+	let addedToast = $state(false);
+	let descriptionExpanded = $state(false);
+	let heroLoaded = $state(false);
+	let heroImgEl = $state(null);
 
-		const schema = {
-			'@context': 'https://schema.org',
-			'@type': 'Product',
-			name: product.title,
-			...(seoDescription ? { description: seoDescription } : {}),
-			...(product.id != null ? { sku: String(product.id) } : {}),
-			...(canonicalUrl ? { url: canonicalUrl } : {}),
-			...(images.length > 0 ? { image: images } : {}),
-			...(product.brand ? { brand: { '@type': 'Brand', name: product.brand } } : {})
-		};
+	$effect(() => {
+		if (colorOptions.length > 0) {
+			const exists = colorOptions.some(
+				(c) => c.toLowerCase() === String(selectedColor ?? '').toLowerCase()
+			);
+			if (!exists) {
+				selectedColor = colorOptions[0];
+			}
+		} else {
+			selectedColor = '';
+		}
 
-		if (offer && offer.price != null && offer.price !== '') {
-			const isInStock =
-				product.availability === 'BOTH' ||
-				(activeRegion === 'IN' && product.availability === 'IN_ONLY') ||
-				(activeRegion === 'US' && product.availability === 'US_ONLY') ||
-				!product.availability;
+		if (sizeOptions.length > 0) {
+			const exists = sizeOptions.some(
+				(s) => String(s).toLowerCase() === String(selectedSize ?? '').toLowerCase()
+			);
+			if (!exists) {
+				selectedSize = sizeOptions[0];
+			}
+		} else {
+			selectedSize = '';
+		}
+	});
 
-			schema.offers = {
-				'@type': 'Offer',
-				price: String(offer.price),
-				priceCurrency: offer.currency || (activeRegion === 'US' ? 'USD' : 'INR'),
-				availability: isInStock
-					? 'https://schema.org/InStock'
-					: 'https://schema.org/OutOfStock',
-				...(offer.amazon_url ? { url: offer.amazon_url } : {})
+	const matchingVariants = $derived.by(() => {
+		if (!selectedColor) return variants;
+		const target = selectedColor.toLowerCase();
+		const byColor = variants.filter((v) => extractColor(v).toLowerCase() === target);
+		return byColor.length > 0 ? byColor : variants;
+	});
+
+	const activeVariant = $derived.by(() => {
+		if (matchingVariants.length === 0) return null;
+		const sizeTarget = String(selectedSize ?? '').toLowerCase();
+		const exact = matchingVariants.find((v) => extractSize(v).toLowerCase() === sizeTarget);
+		return exact ?? matchingVariants[0];
+	});
+
+	const activePricing = $derived.by(() => {
+		const variantCurrent = extractVariantPrice(activeVariant, region);
+		const variantCompare = extractVariantCompare(activeVariant, region);
+
+		if (variantCurrent != null) {
+			const hasCompare = variantCompare != null && variantCompare > variantCurrent;
+			const discountPct = hasCompare
+				? Math.max(1, Math.round(((variantCompare - variantCurrent) / variantCompare) * 100))
+				: 0;
+			return {
+				current: variantCurrent,
+				scratch: hasCompare ? variantCompare : null,
+				discountPct,
+				currentLabel: formatMoney(variantCurrent, region),
+				scratchLabel: hasCompare ? formatMoney(variantCompare, region) : ''
 			};
 		}
 
-		return schema;
+		const fallback = computeProductPricing({ ...product, defaultVariant: activeVariant }, region);
+		return {
+			...fallback,
+			scratch: fallback.scratch && fallback.scratch > fallback.current ? fallback.scratch : null
+		};
 	});
 
-	let jsonLdScript = $derived(
-		productJsonLd ? JSON.stringify(productJsonLd).replace(/</g, '\\u003c') : ''
+	const displayGallery = $derived.by(() => {
+		const urls = [];
+
+		if (activeVariant) {
+			if (activeVariant.image_url) urls.push(String(activeVariant.image_url).trim());
+			const vGallery = parseJsonObject(activeVariant.gallery) ?? activeVariant.gallery;
+			if (Array.isArray(vGallery)) {
+				for (const g of vGallery) {
+					const u = typeof g === 'string' ? g : g?.url;
+					if (u) urls.push(String(u).trim());
+				}
+			}
+		}
+
+		if (urls.length === 0 && Array.isArray(product?.gallery)) {
+			for (const g of product.gallery) {
+				const u = typeof g === 'string' ? g : g?.url;
+				if (u) urls.push(String(u).trim());
+			}
+		}
+
+		const unique = [...new Set(urls.filter(Boolean))];
+		return unique.length > 0 ? unique : [FALLBACK_PRODUCT_IMAGE];
+	});
+
+	const activeImage = $derived(
+		displayGallery[activeImageIndex] ?? displayGallery[0] ?? FALLBACK_PRODUCT_IMAGE
 	);
-
-	function detectAudience(item) {
-		const text = [
-			item?.parent_category_name,
-			item?.parent_category_slug,
-			item?.category_name,
-			item?.category_slug,
-			item?.subcategory_name,
-			item?.slug,
-			item?.title
-		]
-			.map(norm)
-			.join(' ');
-
-		const hasWomen = /\b(women|woman|ladies|female|girls)\b/.test(text);
-		const hasMen = /\b(men|man|mens|male|boys)\b/.test(text);
-
-		if (hasWomen && !hasMen) return 'women';
-		if (hasMen && !hasWomen) return 'men';
-		return 'unisex';
-	}
-
-	function getCategoryTokens(item) {
-		return new Set(
-			[
-				item?.category_id,
-				item?.category_slug,
-				item?.category_name,
-				item?.subcategory_id,
-				item?.subcategory_slug,
-				item?.subcategory_name
-			]
-				.map(norm)
-				.filter(Boolean)
-		);
-	}
-
-	function isSameCategory(item, current) {
-		if (!item || !current) return false;
-		if (item.id != null && current.id != null && String(item.id) === String(current.id)) {
-			return false;
-		}
-		if (current.slug && item.slug && norm(item.slug) === norm(current.slug)) {
-			return false;
-		}
-
-		const currentTokens = getCategoryTokens(current);
-		const itemTokens = getCategoryTokens(item);
-		for (const token of currentTokens) {
-			if (itemTokens.has(token)) return true;
-		}
-		return false;
-	}
 
 	$effect(() => {
-		if (product?.id) {
-			activeThumb = 0;
-			activeTab = 'overview';
-			copiedLink = false;
+		activeImage;
+		if (heroImgEl?.complete && heroImgEl.naturalWidth > 0) {
+			heroLoaded = true;
+		} else {
+			heroLoaded = false;
 		}
 	});
 
-	let gallery = $derived.by(() => {
-		if (!product) return [];
-
-		const rawList =
-			Array.isArray(product.images) && product.images.length > 0
-				? product.images
-				: [product.image_url];
-
-		const uniqueUrls = Array.from(
-			new Set(
-				rawList
-					.map((src) => String(src ?? '').trim())
-					.filter((src) => Boolean(src) && !brokenImages.has(src))
-			)
-		);
-
-		return uniqueUrls.map((src, i) => ({
-			src,
-			preset: thumbPresets[i % thumbPresets.length]
-		}));
-	});
-
-	let activeSlide = $derived(
-		gallery[activeThumb] ?? {
-			src: product?.image_url ?? null,
-			preset: thumbPresets[0]
-		}
+	const isVideoLinked = $derived(
+		Boolean(
+			product.video_linked ||
+				product.linked_video_enabled ||
+				product.is_video_frame ||
+				/video|qr|scan/i.test(product.title ?? product.name ?? '')
+		)
 	);
 
-	let popularProducts = $derived.by(() => {
-		if (!product || related.length === 0) return [];
+	const buyerFields = $derived.by(() => {
+		const raw =
+			parseJsonObject(product?.custom_fields ?? product?.buyer_fields) ??
+			product?.custom_fields ??
+			product?.buyer_fields;
+		const list = Array.isArray(raw) ? raw : Array.isArray(raw?.fields) ? raw.fields : [];
+		return list
+			.map((f, idx) => ({
+				id: f?.id ?? `field-${idx}`,
+				label: String(f?.label ?? f?.name ?? `Field ${idx + 1}`).trim(),
+				type: String(f?.type ?? 'text').toLowerCase()
+			}))
+			.filter((f) => f.label);
+	});
 
-		const currentAudience = detectAudience(product);
-		const sameCat = related.filter((item) => isSameCategory(item, product));
+	const shortSummary = $derived(
+		String(product.short_summary ?? product.summary ?? '').trim()
+	);
+	const rawDescription = $derived(String(product.description ?? '').trim());
+	const isLoremDescription = $derived(/lorem ipsum/i.test(rawDescription));
+	const highlights = $derived(
+		normalizeHighlights(product.highlights ?? product.benefits ?? product.features)
+	);
+	const detailPairs = $derived.by(() => {
+		const pairs = [];
+		if (product.brand) pairs.push(['Brand', product.brand]);
+		if (product.category_name) pairs.push(['Category', product.category_name]);
+		if (product.subcategory_name) pairs.push(['Subcategory', product.subcategory_name]);
+		if (activeVariant?.sku || product.sku) pairs.push(['SKU', activeVariant?.sku ?? product.sku]);
+		if (selectedColor) pairs.push(['Color', selectedColor]);
+		if (sizeOptions.length > 0 && selectedSize) pairs.push(['Size', selectedSize]);
+		if (activeVariant?.material || product.material) {
+			pairs.push(['Material', activeVariant?.material ?? product.material]);
+		}
+		return pairs;
+	});
 
-		if (currentAudience === 'unisex') {
-			return sameCat.slice(0, 4);
+	function goBack() {
+		if (typeof window !== 'undefined' && window.history.length > 1) {
+			window.history.back();
+		} else {
+			goto('/home');
+		}
+	}
+
+	function selectColor(color) {
+		selectedColor = color;
+		activeImageIndex = 0;
+
+		const target = String(color).toLowerCase();
+		const colorVars = variants.filter((v) => extractColor(v).toLowerCase() === target);
+		if (colorVars.length === 0) return;
+
+		const currentSizeTarget = String(selectedSize ?? '').toLowerCase();
+		const exactMatch = colorVars.find(
+			(v) => extractSize(v).toLowerCase() === currentSizeTarget
+		);
+
+		if (!exactMatch) {
+			const fallbackSize = extractSize(colorVars[0]);
+			if (fallbackSize) selectedSize = fallbackSize;
+		}
+	}
+
+	function selectSize(size) {
+		selectedSize = size;
+		activeImageIndex = 0;
+	}
+
+	function decrementQty(e) {
+		e?.stopPropagation();
+		const current = Number.isFinite(Number(quantity)) ? Number(quantity) : 1;
+		quantity = Math.max(1, current - 1);
+	}
+
+	function incrementQty(e) {
+		e?.stopPropagation();
+		const current = Number.isFinite(Number(quantity)) ? Number(quantity) : 1;
+		quantity = Math.min(99, current + 1);
+	}
+
+	function addToCart() {
+		const unitPrice = activePricing?.current ?? Number(product.price ?? 0);
+		const item = {
+			id: product.id,
+			variantId: activeVariant?.id ?? null,
+			slug: product.slug,
+			title: product.title ?? product.name,
+			href: product.href,
+			color: selectedColor || null,
+			size: selectedSize || null,
+			qty: quantity,
+			unitPrice,
+			image: activeImage,
+			region,
+			orderRef: orderRef.trim(),
+			mediaNote: mediaNote.trim(),
+			customFields: customFieldValues
+		};
+
+		try {
+			const existing = JSON.parse(localStorage.getItem('tol_cart') ?? '[]');
+			existing.push(item);
+			localStorage.setItem('tol_cart', JSON.stringify(existing));
+			cartCount = existing.reduce((sum, i) => sum + (i.qty || 1), 0);
+		} catch {
+			cartCount += quantity;
 		}
 
-		const sameCatAndAudience = sameCat.filter(
-			(item) => detectAudience(item) === currentAudience
-		);
-		return (sameCatAndAudience.length > 0 ? sameCatAndAudience : sameCat).slice(0, 4);
-	});
+		addedToast = true;
+		setTimeout(() => (addedToast = false), 2200);
+	}
 
-	let bentoProducts = $derived.by(() => {
-		if (!product || related.length === 0) return [];
-		const sameCat = related.filter((item) => isSameCategory(item, product));
-		return (sameCat.length >= 3 ? sameCat : related).slice(0, 4);
-	});
-
-	let newArrivals = $derived(related);
+	function buyNow() {
+		addToCart();
+		goto('/cart');
+	}
 </script>
 
-<svelte:head>
-	<title>{seoTitle}</title>
-	{#if seoDescription}
-		<meta name="description" content={seoDescription} />
-	{/if}
-	{#if canonicalUrl}
-		<link rel="canonical" href={canonicalUrl} />
-	{/if}
-	<meta property="og:type" content="product" />
-	<meta property="og:title" content={seoTitle} />
-	{#if seoDescription}
-		<meta property="og:description" content={seoDescription} />
-	{/if}
-	{#if canonicalUrl}
-		<meta property="og:url" content={canonicalUrl} />
-	{/if}
-	{#if primaryImage}
-		<meta property="og:image" content={primaryImage} />
-	{/if}
-	{#if jsonLdScript}
-		{@html `<script type="application/ld+json">${jsonLdScript}</script>`}
-	{/if}
-</svelte:head>
+<Header spacer={true} {cartCount} />
 
-<section class="min-h-screen w-full overflow-x-clip text-[#eef2ec]">
-	<div class="mx-auto w-[min(1240px,calc(100%-2rem))] min-w-0 space-y-12 py-6 sm:space-y-16 sm:py-12">
-		<!-- Top Breadcrumb -->
-		<div class="flex min-w-0 flex-wrap items-center justify-between gap-3 text-xs font-semibold text-[#9aa696]">
-			<div class="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
-				<a href="/" class="shrink-0 no-underline transition hover:text-[#eef2ec]">Home</a>
-				<span class="shrink-0">/</span>
-				{#if product?.parent_category_name}
-					<span class="truncate">{product.parent_category_name}</span>
-					<span class="shrink-0">/</span>
-				{/if}
-				{#if product?.category_name}
-					<span class="truncate">{product.category_name}</span>
-					<span class="shrink-0">/</span>
-				{/if}
-				<span class="min-w-0 break-words font-bold text-[#eef2ec]">{product?.title || 'Product'}</span>
-			</div>
-
-			<a
-				href="/#catalog"
-				class="glass-chip shrink-0 rounded-full px-4 py-1.5 text-xs font-bold text-[#eef2ec] no-underline"
+<main class="mx-auto max-w-[1320px] px-4 pt-5 pb-32 md:px-10 md:pb-16">
+	<!-- Top Bar -->
+	<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+		<div class="flex min-w-0 flex-wrap items-center gap-2.5">
+			<button
+				type="button"
+				onclick={goBack}
+				class="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-1.5 text-xs font-medium text-[#1C1E1B] shadow-xs transition hover:border-[#1C1E1B]/40 hover:bg-black/5"
 			>
-				← Back to Catalog
-			</a>
+				<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+					<path d="m15 18-6-6 6-6" />
+				</svg>
+				<span>Back</span>
+			</button>
+
+			<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1.5 text-xs text-[#1C1E1B]/55">
+				<a href="/home" class="shrink-0 no-underline hover:text-[#1C1E1B]">Home</a>
+				<span>/</span>
+				{#if product.category_name}
+					<a
+						href={`/home?category=${encodeURIComponent(product.category_id ?? '')}`}
+						class="shrink-0 no-underline hover:text-[#1C1E1B]"
+					>
+						{product.category_name}
+					</a>
+					<span>/</span>
+				{/if}
+				<span class="max-w-[160px] truncate font-medium text-[#1C1E1B]">
+					{product.title ?? product.name}
+				</span>
+			</nav>
 		</div>
+	</div>
 
-		{#if !product}
-			<div class="glass-panel space-y-3 rounded-[28px] p-12 text-center">
-				<h1 class="text-2xl font-black uppercase tracking-tight text-[#eef2ec]">Product Not Found</h1>
-				<p class="text-sm text-[#9aa696]">This item may have been removed or renamed.</p>
+	<div class="grid grid-cols-1 gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-start lg:gap-12">
+		<!-- Gallery Column -->
+		<section class="flex min-w-0 flex-col gap-3 lg:sticky lg:top-24">
+			<div class="relative aspect-[4/4.3] w-full overflow-hidden rounded-[28px] border border-black/10 bg-white shadow-[0_12px_36px_rgba(28,30,27,0.06)]">
+				{#if !heroLoaded}
+					<div class="absolute inset-0 animate-pulse bg-black/[0.05]" aria-hidden="true"></div>
+				{/if}
+				<img
+					bind:this={heroImgEl}
+					src={activeImage}
+					alt={`${product.title ?? product.name}${selectedColor ? ` - ${selectedColor}` : ''}`}
+					loading="eager"
+					decoding="async"
+					referrerpolicy="no-referrer"
+					onload={() => (heroLoaded = true)}
+					onerror={(e) => {
+						const img = e.currentTarget;
+						if (img.dataset.fallbackApplied !== '1') {
+							img.dataset.fallbackApplied = '1';
+							img.src = FALLBACK_PRODUCT_IMAGE;
+						}
+						heroLoaded = true;
+					}}
+					class="h-full w-full object-cover transition-opacity duration-500 ease-out {heroLoaded
+						? 'opacity-100'
+						: 'opacity-0'}"
+				/>
+				{#if activePricing?.discountPct > 0}
+					<span class="absolute top-4 left-4 rounded-full bg-[#1C1E1B] px-3 py-1 text-[11px] font-semibold tracking-wide text-[#F7F3EE]">
+						{activePricing.discountPct}% OFF
+					</span>
+				{/if}
 			</div>
-		{:else}
-			<!-- 1. Hero Section -->
-			<section class="figma-hero-glass relative min-w-0 overflow-x-clip rounded-[28px] p-5 sm:p-10">
-				<div class="grid min-w-0 items-center gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10">
-					<div class="relative z-10 min-w-0 space-y-5">
-						<div class="min-w-0 space-y-2.5">
-							<div class="flex flex-wrap items-center gap-2">
-								<span class="text-xs font-extrabold uppercase tracking-[0.2em] text-[#b9d4ae]">
-									{product.brand || 'The Order Loft Select'}
-									{#if product.category_name} · {product.category_name}{/if}
-								</span>
-								<span class="glass-badge rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#dcefd4]">
-									✓ Verified Pick
-								</span>
-							</div>
-							<h1 class="break-words text-2xl font-black uppercase leading-[1.06] tracking-tight text-[#eef2ec] sm:text-4xl">
-								{product.title}
-							</h1>
-						</div>
 
-						<!-- Interactive Product Lab Panel -->
-						<div class="glass-subcard min-w-0 space-y-4 rounded-2xl p-4 sm:p-5">
-							<div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
-								<div class="flex min-w-0 flex-wrap gap-1.5" role="tablist" aria-label="Product details">
-									<button
-										type="button"
-										role="tab"
-										aria-selected={activeTab === 'overview'}
-										onclick={() => (activeTab = 'overview')}
-										class="glass-tab rounded-full px-3 py-1 text-[11px] font-bold"
-										class:glass-tab--active={activeTab === 'overview'}
-									>
-										Highlights
-									</button>
-
-									<button
-										type="button"
-										role="tab"
-										aria-selected={activeTab === 'specs'}
-										onclick={() => (activeTab = 'specs')}
-										class="glass-tab rounded-full px-3 py-1 text-[11px] font-bold"
-										class:glass-tab--active={activeTab === 'specs'}
-									>
-										Safety &amp; Specs
-									</button>
-									<button
-										type="button"
-										role="tab"
-										aria-selected={activeTab === 'compare'}
-										onclick={() => (activeTab = 'compare')}
-										class="glass-tab rounded-full px-3 py-1 text-[11px] font-bold"
-										class:glass-tab--active={activeTab === 'compare'}
-									>
-										IN vs US
-									</button>
-									<!-- <button
-										type="button"
-										role="tab"
-										aria-selected={activeTab === 'fit'}
-										onclick={() => (activeTab = 'fit')}
-										class="glass-tab rounded-full px-3 py-1 text-[11px] font-bold"
-										class:glass-tab--active={activeTab === 'fit'}
-									>
-										Fit Check
-									</button> -->
-								</div>
-								<span class="text-[10px] font-semibold uppercase tracking-wider text-[#9aa696]">
-									{storeLabel}
-								</span>
-							</div>
-
-							{#if activeTab === 'overview'}
-								<ul class="space-y-2 text-xs leading-relaxed text-[#dce4d9] sm:text-[13px]">
-									{#each descriptionBullets as point}
-										<li class="flex min-w-0 items-start gap-2.5">
-											<span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#b9d4ae]"></span>
-											<span class="min-w-0 break-words">{point}</span>
-										</li>
-									{/each}
-								</ul>
-							{:else if activeTab === 'benefits'}
-								<ul class="space-y-2 text-xs leading-relaxed text-[#dce4d9] sm:text-[13px]">
-									{#each productBenefits as benefit}
-										<li class="flex min-w-0 items-start gap-2.5">
-											<span class="mt-0.5 shrink-0 font-black text-[#b9d4ae]">✓</span>
-											<span class="min-w-0 break-words">{benefit}</span>
-										</li>
-									{/each}
-								</ul>
-							{:else if activeTab === 'specs'}
-								<div class="grid min-w-0 gap-2.5 sm:grid-cols-2">
-									{#each trustChecks as check}
-										<div class="min-w-0 rounded-xl border border-[#e2ebde]/15 bg-black/20 px-3 py-2 text-xs">
-											<span class="break-words font-bold text-[#dcefd4]">{check.ok ? '✓' : '•'} {check.label}</span>
-										</div>
-									{/each}
-									<div class="min-w-0 rounded-xl border border-[#e2ebde]/15 bg-black/20 px-3 py-2 text-xs">
-										<p class="text-[10px] uppercase tracking-wider text-[#9aa696]">Actives / Materials</p>
-										<p class="break-words font-bold text-[#eef2ec]">{(product.actives || []).join(', ') || 'Standard'}</p>
-									</div>
-								</div>
-							{:else if activeTab === 'compare'}
-								<div class="grid min-w-0 gap-3 sm:grid-cols-2">
-									<div class="min-w-0 rounded-xl border border-[#e2ebde]/15 bg-black/20 p-3">
-										<div class="flex items-center justify-between gap-2 text-xs">
-											<span class="font-bold text-[#eef2ec]">🇮🇳 India (Amazon.in)</span>
-											<button
-												type="button"
-												onclick={() => setRegion('IN')}
-												class="shrink-0 text-[10px] font-bold text-[#b9d4ae] underline"
-											>
-												{activeRegion === 'IN' ? 'Active' : 'Switch'}
-											</button>
-										</div>
-										<p class="mt-1 text-lg font-black text-[#eef2ec]">
-											{inOffer?.price != null ? `₹${Number(inOffer.price).toLocaleString()}` : 'Not listed'}
-										</p>
-									</div>
-									<div class="min-w-0 rounded-xl border border-[#e2ebde]/15 bg-black/20 p-3">
-										<div class="flex items-center justify-between gap-2 text-xs">
-											<span class="font-bold text-[#eef2ec]">🇺🇸 US (Amazon.com)</span>
-											<button
-												type="button"
-												onclick={() => setRegion('US')}
-												class="shrink-0 text-[10px] font-bold text-[#b9d4ae] underline"
-											>
-												{activeRegion === 'US' ? 'Active' : 'Switch'}
-											</button>
-										</div>
-										<p class="mt-1 text-lg font-black text-[#eef2ec]">
-											{usOffer?.price != null ? `$${Number(usOffer.price).toLocaleString()}` : 'Not listed'}
-										</p>
-									</div>
-								</div>
-							{:else}
-								<div class="min-w-0 space-y-2.5">
-									<div class="flex flex-wrap gap-1.5">
-										{#each fitProfiles as profile}
-											<button
-												type="button"
-												onclick={() => (selectedFit = profile.id)}
-												class="glass-tab rounded-full px-3 py-1 text-[11px] font-semibold"
-												class:glass-tab--active={selectedFit === profile.id}
-											>
-												{profile.label}
-											</button>
-										{/each}
-									</div>
-									<p class="break-words text-xs leading-relaxed text-[#dce4d9]">
-										{activeFitProfile.note}
-									</p>
-								</div>
-							{/if}
-						</div>
-
-						<!-- Price & Quick Actions -->
-						<div class="flex min-w-0 flex-wrap items-center justify-between gap-4">
-							<div class="flex flex-wrap items-baseline gap-3">
-								<span class="text-2xl font-black text-[#eef2ec] sm:text-3xl">
-									{#if offer?.price != null}
-										{currencySymbol}{Number(offer.price).toLocaleString()}
-									{:else}
-										Out of Stock ({activeRegion})
-									{/if}
-								</span>
-							</div>
-
-							<div class="flex items-center gap-2">
-								<button
-									type="button"
-									onclick={() => toggleSave(product.id)}
-									class="glass-chip rounded-full px-3.5 py-1.5 text-[11px] font-bold text-[#eef2ec]"
-									aria-pressed={isSaved}
-								>
-									{isSaved ? '♥ Saved' : '♡ Save'}
-								</button>
-								<button
-									type="button"
-									onclick={copyProductLink}
-									class="glass-chip rounded-full px-3.5 py-1.5 text-[11px] font-bold text-[#eef2ec]"
-								>
-									{copiedLink ? '✓ Copied' : 'Share'}
-								</button>
-							</div>
-						</div>
-
-						<div class="flex flex-wrap items-center gap-3 pt-0.5">
-							{#if offer?.amazon_url}
-								<a
-									href={offer.amazon_url}
-									target="_blank"
-									rel="noopener noreferrer sponsored"
-									class="glass-cta-primary inline-flex items-center justify-center rounded-full px-8 py-3 text-xs font-extrabold text-[#141a11] no-underline transition"
-								>
-									Shop on {storeLabel} ↗
-								</a>
-							{:else}
-								<button
-									type="button"
-									disabled
-									class="glass-chip inline-flex cursor-not-allowed items-center justify-center rounded-full px-8 py-3 text-xs font-extrabold opacity-45"
-								>
-									Unavailable ({activeRegion})
-								</button>
-							{/if}
-
-							<a
-								href="#details"
-								class="glass-chip inline-flex items-center gap-1.5 rounded-full px-7 py-3 text-xs font-bold text-[#eef2ec] no-underline"
-							>
-								Specs &amp; Fit →
-							</a>
-						</div>
-					</div>
-
-					<!-- Right: Product Stage with Vertical Glass Watermark -->
-					<div class="relative flex min-w-0 flex-col items-center justify-center">
-						<div
-							aria-hidden="true"
-							class="pointer-events-none absolute -right-2 top-1/2 hidden -translate-y-1/2 select-none flex-col items-end text-[clamp(4.5rem,9vw,8rem)] font-black uppercase leading-[0.82] tracking-tighter sm:flex"
-							style="color: rgba(169, 214, 152, 0.11); writing-mode: vertical-rl;"
+			{#if displayGallery.length > 1}
+				<div class="flex gap-2.5 overflow-x-auto pb-1">
+					{#each displayGallery as img, i (`${i}-${img}`)}
+						<button
+							type="button"
+							onclick={() => (activeImageIndex = i)}
+							class="h-16 w-16 shrink-0 cursor-pointer overflow-hidden rounded-2xl border transition {activeImageIndex === i
+								? 'border-[#2563EB] ring-2 ring-[#2563EB]/25'
+								: 'border-black/10 opacity-70 hover:opacity-100'}"
 						>
-							{product.brand || 'Theorderloft'}
-						</div>
+							<img
+								src={img}
+								alt=""
+								loading="lazy"
+								decoding="async"
+								referrerpolicy="no-referrer"
+								onerror={(e) => {
+									const imgEl = e.currentTarget;
+									if (imgEl.dataset.fallbackApplied !== '1') {
+										imgEl.dataset.fallbackApplied = '1';
+										imgEl.src = FALLBACK_PRODUCT_IMAGE;
+									}
+								}}
+								class="h-full w-full object-cover"
+							/>
+						</button>
+					{/each}
+				</div>
+			{/if}
+		</section>
 
-						<div class="glass-stage relative z-10 flex h-[300px] w-full max-w-[480px] items-center justify-center overflow-hidden rounded-[32px] p-4 sm:h-[400px] sm:p-6">
-							{#if canShow(activeSlide.src)}
-								{#key `${activeThumb}-${activeSlide.src}`}
-									<img
-										src={activeSlide.src}
-										alt={`${product.title} view ${activeThumb + 1}`}
-										onerror={() => markBroken(activeSlide.src)}
-										class="h-full w-full rounded-2xl object-cover drop-shadow-[0_24px_34px_rgba(0,0,0,0.5)] transition-all duration-300"
-										style={`filter: ${activeSlide.preset.filter}; transform: ${activeSlide.preset.transform};`}
-									/>
-								{/key}
-							{:else}
-								<div class="space-y-2 text-center">
-									<div class="glass-chip mx-auto flex h-24 w-24 items-center justify-center rounded-3xl text-3xl font-black text-[#dcefd4]">
-										{(product.brand || product.title || 'C').slice(0, 2).toUpperCase()}
-									</div>
-									<p class="text-xs font-semibold text-[#9aa696]">Image unavailable</p>
-								</div>
-							{/if}
-						</div>
-						{#if gallery.length > 1}
-							<div class="mt-4 flex max-w-full flex-wrap items-center justify-center gap-2.5 sm:mt-5 sm:gap-3">
-								{#each gallery as slide, i}
-									<button
-										type="button"
-										onclick={() => {
-											activeThumb = i;
-										}}
-										class="glass-thumb flex h-12 w-14 items-center justify-center overflow-hidden rounded-xl p-1 outline-none transition"
-										class:glass-thumb--active={activeThumb === i}
-										aria-pressed={activeThumb === i}
-										aria-label={`View image ${i + 1}`}
-									>
-										<img
-											src={slide.src}
-											alt=""
-											onerror={() => markBroken(slide.src)}
-											class="h-full w-full rounded-lg object-cover"
-											style={`filter: ${slide.preset.filter};`}
-										/>
-									</button>
-								{/each}
-							</div>
-						{/if}
+		<!-- Details Card -->
+		<section class="relative z-10 min-w-0 rounded-[28px] border border-black/10 bg-white/90 p-5 shadow-[0_8px_28px_rgba(28,30,27,0.04)] sm:p-7">
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				{#if product.sku || activeVariant?.sku}
+					<span class="max-w-full truncate rounded-full bg-[#F7F3EE] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#1C1E1B]/65">
+						{activeVariant?.sku ?? product.sku}
+					</span>
+				{/if}
+				{#if activeVariant?.stock_qty != null}
+					<span class="text-[11px] font-medium text-emerald-700">
+						{activeVariant.stock_qty > 0 ? `${activeVariant.stock_qty} in stock` : 'Out of stock'}
+					</span>
+				{/if}
+			</div>
+
+			<h1 class="mt-3 line-clamp-2 break-words font-serif text-2xl leading-snug tracking-tight text-[#1C1E1B] sm:text-3xl">
+				{product.title ?? product.name}
+			</h1>
+
+			<div class="mt-3 flex flex-wrap items-baseline gap-3">
+				<span class="text-3xl font-semibold tracking-tight text-[#1C1E1B]">
+					{activePricing?.currentLabel || formatMoney(product.price, region)}
+				</span>
+				{#if activePricing?.scratchLabel}
+					<span class="text-sm text-[#1C1E1B]/45 line-through">
+						{activePricing.scratchLabel}
+					</span>
+				{/if}
+				{#if selectedColor || (sizeOptions.length > 0 && selectedSize)}
+					<span class="text-[11px] text-[#1C1E1B]/55">
+						{[selectedColor, sizeOptions.length > 0 ? selectedSize : ''].filter(Boolean).join(' · ')}
+					</span>
+				{/if}
+			</div>
+
+			{#if shortSummary}
+				<p class="mt-3 break-words text-sm font-medium text-[#1C1E1B]/85">
+					{shortSummary}
+				</p>
+			{/if}
+
+			{#if rawDescription && !isLoremDescription}
+				<div class="mt-3">
+					<p class="break-words text-sm leading-relaxed text-[#1C1E1B]/75 {descriptionExpanded ? '' : 'line-clamp-3'}">
+						{rawDescription}
+					</p>
+					{#if rawDescription.length > 180}
+						<button
+							type="button"
+							onclick={() => (descriptionExpanded = !descriptionExpanded)}
+							class="mt-1.5 cursor-pointer text-xs font-semibold text-[#2563EB] hover:underline"
+						>
+							{descriptionExpanded ? 'Show less' : 'Read more'}
+						</button>
+					{/if}
+				</div>
+			{:else if isLoremDescription}
+				<p class="mt-3 text-xs text-[#1C1E1B]/50">
+					Placeholder description in DB (Lorem Ipsum) — showing summary and highlights below.
+				</p>
+			{/if}
+
+			<!-- Color Swatches -->
+			{#if colorOptions.length > 0}
+				<div class="mt-6 border-t border-black/10 pt-5">
+					<div class="mb-2.5 flex items-center justify-between text-xs">
+						<span class="font-semibold uppercase tracking-wider text-[#1C1E1B]/75">Color</span>
+						<span class="font-medium capitalize text-[#1C1E1B]">{selectedColor}</span>
+					</div>
+					<div class="flex flex-wrap gap-2">
+						{#each colorOptions as color, i (`${i}-${color}`)}
+							{@const active = selectedColor.toLowerCase() === color.toLowerCase()}
+							{@const swatch = getSwatchHex(color)}
+							<button
+								type="button"
+								onclick={() => selectColor(color)}
+								class="inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-medium capitalize transition {active
+									? 'border-[#1C1E1B] bg-[#1C1E1B] text-[#F7F3EE] shadow-xs'
+									: 'border-black/15 bg-[#F7F3EE]/60 text-[#1C1E1B] hover:border-[#1C1E1B]/45 hover:bg-white'}"
+							>
+								{#if swatch}
+									<span
+										class="h-3.5 w-3.5 rounded-full border border-black/20"
+										style="background-color: {swatch}"
+									></span>
+								{/if}
+								<span>{color}</span>
+							</button>
+						{/each}
 					</div>
 				</div>
-			</section>
+			{/if}
 
-			<!-- Summary, Description & Benefits -->
-			{#if productSummary || productDescription || productBenefits.length > 0}
-				<section class="grid min-w-0 gap-6 lg:grid-cols-[1.2fr_0.8fr]">
-					<div class="min-w-0 space-y-6">
-						{#if productSummary}
-							<div class="glass-panel min-w-0 space-y-2 rounded-[28px] p-6 sm:p-8">
-								<p class="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#b9d4ae]">
-									Summary
-								</p>
-								<p class="break-words text-sm font-medium leading-relaxed text-[#eef2ec]">
-									{productSummary}
-								</p>
-							</div>
-						{/if}
-
-						{#if productDescription}
-							<div class="glass-panel min-w-0 space-y-3 rounded-[28px] p-6 sm:p-8">
-								<p class="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#b9d4ae]">
-									Description
-								</p>
-								{#if productDescriptionBullets.length > 1}
-									<ul class="space-y-2.5 text-sm leading-relaxed text-[#dce4d9]">
-										{#each productDescriptionBullets as item}
-											{@const colonIdx = item.indexOf(':')}
-											<li class="flex min-w-0 items-start gap-2.5">
-												<span class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#b9d4ae]"></span>
-												<span class="min-w-0 break-words">
-													{#if colonIdx > 0 && colonIdx < 48}
-														<strong class="font-bold text-[#b9d4ae]">{item.slice(0, colonIdx + 1)}</strong>
-														<span>{item.slice(colonIdx + 1)}</span>
-													{:else}
-														{item}
-													{/if}
-												</span>
-											</li>
-										{/each}
-									</ul>
-								{:else}
-									<p class="break-words text-sm leading-relaxed text-[#dce4d9]">
-										{productDescription}
-									</p>
-								{/if}
-							</div>
-						{/if}
+			<!-- Size Selector -->
+			{#if sizeOptions.length > 0}
+				<div class="mt-5 border-t border-black/10 pt-5">
+					<div class="mb-2.5 flex items-center justify-between text-xs">
+						<span class="font-semibold uppercase tracking-wider text-[#1C1E1B]/75">Size</span>
+						<span class="font-medium text-[#1C1E1B]">{selectedSize}</span>
 					</div>
+					<div class="flex flex-wrap gap-2">
+						{#each sizeOptions as size, i (`${i}-${size}`)}
+							<button
+								type="button"
+								onclick={() => selectSize(size)}
+								class="cursor-pointer rounded-full border px-4 py-2 text-xs font-semibold transition {selectedSize === size
+									? 'border-[#2563EB] bg-[#2563EB] text-white shadow-xs'
+									: 'border-black/15 bg-[#F7F3EE]/60 text-[#1C1E1B] hover:border-[#1C1E1B]/45 hover:bg-white'}"
+							>
+								{size}
+							</button>
+						{/each}
+					</div>
+				</div>
+			{/if}
 
-					{#if productBenefits.length > 0}
-						<div class="glass-panel min-w-0 space-y-3 rounded-[28px] p-6 sm:p-8">
-							<p class="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#b9d4ae]">
-								Benefits
-							</p>
-							<ul class="space-y-2.5 text-sm leading-relaxed text-[#dce4d9]">
-								{#each productBenefits as benefit}
-									{@const colonIdx = benefit.indexOf(':')}
-									<li class="flex min-w-0 items-start gap-2.5">
-										<span class="mt-0.5 shrink-0 font-black text-[#b9d4ae]">✓</span>
-										<span class="min-w-0 break-words">
-											{#if colonIdx > 0 && colonIdx < 40}
-												<strong class="font-bold text-[#eef2ec]">{benefit.slice(0, colonIdx + 1)}</strong>
-												<span>{benefit.slice(colonIdx + 1)}</span>
-											{:else}
-												{benefit}
-											{/if}
-										</span>
+			{#if buyerFields.length > 0 || isVideoLinked}
+				<div class="mt-5 space-y-2.5 rounded-2xl border border-black/10 bg-[#F7F3EE]/75 p-4">
+					<p class="text-xs font-semibold text-[#1C1E1B]">
+						Custom Frame Details
+					</p>
+					{#each buyerFields as field, i (`${i}-${field.id}`)}
+						{#if field.type === 'image' || field.type === 'photo'}
+							<label class="block text-[11px] font-medium text-[#1C1E1B]/75">
+								{field.label}
+								<input
+									type="file"
+									accept="image/*"
+									onchange={(e) => {
+										const file = e.currentTarget.files?.[0];
+										customFieldValues = { ...customFieldValues, [field.id]: file?.name ?? '' };
+									}}
+									class="mt-1 block w-full text-xs text-[#1C1E1B]"
+								/>
+							</label>
+						{:else if field.type === 'video'}
+							<input
+								type="text"
+								bind:value={customFieldValues[field.id]}
+								placeholder="{field.label} (Google Drive / video link)"
+								class="w-full rounded-xl border border-black/12 bg-white px-3 py-2 text-xs text-[#1C1E1B] outline-none focus:border-[#2563EB]"
+							/>
+						{:else}
+							<input
+								type="text"
+								bind:value={customFieldValues[field.id]}
+								placeholder={field.label}
+								class="w-full rounded-xl border border-black/12 bg-white px-3 py-2 text-xs text-[#1C1E1B] outline-none focus:border-[#2563EB]"
+							/>
+						{/if}
+					{/each}
+					{#if isVideoLinked}
+						<input
+							type="text"
+							bind:value={orderRef}
+							placeholder="Marketplace Order ID (Amazon / Flipkart)"
+							class="w-full rounded-xl border border-black/12 bg-white px-3 py-2 text-xs text-[#1C1E1B] outline-none focus:border-[#2563EB]"
+						/>
+						<input
+							type="text"
+							bind:value={mediaNote}
+							placeholder="Photo / video drive link or WhatsApp note"
+							class="w-full rounded-xl border border-black/12 bg-white px-3 py-2 text-xs text-[#1C1E1B] outline-none focus:border-[#2563EB]"
+						/>
+					{/if}
+				</div>
+			{/if}
+
+			<!-- Desktop Action Row -->
+			<div class="mt-6 hidden items-center gap-3 border-t border-black/10 pt-5 sm:flex">
+				<div class="flex h-12 shrink-0 items-center rounded-full border border-black/15 bg-[#F7F3EE] px-1.5">
+					<button
+						type="button"
+						onclick={decrementQty}
+						aria-label="Decrease quantity"
+						class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-base font-semibold text-[#1C1E1B] transition hover:bg-black/5"
+					>
+						−
+					</button>
+					<input
+						type="number"
+						min="1"
+						max="99"
+						bind:value={quantity}
+						aria-label="Quantity"
+						class="w-10 shrink-0 bg-transparent text-center text-xs font-semibold tabular-nums text-[#1C1E1B] outline-none"
+					/>
+					<button
+						type="button"
+						onclick={incrementQty}
+						aria-label="Increase quantity"
+						class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-base font-semibold text-[#1C1E1B] transition hover:bg-black/5"
+					>
+						+
+					</button>
+				</div>
+
+				<button
+					type="button"
+					onclick={addToCart}
+					class="h-12 min-w-0 flex-1 cursor-pointer rounded-full border border-[#1C1E1B] bg-white px-5 text-xs font-semibold text-[#1C1E1B] transition hover:bg-black/5"
+				>
+					{addedToast ? 'Added to Cart ✓' : 'Add to Cart'}
+				</button>
+
+				<button
+					type="button"
+					onclick={buyNow}
+					class="h-12 min-w-0 flex-1 cursor-pointer rounded-full bg-[#1C1E1B] px-5 text-xs font-semibold text-[#F7F3EE] transition hover:bg-[#2563EB]"
+				>
+					Buy Now
+				</button>
+			</div>
+
+			<!-- Highlights & Product Details -->
+			{#if highlights.length > 0 || detailPairs.length > 0}
+				<div class="mt-6 space-y-4 border-t border-black/10 pt-5">
+					{#if highlights.length > 0}
+						<div>
+							<h2 class="text-xs font-semibold uppercase tracking-wider text-[#1C1E1B]/75">
+								Highlights
+							</h2>
+							<ul class="mt-2 space-y-1.5 text-xs text-[#1C1E1B]/80">
+								{#each highlights as line, i (`${i}-${line}`)}
+									<li class="flex items-start gap-2">
+										<span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#1C1E1B]"></span>
+										<span class="break-words">{line}</span>
 									</li>
 								{/each}
 							</ul>
 						</div>
 					{/if}
-				</section>
-			{/if}
 
-			<!-- Product Spec Strip -->
-			<section id="details" class="grid min-w-0 gap-4 sm:grid-cols-3">
-				<div class="glass-panel min-w-0 space-y-1 rounded-2xl p-5">
-					<p class="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#b9d4ae]">
-						Types / Fit
-					</p>
-					<p class="break-words capitalize text-sm font-bold text-[#eef2ec]">
-						{(product.skin_types || []).join(', ') || 'Universal'}
-					</p>
-				</div>
-				<div class="glass-panel min-w-0 space-y-1 rounded-2xl p-5">
-					<p class="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#b9d4ae]">
-						Concerns
-					</p>
-					<p class="break-words capitalize text-sm font-bold text-[#eef2ec]">
-						{(product.concerns || []).join(', ') || 'Everyday Essentials'}
-					</p>
-				</div>
-				<div class="glass-panel min-w-0 space-y-1 rounded-2xl p-5">
-					<p class="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#b9d4ae]">
-						Actives / Materials
-					</p>
-					<p class="break-words capitalize text-sm font-bold text-[#eef2ec]">
-						{(product.actives || []).join(', ') || 'Standard'}
-					</p>
-				</div>
-			</section>
-
-			<!-- 2. Our Popular Products (Strict same-category only) -->
-			{#if popularProducts.length > 0}
-				<section class="min-w-0 space-y-6">
-					<div class="flex flex-wrap items-center justify-between gap-3">
-						<h2 class="text-xl font-black tracking-tight text-[#eef2ec] sm:text-2xl">
-							More {product.category_name || 'Popular'} Products
-						</h2>
-						<a
-							href="/#catalog"
-							class="glass-chip rounded-full px-4 py-1.5 text-xs font-bold text-[#eef2ec] no-underline"
-						>
-							Explore More →
-						</a>
-					</div>
-
-					<div class="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
-						{#each popularProducts as item (item.id)}
-							<div class="min-w-0">
-								<GlassProductCard
-									product={item}
-									saved={savedIds.has(item.id)}
-									onToggleSave={toggleSave}
-								/>
-							</div>
-						{/each}
-					</div>
-				</section>
-			{/if}
-
-			<!-- 3. Best Collection Bento Grid -->
-			{#if bentoProducts.length >= 3}
-				<section class="min-w-0 space-y-6">
-					<div class="flex flex-wrap items-center justify-between gap-3">
-						<h2 class="text-xl font-black tracking-tight text-[#eef2ec] sm:text-2xl">
-							Best {product.category_name || ''} Collection
-						</h2>
-						<a
-							href="/#catalog"
-							class="glass-chip rounded-full px-4 py-1.5 text-xs font-bold text-[#eef2ec] no-underline"
-						>
-							Explore More →
-						</a>
-					</div>
-
-					<div class="grid min-w-0 gap-4 md:grid-cols-3">
-						<a
-							href={`/products/${bentoProducts[0].slug || bentoProducts[0].id}`}
-							class="glass-stage flex h-64 min-w-0 items-center justify-center overflow-hidden rounded-2xl no-underline transition hover:border-[#cce0be]/40 md:h-auto"
-						>
-							{#if canShow(bentoProducts[0].image_url)}
-								<img
-									src={bentoProducts[0].image_url}
-									alt={bentoProducts[0].title}
-									onerror={() => markBroken(bentoProducts[0].image_url)}
-									class="h-full w-full object-cover"
-								/>
-							{:else}
-								<span class="px-4 text-center text-sm font-black text-[#eef2ec]">{bentoProducts[0].title}</span>
-							{/if}
-						</a>
-
-						<div class="grid min-w-0 gap-4">
-							{#each bentoProducts.slice(1, 3) as mid (mid.id)}
-								<a
-									href={`/products/${mid.slug || mid.id}`}
-									class="glass-stage flex h-44 min-w-0 items-center justify-center overflow-hidden rounded-2xl no-underline transition hover:border-[#cce0be]/40"
-								>
-									{#if canShow(mid.image_url)}
-										<img
-											src={mid.image_url}
-											alt={mid.title}
-											onerror={() => markBroken(mid.image_url)}
-											class="h-full w-full object-cover"
-										/>
-									{:else}
-										<span class="px-4 text-center text-sm font-black text-[#eef2ec]">{mid.title}</span>
-									{/if}
-								</a>
+					{#if detailPairs.length > 0}
+						<dl class="grid grid-cols-2 gap-x-4 gap-y-2 rounded-2xl bg-[#F7F3EE]/80 p-3.5 text-xs">
+							{#each detailPairs as [label, value], i (`${i}-${label}`)}
+								<div class="min-w-0">
+									<dt class="text-[10px] uppercase tracking-wider text-[#1C1E1B]/50">{label}</dt>
+									<dd class="truncate font-medium text-[#1C1E1B]">{value}</dd>
+								</div>
 							{/each}
-						</div>
-
-						{#if bentoProducts[3]}
-							<a
-								href={`/products/${bentoProducts[3].slug || bentoProducts[3].id}`}
-								class="glass-stage flex h-64 min-w-0 items-center justify-center overflow-hidden rounded-2xl no-underline transition hover:border-[#cce0be]/40 md:h-auto"
-							>
-								{#if canShow(bentoProducts[3].image_url)}
-									<img
-										src={bentoProducts[3].image_url}
-										alt={bentoProducts[3].title}
-										onerror={() => markBroken(bentoProducts[3].image_url)}
-										class="h-full w-full object-cover"
-									/>
-								{:else}
-									<span class="px-4 text-center text-sm font-black text-[#eef2ec]">{bentoProducts[3].title}</span>
-								{/if}
-							</a>
-						{/if}
-					</div>
-				</section>
-			{/if}
-
-			<!-- 4. Feature Promo Banner -->
-			<section class="glass-panel grid min-w-0 items-center gap-6 rounded-[28px] p-6 sm:p-12 md:grid-cols-[1.1fr_0.9fr]">
-				<div class="min-w-0 space-y-4">
-					<h2 class="break-words text-2xl font-black uppercase tracking-tight text-[#eef2ec] sm:text-4xl">
-						{product.brand || product.title}
-					</h2>
-					<ul class="max-w-md space-y-1.5 text-sm text-[#9aa696]">
-						{#each (productBenefits.length > 0 ? productBenefits : descriptionBullets).slice(0, 3) as point}
-							<li class="flex min-w-0 items-start gap-2">
-								<span class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#b9d4ae]"></span>
-								<span class="min-w-0 break-words">{point}</span>
-							</li>
-						{/each}
-					</ul>
-					<div class="flex flex-wrap gap-3 pt-1">
-						{#if offer?.amazon_url}
-							<a
-								href={offer.amazon_url}
-								target="_blank"
-								rel="noopener noreferrer sponsored"
-								class="glass-cta-primary rounded-full px-7 py-2.5 text-xs font-extrabold text-[#141a11] no-underline transition"
-							>
-								Shop Now
-							</a>
-						{/if}
-						<a
-							href="/#catalog"
-							class="glass-chip rounded-full px-6 py-2.5 text-xs font-bold text-[#eef2ec] no-underline"
-						>
-							More →
-						</a>
-					</div>
-				</div>
-
-				<div class="flex flex-wrap items-center justify-center gap-4">
-					{#if canShow(product.image_url)}
-						<img
-							src={product.image_url}
-							alt={product.title}
-							onerror={() => markBroken(product.image_url)}
-							class="glass-stage h-28 w-28 rounded-2xl object-cover"
-						/>
-					{/if}
-					{#if offer?.price != null}
-						<div class="glass-chip rounded-2xl px-6 py-4 text-center">
-							<p class="text-[11px] font-bold uppercase tracking-wider text-[#9aa696]">
-								Live {activeRegion} Price
-							</p>
-							<p class="mt-1 text-3xl font-black text-[#eef2ec]">
-								{currencySymbol}{Number(offer.price).toLocaleString()}
-							</p>
-							{#if offer.asin}
-								<p class="mt-1 text-[11px] text-[#9aa696]">ASIN: {offer.asin}</p>
-							{/if}
-						</div>
+						</dl>
 					{/if}
 				</div>
-			</section>
-
-			<!-- 5. New Arrivals Grid -->
-			{#if newArrivals.length > 0}
-				<section class="min-w-0 space-y-6">
-					<div class="flex flex-wrap items-center justify-between gap-3">
-						<h2 class="text-xl font-black tracking-tight text-[#eef2ec] sm:text-2xl">New Arrivals</h2>
-						<a
-							href="/#catalog"
-							class="glass-chip rounded-full px-4 py-1.5 text-xs font-bold text-[#eef2ec] no-underline"
-						>
-							Explore More →
-						</a>
-					</div>
-
-					<div class="grid grid-cols-1 gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-4">
-						{#each newArrivals as item (item.id)}
-							<div class="min-w-0">
-								<GlassProductCard
-									product={item}
-									saved={savedIds.has(item.id)}
-									onToggleSave={toggleSave}
-								/>
-							</div>
-						{/each}
-					</div>
-				</section>
 			{/if}
-		{/if}
+		</section>
 	</div>
-</section>
 
-<style>
-	.glass-badge {
-		background: rgba(169, 214, 152, 0.14);
-		border: 1px solid rgba(204, 240, 190, 0.35);
-	}
+	{#if related.length > 0}
+		<section class="mt-14 border-t border-black/10 pt-9">
+			<h2 class="mb-5 font-serif text-2xl text-[#1C1E1B]">More in this collection</h2>
+			<div class="grid grid-cols-2 gap-4 md:grid-cols-4">
+				{#each related as rel, i (rel.id ?? `${i}-${rel.slug ?? rel.href}`)}
+					<EditorialCard
+						item={rel}
+						{region}
+						onSelect={(chosen) => goto(chosen?.href || `/products/${chosen?.slug || chosen?.id}`)}
+					/>
+				{/each}
+			</div>
+		</section>
+	{/if}
+</main>
 
-	.glass-subcard {
-		background: rgba(255, 255, 255, 0.04);
-		border: 1px solid rgba(226, 235, 222, 0.16);
-		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
-		backdrop-filter: blur(12px);
-		-webkit-backdrop-filter: blur(12px);
-		touch-action: pan-y;
-	}
-
-	.glass-tab {
-		cursor: pointer;
-		color: #b7c5b3;
-		background: rgba(255, 255, 255, 0.04);
-		border: 1px solid rgba(226, 235, 222, 0.14);
-		transition: all 150ms ease;
-		touch-action: manipulation;
-	}
-
-	.glass-tab:hover {
-		color: #eef2ec;
-		border-color: rgba(226, 235, 222, 0.32);
-	}
-
-	.glass-tab--active {
-		color: #eef8ea;
-		background: rgba(169, 214, 152, 0.22);
-		border-color: rgba(204, 240, 190, 0.58);
-	}
-
-	.glass-chip {
-		cursor: pointer;
-		background: linear-gradient(
-			180deg,
-			rgba(255, 255, 255, 0.11) 0%,
-			rgba(255, 255, 255, 0.025) 100%
-		);
-		border: 1px solid rgba(226, 235, 222, 0.2);
-		box-shadow:
-			inset 0 1px 0 rgba(255, 255, 255, 0.22),
-			0 8px 20px rgba(0, 0, 0, 0.28);
-		backdrop-filter: blur(14px);
-		-webkit-backdrop-filter: blur(14px);
-		touch-action: manipulation;
-	}
-
-	.glass-chip:hover {
-		border-color: rgba(226, 235, 222, 0.36);
-		box-shadow:
-			inset 0 1px 0 rgba(255, 255, 255, 0.32),
-			0 10px 24px rgba(0, 0, 0, 0.36);
-	}
-
-	.glass-cta-primary {
-		background: linear-gradient(180deg, #eef6ea 0%, #cfe0c6 100%);
-		border: 1px solid rgba(235, 250, 228, 0.72);
-		box-shadow:
-			inset 0 1px 0 rgba(255, 255, 255, 0.85),
-			0 12px 26px rgba(0, 0, 0, 0.38);
-		touch-action: manipulation;
-	}
-
-	.glass-cta-primary:hover {
-		background: linear-gradient(180deg, #f6faf4 0%, #dcebd4 100%);
-	}
-
-	.glass-stage {
-		background: rgba(255, 255, 255, 0.035);
-		border: 1px solid rgba(226, 235, 222, 0.16);
-		box-shadow:
-			inset 0 1px 0 rgba(255, 255, 255, 0.14),
-			0 20px 44px rgba(0, 0, 0, 0.38);
-		backdrop-filter: blur(18px);
-		-webkit-backdrop-filter: blur(18px);
-		touch-action: pan-y;
-	}
-
-	.glass-thumb {
-		cursor: pointer;
-		background: rgba(255, 255, 255, 0.04);
-		border: 1px solid rgba(226, 235, 222, 0.16);
-		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
-		touch-action: manipulation;
-	}
-
-	.glass-thumb--active {
-		background: linear-gradient(
-			180deg,
-			rgba(169, 214, 152, 0.28) 0%,
-			rgba(110, 154, 96, 0.14) 100%
-		);
-		border-color: rgba(204, 240, 190, 0.65);
-		box-shadow:
-			inset 0 1px 0 rgba(235, 250, 228, 0.45),
-			0 0 0 1px rgba(155, 184, 141, 0.2);
-	}
-
-	.figma-hero-glass {
-		background:
-			radial-gradient(circle at 80% 20%, rgba(169, 214, 152, 0.08), transparent 55%),
-			rgba(255, 255, 255, 0.03);
-		touch-action: pan-y;
-	}
-</style>
+<!-- Mobile Sticky Purchase Bar -->
+<div class="fixed inset-x-0 bottom-[56px] z-40 flex items-center gap-2 border-t border-black/10 bg-[#F7F3EE]/95 px-3 py-2.5 backdrop-blur-xl sm:hidden">
+	<div class="flex h-10 shrink-0 items-center rounded-full border border-black/15 bg-white px-1">
+		<button
+			type="button"
+			onclick={decrementQty}
+			aria-label="Decrease quantity"
+			class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-sm font-semibold text-[#1C1E1B]"
+		>
+			−
+		</button>
+		<input
+			type="number"
+			min="1"
+			max="99"
+			bind:value={quantity}
+			aria-label="Quantity"
+			class="w-9 shrink-0 bg-transparent text-center text-xs font-semibold tabular-nums text-[#1C1E1B] outline-none"
+		/>
+		<button
+			type="button"
+			onclick={incrementQty}
+			aria-label="Increase quantity"
+			class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-sm font-semibold text-[#1C1E1B]"
+		>
+			+
+		</button>
+	</div>
+	<button
+		type="button"
+		onclick={addToCart}
+		class="h-10 min-w-0 flex-1 cursor-pointer rounded-full border border-[#1C1E1B] bg-white text-xs font-semibold text-[#1C1E1B]"
+	>
+		{addedToast ? 'Added ✓' : 'Add'}
+	</button>
+	<button
+		type="button"
+		onclick={buyNow}
+		class="h-10 min-w-0 flex-1 cursor-pointer rounded-full bg-[#1C1E1B] text-xs font-semibold text-[#F7F3EE]"
+	>
+		Buy Now
+	</button>
+</div>

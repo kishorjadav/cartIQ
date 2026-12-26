@@ -1,300 +1,181 @@
 import { error } from '@sveltejs/kit';
-import { getSql } from '$lib/server/db.js';
+import { getSql } from '$lib/server/db';
+import {
+	computeProductPricing,
+	FALLBACK_PRODUCT_IMAGE,
+	getProductHref
+} from '$lib/catalog/productCard.js';
 
-function parseList(val) {
-	if (Array.isArray(val)) return val.map((v) => String(v).trim()).filter(Boolean);
-	if (!val) return [];
-	return String(val)
-		.split(/[\n,]+/)
-		.map((v) => v.trim())
-		.filter(Boolean);
+function parseJsonSafe(raw, fallback) {
+	if (raw === null || raw === undefined) return fallback;
+	if (typeof raw === 'object') return raw;
+	const str = String(raw).trim();
+	if (!str) return fallback;
+	try {
+		return JSON.parse(str);
+	} catch {
+		return fallback;
+	}
 }
 
-function parseBenefits(val) {
-	if (val == null) return [];
+function normalizeGallery(rawGallery, thumbnailUrl, variants) {
+	const parsed = parseJsonSafe(rawGallery, []);
+	const urls = [];
 
-	let items = [];
+	if (Array.isArray(parsed)) {
+		for (const item of parsed) {
+			if (typeof item === 'string' && item.trim()) urls.push(item.trim());
+			else if (item && typeof item === 'object' && item.url) urls.push(String(item.url).trim());
+		}
+	}
 
-	if (Array.isArray(val)) {
-		items = val;
-	} else {
-		let raw = String(val).trim();
-		if (!raw) return [];
+	if (thumbnailUrl) urls.unshift(String(thumbnailUrl).trim());
 
-		for (let i = 0; i < 2; i++) {
-			if (
-				(raw.startsWith('"') && raw.endsWith('"')) ||
-				(raw.startsWith("'") && raw.endsWith("'"))
-			) {
-				try {
-					const unquoted = JSON.parse(raw);
-					if (typeof unquoted === 'string') {
-						raw = unquoted.trim();
-						continue;
-					}
-				} catch {
-					break;
-				}
+	for (const v of variants) {
+		if (v.image_url) urls.push(String(v.image_url).trim());
+		if (Array.isArray(v.gallery)) {
+			for (const g of v.gallery) {
+				const u = typeof g === 'string' ? g : g?.url;
+				if (u) urls.push(String(u).trim());
 			}
-			break;
-		}
-
-		if (raw.startsWith('[') && raw.endsWith(']')) {
-			try {
-				const parsed = JSON.parse(raw);
-				if (Array.isArray(parsed)) {
-					items = parsed;
-				}
-			} catch {
-				const inner = raw.slice(1, -1).trim();
-				const quoted = [...inner.matchAll(/"((?:\\.|[^"])*)"/g)].map((m) => m[1]);
-				items = quoted.length > 0 ? quoted : inner.split(/\r?\n+/);
-			}
-		} else if (raw.startsWith('{') && raw.endsWith('}')) {
-			const inner = raw.slice(1, -1);
-			const matches = [...inner.matchAll(/"((?:\\.|[^"])*)"|([^,]+)/g)];
-			items = matches.map((m) =>
-				m[1] != null ? m[1].replace(/\\"/g, '"').replace(/\\\\/g, '\\') : m[2]
-			);
-		} else {
-			items = raw.split(/\r?\n+/);
 		}
 	}
 
-	const cleaned = items
-		.map((item) =>
-			String(item ?? '')
-				.replace(/\\"/g, '"')
-				.replace(/\\\\/g, '\\')
-				.replace(/^[\s[\]"'•\-*✓]+|[\s[\]"']+,?$/g, '')
-				.trim()
-		)
-		.filter(Boolean);
-
-	const merged = [];
-	for (const entry of cleaned) {
-		const isContinuation =
-			merged.length > 0 &&
-			!entry.includes(':') &&
-			/^(and |or |but |for |to |with |in |on |of |control |reduce |prevent |help |support )/i.test(
-				entry
-			);
-
-		if (isContinuation) {
-			merged[merged.length - 1] = `${merged[merged.length - 1]} ${entry}`.replace(/\s+/g, ' ');
-		} else {
-			merged.push(entry);
-		}
-	}
-
-	return merged;
+	const unique = [...new Set(urls.filter(Boolean))];
+	return unique.length > 0 ? unique : [FALLBACK_PRODUCT_IMAGE];
 }
 
-function normalizeOffers(offersMap) {
-	const map = offersMap && typeof offersMap === 'object' ? offersMap : {};
-	return {
-		IN: map.IN ?? null,
-		US: map.US ?? null
-	};
-}
-
-function hasValidOffer(offer) {
-	if (!offer || typeof offer !== 'object') return false;
-	const hasPrice = offer.price != null && offer.price !== '' && Number.isFinite(Number(offer.price));
-	const hasUrl = Boolean(String(offer.amazon_url ?? '').trim());
-	return hasPrice || hasUrl;
-}
-
-function isAvailableForRegion(row, offers, activeRegion) {
-	const oppRegion = activeRegion === 'IN' ? 'US' : 'IN';
-	const avail = String(row?.availability ?? '').trim().toUpperCase();
-
-	if (avail === `${oppRegion}_ONLY` || avail === oppRegion) {
-		return false;
-	}
-	if (avail === `${activeRegion}_ONLY` || avail === activeRegion) {
-		return true;
-	}
-
-	const hasActiveOffer = hasValidOffer(offers?.[activeRegion]);
-	const hasOppOffer = hasValidOffer(offers?.[oppRegion]);
-
-	if (!hasActiveOffer && hasOppOffer) {
-		return false;
-	}
-
-	return true;
-}
-
-export async function load({ params, cookies, url }) {
-	const origin = url.origin;
-	const cookieRegion = (cookies.get('cartiq_region') || '').trim().toUpperCase();
-	const activeRegion = cookieRegion === 'US' ? 'US' : 'IN';
+export async function load({ params, url }) {
+	const slugOrId = params.slug;
+	const region = (url.searchParams.get('region') || 'IN').toUpperCase() === 'US' ? 'US' : 'IN';
 
 	const sql = getSql();
-	if (!sql) {
-		return { product: null, related: [], origin, region: activeRegion };
-	}
 
-	const slugOrId = String(params.slug || '').trim();
-	const numericId = /^\d+$/.test(slugOrId) ? Number(slugOrId) : null;
-
-	const [productRow] =
-		numericId !== null
-			? await sql`
-					SELECT
-						p.id,
-						p.slug,
-						p.title,
-						p.brand,
-						p.summary,
-						p.description,
-						p.benefits,
-						p.availability,
-						p.image_url,
-						p.gallery_urls,
-						p.skin_types,
-						p.concerns,
-						p.actives,
-						p.category_id,
-						c.name AS category_name,
-						c.slug AS category_slug,
-						c.parent_id AS parent_category_id,
-						parent.name AS parent_category_name,
-						parent.slug AS parent_category_slug,
-						COALESCE(
-							json_object_agg(
-								po.country_code,
-								json_build_object(
-									'country_code', po.country_code,
-									'currency', po.currency,
-									'price', po.price,
-									'amazon_url', po.amazon_url,
-									'asin', po.asin
-								)
-							) FILTER (WHERE po.country_code IS NOT NULL),
-							'{}'::json
-						) AS offers_map
-					FROM products p
-					LEFT JOIN categories c ON c.id = p.category_id
-					LEFT JOIN categories parent ON parent.id = c.parent_id
-					LEFT JOIN product_offers po ON po.product_id = p.id
-					WHERE p.id = ${numericId}
-					GROUP BY p.id, c.name, c.slug, c.parent_id, parent.name, parent.slug
-					LIMIT 1
-				`
-			: await sql`
-					SELECT
-						p.id,
-						p.slug,
-						p.title,
-						p.brand,
-						p.summary,
-						p.description,
-						p.benefits,
-						p.availability,
-						p.image_url,
-						p.gallery_urls,
-						p.skin_types,
-						p.concerns,
-						p.actives,
-						p.category_id,
-						c.name AS category_name,
-						c.slug AS category_slug,
-						c.parent_id AS parent_category_id,
-						parent.name AS parent_category_name,
-						parent.slug AS parent_category_slug,
-						COALESCE(
-							json_object_agg(
-								po.country_code,
-								json_build_object(
-									'country_code', po.country_code,
-									'currency', po.currency,
-									'price', po.price,
-									'amazon_url', po.amazon_url,
-									'asin', po.asin
-								)
-							) FILTER (WHERE po.country_code IS NOT NULL),
-							'{}'::json
-						) AS offers_map
-					FROM products p
-					LEFT JOIN categories c ON c.id = p.category_id
-					LEFT JOIN categories parent ON parent.id = c.parent_id
-					LEFT JOIN product_offers po ON po.product_id = p.id
-					WHERE p.slug = ${slugOrId}
-					GROUP BY p.id, c.name, c.slug, c.parent_id, parent.name, parent.slug
-					LIMIT 1
-				`;
-
-	if (!productRow) {
-		throw error(404, 'Product not found');
-	}
-
-	const productOffers = normalizeOffers(productRow.offers_map);
-	if (!isAvailableForRegion(productRow, productOffers, activeRegion)) {
-		throw error(404, 'Product not available in this region');
-	}
-
-	const relatedRows = await sql`
+	const rows = await sql`
 		SELECT
-			p.id,
-			p.slug,
-			p.title,
-			p.brand,
-			p.summary,
-			p.availability,
-			p.image_url,
-			p.category_id,
+			p.*,
 			c.name AS category_name,
 			c.slug AS category_slug,
-			COALESCE(
-				json_object_agg(
-					po.country_code,
-					json_build_object(
-						'country_code', po.country_code,
-						'currency', po.currency,
-						'price', po.price,
-						'amazon_url', po.amazon_url,
-						'asin', po.asin
-					)
-				) FILTER (WHERE po.country_code IS NOT NULL),
-				'{}'::json
-			) AS offers_map
-		FROM products p
-		LEFT JOIN categories c ON c.id = p.category_id
-		LEFT JOIN product_offers po ON po.product_id = p.id
-		WHERE p.id <> ${productRow.id}
-		GROUP BY p.id, c.name, c.slug
-		ORDER BY
-			CASE WHEN p.category_id = ${productRow.category_id} THEN 0 ELSE 1 END,
-			p.id DESC
-		LIMIT 24
+			sc.name AS subcategory_name
+		FROM "tho-category-products" p
+		LEFT JOIN "tho-category" c ON c.id = p.category_id
+		LEFT JOIN "tho-category" sc ON sc.id = p.subcategory_id
+		WHERE COALESCE(p.status, 'active') = 'active'
+			AND (p.slug = ${slugOrId} OR CAST(p.id AS TEXT) = ${slugOrId})
+		LIMIT 1
 	`;
 
-	const galleryArr = parseList(productRow.gallery_urls);
-	const images = Array.from(new Set([productRow.image_url, ...galleryArr].filter(Boolean)));
+	const row = rows[0];
+	if (!row) {
+		throw error(404, `Product not found: ${slugOrId}`);
+	}
+
+	const variantsRaw = await sql`
+		SELECT *
+		FROM "tho-category-product-variants"
+		WHERE product_id = ${row.id}
+			AND COALESCE(is_active, true) = true
+		ORDER BY sort_order ASC NULLS LAST, created_at ASC NULLS LAST
+	`;
+
+	const variants = variantsRaw.map((v) => ({
+		...v,
+		options: parseJsonSafe(v.options, {}),
+		prices: parseJsonSafe(v.prices, {}),
+		gallery: parseJsonSafe(v.gallery, [])
+	}));
+
+	const prices = parseJsonSafe(row.prices, {});
+	const regions = parseJsonSafe(row.regions, ['IN', 'US']);
+	const benefits = parseJsonSafe(row.benefits, []);
+	const gallery = normalizeGallery(row.gallery, row.thumbnail_url, variants);
 
 	const product = {
-		...productRow,
-		summary: productRow.summary ?? '',
-		description: productRow.description ?? '',
-		benefits: parseBenefits(productRow.benefits),
-		availability: productRow.availability ?? 'BOTH',
-		gallery_urls: galleryArr,
-		images,
-		skin_types: parseList(productRow.skin_types),
-		concerns: parseList(productRow.concerns),
-		actives: parseList(productRow.actives),
-		offers: productOffers
+		...row,
+		title: row.title ?? row.name ?? row.product_name ?? 'Untitled Product',
+		prices: prices && typeof prices === 'object' ? prices : {},
+		regions: Array.isArray(regions) ? regions : ['IN', 'US'],
+		benefits: Array.isArray(benefits) ? benefits : [],
+		variants,
+		gallery,
+		href: getProductHref(row)
 	};
 
-	const related = relatedRows
-		.map((row) => ({
-			...row,
-			offers: normalizeOffers(row.offers_map)
-		}))
-		.filter((item) => isAvailableForRegion(item, item.offers, activeRegion))
-		.slice(0, 8);
+	const pricing = computeProductPricing(product, region);
 
-	return { product, related, origin, region: activeRegion };
+	const relatedRaw = row.category_id
+		? await sql`
+				SELECT
+					p.id,
+					p.slug,
+					p.title,
+					p.summary,
+					p.prices,
+					p.thumbnail_url,
+					p.gallery,
+					p.category_id,
+					c.name AS category_name
+				FROM "tho-category-products" p
+				LEFT JOIN "tho-category" c ON c.id = p.category_id
+				WHERE COALESCE(p.status, 'active') = 'active'
+					AND p.category_id = ${row.category_id}
+					AND p.id <> ${row.id}
+				ORDER BY p.updated_at DESC NULLS LAST
+				LIMIT 4
+			`
+		: [];
+
+	const relatedIds = relatedRaw.map((r) => r.id);
+	const relatedVariantsRaw = relatedIds.length
+		? await sql`
+				SELECT *
+				FROM "tho-category-product-variants"
+				WHERE product_id = ANY(${relatedIds})
+					AND COALESCE(is_active, true) = true
+				ORDER BY sort_order ASC NULLS LAST, created_at ASC NULLS LAST
+			`
+		: [];
+
+	const relatedVariantMap = new Map();
+	for (const v of relatedVariantsRaw) {
+		const arr = relatedVariantMap.get(v.product_id) || [];
+		arr.push({
+			...v,
+			options: parseJsonSafe(v.options, {}),
+			prices: parseJsonSafe(v.prices, {}),
+			gallery: parseJsonSafe(v.gallery, [])
+		});
+		relatedVariantMap.set(v.product_id, arr);
+	}
+
+	const related = relatedRaw.map((item) => {
+		const itemVariants = relatedVariantMap.get(item.id) || [];
+		const relGallery = normalizeGallery(item.gallery, item.thumbnail_url, itemVariants);
+		const relPrices = parseJsonSafe(item.prices, {});
+		const categoryName = item.category_name || row.category_name || 'Editorial';
+		const normalized = {
+			...item,
+			title: item.title ?? item.name ?? item.product_name ?? 'Untitled Product',
+			category_name: categoryName,
+			subtitle: item.summary || categoryName,
+			prices: relPrices,
+			variants: itemVariants
+		};
+		return {
+			...normalized,
+			href: getProductHref(normalized),
+			image: relGallery[0] || FALLBACK_PRODUCT_IMAGE,
+			gallery: relGallery,
+			pricing: computeProductPricing(normalized, region)
+		};
+	});
+
+	return {
+		region,
+		product: {
+			...product,
+			pricing
+		},
+		related
+	};
 }
