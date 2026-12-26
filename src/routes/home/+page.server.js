@@ -12,6 +12,22 @@ function parseJsonSafe(raw, fallback) {
 	}
 }
 
+function normalizeRef(val) {
+	return String(val ?? '').trim().replace(/^\/+/, '').toLowerCase();
+}
+
+function resolveCategoryRootId(ref, categories) {
+	if (!ref || ref === 'all') return null;
+	const target = normalizeRef(ref);
+	const match = categories.find(
+		(c) =>
+			String(c.id).toLowerCase() === target ||
+			normalizeRef(c.slug) === target ||
+			String(c.name ?? '').trim().toLowerCase() === target
+	);
+	return match ? String(match.id) : String(ref);
+}
+
 function collectDescendantIds(rootId, categories) {
 	const ids = new Set([String(rootId)]);
 	const queue = [String(rootId)];
@@ -45,9 +61,10 @@ export async function load({ url }) {
 		const sql = getSql();
 
 		categories = await sql`
-			SELECT id, name, slug, parent_id
+			SELECT id, name, slug, parent_id, image_url, sort_order, is_active
 			FROM "tho-category"
-			ORDER BY name ASC NULLS LAST
+			WHERE COALESCE(is_active, true) = true
+			ORDER BY sort_order ASC NULLS LAST, name ASC NULLS LAST
 		`;
 
 		const rows = await sql`
@@ -108,8 +125,10 @@ export async function load({ url }) {
 			};
 		});
 
-		const allowedCategoryIds =
-			category !== 'all' ? collectDescendantIds(category, categories) : null;
+		const rootCategoryId = resolveCategoryRootId(category, categories);
+		const allowedCategoryIds = rootCategoryId
+			? collectDescendantIds(rootCategoryId, categories)
+			: null;
 
 		products = normalized.filter((p) => {
 			if (allowedCategoryIds) {
