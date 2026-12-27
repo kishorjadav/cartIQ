@@ -1,4 +1,5 @@
 <script>
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 
@@ -6,7 +7,7 @@
 		spacer = false,
 		variant = 'auto', // 'auto' | 'light' | 'dark'
 		categories: categoriesProp = undefined,
-		cartCount = 0,
+		cartCount = undefined,
 		onCartClick = undefined
 	} = $props();
 
@@ -20,6 +21,7 @@
 	let isMobile = $state(false);
 	let categoriesExpanded = $state(false);
 	let headerHeight = $state(0);
+	let storedCartCount = $state(0);
 	let navTimer;
 
 	let categoryStripEl = $state(null);
@@ -28,6 +30,21 @@
 
 	let path = $derived(page.url.pathname);
 	let isHome = $derived(path === '/' || path === '/home');
+
+	const resolvedCartCount = $derived(
+		typeof cartCount === 'number' ? cartCount : storedCartCount
+	);
+
+	function readCartCount() {
+		if (typeof window === 'undefined') return 0;
+		try {
+			const raw = JSON.parse(localStorage.getItem('tol_cart') ?? '[]');
+			if (!Array.isArray(raw)) return 0;
+			return raw.reduce((sum, item) => sum + Math.max(1, Number(item?.qty) || 1), 0);
+		} catch {
+			return 0;
+		}
+	}
 
 	let allCategories = $derived(
 		Array.isArray(categoriesProp)
@@ -41,7 +58,6 @@
 		allCategories.filter((c) => c.parent_id == null || c.parent_id === '')
 	);
 
-	// Total tabs including "For You"
 	let totalCategoryTabs = $derived(mainCategories.length + 1);
 	let fitEvenly = $derived(totalCategoryTabs <= 5);
 
@@ -59,7 +75,6 @@
 		return current ? String(current.id) : 'all';
 	});
 
-	// On mobile (< 768px), scroll down collapses the strip unless expanded; on md+ it stays visible.
 	const showCategoryStrip = $derived(
 		isHome && mainCategories.length > 0 && (!isMobile || !scrolled || categoriesExpanded)
 	);
@@ -100,6 +115,26 @@
 		categoryStripEl.scrollBy({ left: delta, behavior: 'smooth' });
 	}
 
+	onMount(() => {
+		storedCartCount = readCartCount();
+		const syncCart = () => {
+			storedCartCount = readCartCount();
+		};
+		window.addEventListener('storage', syncCart);
+		window.addEventListener('tol:cart-updated', syncCart);
+		window.addEventListener('pageshow', syncCart);
+		return () => {
+			window.removeEventListener('storage', syncCart);
+			window.removeEventListener('tol:cart-updated', syncCart);
+			window.removeEventListener('pageshow', syncCart);
+		};
+	});
+
+	$effect(() => {
+		path;
+		storedCartCount = readCartCount();
+	});
+
 	$effect(() => {
 		const urlQ = page.url.searchParams.get('q') ?? '';
 		const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
@@ -115,7 +150,6 @@
 		}
 	});
 
-	// Track mobile breakpoint (< 768px, matching Tailwind's `md:`)
 	$effect(() => {
 		const mq = window.matchMedia('(max-width: 767px)');
 		const syncViewport = () => {
@@ -132,7 +166,6 @@
 		return () => mq.removeEventListener('change', syncViewport);
 	});
 
-	// One-way hysteresis prevents scroll-collapse jitter
 	$effect(() => {
 		const onScroll = () => {
 			const y = window.scrollY || 0;
@@ -276,7 +309,6 @@
 		? 'border-b border-black/10 bg-[#F7F3EE]/95 backdrop-blur-xl'
 		: ''}"
 >
-	<!-- Row 1: Brand Logo (Left) + Desktop Nav (Center) + Search Box (Right) -->
 	<div
 		class="relative mx-auto flex w-full max-w-[1440px] items-center justify-between gap-3 px-4 py-2.5 md:grid md:grid-cols-[1fr_auto_1fr] md:gap-6 md:px-10"
 	>
@@ -324,9 +356,9 @@
 					<path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
 				</svg>
 				<span>Cart</span>
-				{#if cartCount > 0}
-					<span class="rounded-full bg-[#2563EB] px-1.5 py-0.5 text-[9px] font-bold leading-none text-white">
-						{cartCount}
+				{#if resolvedCartCount > 0}
+					<span class="rounded-full bg-[#2563EB] px-1.5 py-0.5 text-[9px] font-bold leading-none text-white tabular-nums">
+						{resolvedCartCount}
 					</span>
 				{/if}
 			</button>
@@ -342,7 +374,7 @@
 			</a>
 		</nav>
 
-		<!-- Mobile: icon-only by default, smoothly expands to 50% width on tap -->
+		<!-- Mobile search -->
 		<div
 			class="pointer-events-auto relative flex h-10 shrink-0 items-center justify-end transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:hidden {mobileSearchOpen
 				? 'w-1/2'
@@ -357,16 +389,7 @@
 					? 'pointer-events-none scale-75 opacity-0'
 					: 'scale-100 opacity-100'}"
 			>
-				<svg
-					class="h-4 w-4 text-[#1C1E1B]/80"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					aria-hidden="true"
-				>
+				<svg class="h-4 w-4 text-[#1C1E1B]/80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<circle cx="11" cy="11" r="7" />
 					<path d="m20 20-3.5-3.5" />
 				</svg>
@@ -379,16 +402,7 @@
 					? 'pointer-events-auto w-full translate-x-0 opacity-100'
 					: 'pointer-events-none w-10 translate-x-1 opacity-0'}"
 			>
-				<svg
-					class="h-3.5 w-3.5 shrink-0 text-[#1C1E1B]/45"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					aria-hidden="true"
-				>
+				<svg class="h-3.5 w-3.5 shrink-0 text-[#1C1E1B]/45" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<circle cx="11" cy="11" r="7" />
 					<path d="m20 20-3.5-3.5" />
 				</svg>
@@ -421,7 +435,7 @@
 			</form>
 		</div>
 
-		<!-- Desktop: animated icon <-> 50% of right column -->
+		<!-- Desktop search -->
 		<div class="pointer-events-auto relative hidden h-9 w-full items-center justify-end justify-self-end md:flex">
 			<button
 				type="button"
@@ -432,16 +446,7 @@
 					? 'pointer-events-none scale-75 opacity-0'
 					: 'scale-100 opacity-100'}"
 			>
-				<svg
-					class="h-3.5 w-3.5 text-[#1C1E1B]/75"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					aria-hidden="true"
-				>
+				<svg class="h-3.5 w-3.5 text-[#1C1E1B]/75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<circle cx="11" cy="11" r="7" />
 					<path d="m20 20-3.5-3.5" />
 				</svg>
@@ -454,16 +459,7 @@
 					? 'pointer-events-auto w-1/2 min-w-52 translate-x-0 opacity-100'
 					: 'pointer-events-none w-9 min-w-0 translate-x-1.5 opacity-0'}"
 			>
-				<svg
-					class="h-3.5 w-3.5 shrink-0 text-[#1C1E1B]/45"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					aria-hidden="true"
-				>
+				<svg class="h-3.5 w-3.5 shrink-0 text-[#1C1E1B]/45" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<circle cx="11" cy="11" r="7" />
 					<path d="m20 20-3.5-3.5" />
 				</svg>
@@ -497,7 +493,6 @@
 		</div>
 	</div>
 
-	<!-- Row 2: Collapsible Category Strip (Home only; collapses on scroll down on mobile only) -->
 	{#if isHome && mainCategories.length > 0}
 		<div
 			class="pointer-events-auto grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:grid-rows-[1fr] md:opacity-100 {showCategoryStrip
@@ -644,7 +639,6 @@
 	<div style="height: {headerHeight}px" class="transition-[height] duration-300" aria-hidden="true"></div>
 {/if}
 
-<!-- Mobile Bottom Fixed Navigation (Home, Category, Blogs, Cart, Account) -->
 <nav
 	aria-label="Mobile navigation"
 	class="fixed inset-x-0 bottom-0 z-50 flex w-full items-center justify-around border-t px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] backdrop-blur-xl transition-colors duration-200 md:hidden {variant === 'dark'
@@ -708,9 +702,9 @@
 				<circle cx="19" cy="21" r="1" />
 				<path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
 			</svg>
-			{#if cartCount > 0}
-				<span class="absolute -top-1.5 -right-2.5 rounded-full bg-[#2563EB] px-1 text-[8px] font-bold leading-tight text-white">
-					{cartCount}
+			{#if resolvedCartCount > 0}
+				<span class="absolute -top-1.5 -right-2.5 rounded-full bg-[#2563EB] px-1 text-[8px] font-bold leading-tight text-white tabular-nums">
+					{resolvedCartCount}
 				</span>
 			{/if}
 		</span>

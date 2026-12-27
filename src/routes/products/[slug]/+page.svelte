@@ -1,4 +1,5 @@
 <script>
+	import { onMount } from 'svelte';
 	import Header from '$lib/components/Header.svelte';
 	import EditorialCard from '$lib/components/EditorialCard.svelte';
 	import { goto } from '$app/navigation';
@@ -10,6 +11,8 @@
 		parseJsonObject
 	} from '$lib/catalog/productCard.js';
 
+	const STORAGE_KEY = 'tol_cart';
+
 	let { data } = $props();
 
 	const product = $derived(data.product);
@@ -17,6 +20,25 @@
 	const region = $derived(data.region === 'US' ? 'US' : 'IN');
 
 	const variants = $derived(Array.isArray(product?.variants) ? product.variants : []);
+
+	const COLOR_NAMES = [
+		'black',
+		'charcoal',
+		'white',
+		'cream',
+		'beige',
+		'brown',
+		'tan',
+		'navy',
+		'blue',
+		'green',
+		'olive',
+		'red',
+		'gold',
+		'silver',
+		'grey',
+		'gray'
+	];
 
 	const COLOR_SWATCHES = {
 		black: '#1C1E1B',
@@ -145,6 +167,33 @@
 		return [];
 	}
 
+	function extractGalleryColor(entry) {
+		if (!entry || typeof entry === 'string') return '';
+		const opts = parseJsonObject(entry.options) ?? entry.options ?? {};
+		const raw =
+			entry.color ??
+			entry.variant_color ??
+			opts.color ??
+			opts.colour ??
+			entry.alt ??
+			entry.label ??
+			'';
+		const match = String(raw).match(
+			/\b(black|white|charcoal|navy|beige|olive|brown|red|blue|green|gold|silver|cream|grey|gray)\b/i
+		);
+		return match ? match[1].toLowerCase() : '';
+	}
+
+	function urlMentionsDifferentColor(url, chosenColor) {
+		const target = String(chosenColor ?? '').trim().toLowerCase();
+		if (!target || !url) return false;
+		const lower = String(url).toLowerCase();
+		if (lower.includes(target)) return false;
+		return COLOR_NAMES.some(
+			(c) => c !== target && new RegExp(`(^|[^a-z])${c}([^a-z]|$)`, 'i').test(lower)
+		);
+	}
+
 	const colorOptions = $derived.by(() => {
 		const seen = new Set();
 		const list = [];
@@ -177,9 +226,59 @@
 	let customFieldValues = $state({});
 	let cartCount = $state(0);
 	let addedToast = $state(false);
+	let toastTimer = null;
+	let copiedSku = $state(false);
+	let savedWishlist = $state(false);
 	let descriptionExpanded = $state(false);
 	let heroLoaded = $state(false);
 	let heroImgEl = $state(null);
+	let activeTab = $state('highlights');
+	let sizeGuideOpen = $state(false);
+	let lightboxOpen = $state(false);
+	let zoomActive = $state(false);
+	let zoomOrigin = $state('50% 50%');
+
+	function readStoredCartCount() {
+		if (typeof window === 'undefined') return 0;
+		try {
+			const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
+			if (!Array.isArray(raw)) return 0;
+			return raw.reduce((sum, i) => sum + Math.max(1, Number(i?.qty) || 1), 0);
+		} catch {
+			return 0;
+		}
+	}
+
+	function emitCartUpdated() {
+		if (typeof window !== 'undefined') {
+			window.dispatchEvent(new CustomEvent('tol:cart-updated'));
+		}
+	}
+
+	onMount(() => {
+		cartCount = readStoredCartCount();
+
+		const syncFromStorage = () => {
+			cartCount = readStoredCartCount();
+		};
+		const onKeyDown = (e) => {
+			if (e.key === 'Escape') {
+				lightboxOpen = false;
+				sizeGuideOpen = false;
+			}
+		};
+
+		window.addEventListener('storage', syncFromStorage);
+		window.addEventListener('tol:cart-updated', syncFromStorage);
+		window.addEventListener('keydown', onKeyDown);
+
+		return () => {
+			window.removeEventListener('storage', syncFromStorage);
+			window.removeEventListener('tol:cart-updated', syncFromStorage);
+			window.removeEventListener('keydown', onKeyDown);
+			if (toastTimer) clearTimeout(toastTimer);
+		};
+	});
 
 	$effect(() => {
 		if (colorOptions.length > 0) {
@@ -244,34 +343,66 @@
 		};
 	});
 
+	const totalPriceLabel = $derived.by(() => {
+		const unit = activePricing?.current ?? Number(product.price ?? 0);
+		const safeQty = Math.max(1, Number(quantity) || 1);
+		return formatMoney(unit * safeQty, region);
+	});
+
 	const displayGallery = $derived.by(() => {
-		const urls = [];
+		const chosen = String(selectedColor ?? '').trim().toLowerCase();
+		const variantUrls = [];
 
 		if (activeVariant) {
-			if (activeVariant.image_url) urls.push(String(activeVariant.image_url).trim());
+			for (const candidate of [
+				activeVariant.image_url,
+				activeVariant.thumbnail_url,
+				activeVariant.variant_image_url
+			]) {
+				if (candidate) variantUrls.push(String(candidate).trim());
+			}
+
 			const vGallery = parseJsonObject(activeVariant.gallery) ?? activeVariant.gallery;
 			if (Array.isArray(vGallery)) {
 				for (const g of vGallery) {
 					const u = typeof g === 'string' ? g : g?.url;
-					if (u) urls.push(String(u).trim());
+					if (u) variantUrls.push(String(u).trim());
 				}
 			}
 		}
 
-		if (urls.length === 0 && Array.isArray(product?.gallery)) {
+		if (variantUrls.length > 0) {
+			return [...new Set(variantUrls.filter(Boolean))];
+		}
+
+		const productUrls = [];
+		if (Array.isArray(product?.gallery)) {
 			for (const g of product.gallery) {
 				const u = typeof g === 'string' ? g : g?.url;
-				if (u) urls.push(String(u).trim());
+				if (!u) continue;
+				const trimmed = String(u).trim();
+				const entryColor = extractGalleryColor(g);
+				if (chosen) {
+					if (entryColor && entryColor !== chosen) continue;
+					if (!entryColor && urlMentionsDifferentColor(trimmed, chosen)) continue;
+				}
+				productUrls.push(trimmed);
 			}
 		}
 
-		const unique = [...new Set(urls.filter(Boolean))];
+		const unique = [...new Set(productUrls.filter(Boolean))];
 		return unique.length > 0 ? unique : [FALLBACK_PRODUCT_IMAGE];
 	});
 
 	const activeImage = $derived(
 		displayGallery[activeImageIndex] ?? displayGallery[0] ?? FALLBACK_PRODUCT_IMAGE
 	);
+
+	$effect(() => {
+		if (activeImageIndex >= displayGallery.length) {
+			activeImageIndex = 0;
+		}
+	});
 
 	$effect(() => {
 		activeImage;
@@ -314,6 +445,17 @@
 	const highlights = $derived(
 		normalizeHighlights(product.highlights ?? product.benefits ?? product.features)
 	);
+	const quickPills = $derived.by(() => {
+		const pills = [];
+		for (const line of highlights) {
+			const cleaned = line.replace(/^[^:]+:\s*/, '').trim();
+			if (cleaned && cleaned.length <= 26 && !cleaned.includes('|')) {
+				pills.push(cleaned);
+			}
+			if (pills.length >= 3) break;
+		}
+		return pills;
+	});
 	const detailPairs = $derived.by(() => {
 		const pairs = [];
 		if (product.brand) pairs.push(['Brand', product.brand]);
@@ -360,6 +502,31 @@
 		activeImageIndex = 0;
 	}
 
+	function stepGallery(delta) {
+		const len = displayGallery.length;
+		if (len <= 1) return;
+		activeImageIndex = (activeImageIndex + delta + len) % len;
+	}
+
+	function handleZoomMove(e) {
+		const rect = e.currentTarget.getBoundingClientRect();
+		const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+		const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+		zoomOrigin = `${x.toFixed(1)}% ${y.toFixed(1)}%`;
+	}
+
+	async function copySku() {
+		const sku = activeVariant?.sku ?? product.sku;
+		if (!sku || typeof navigator === 'undefined') return;
+		try {
+			await navigator.clipboard.writeText(String(sku));
+			copiedSku = true;
+			setTimeout(() => (copiedSku = false), 1600);
+		} catch {
+			// ignore clipboard errors
+		}
+	}
+
 	function decrementQty(e) {
 		e?.stopPropagation();
 		const current = Number.isFinite(Number(quantity)) ? Number(quantity) : 1;
@@ -373,16 +540,20 @@
 	}
 
 	function addToCart() {
+		const safeQty = Math.max(1, Math.min(99, Number(quantity) || 1));
 		const unitPrice = activePricing?.current ?? Number(product.price ?? 0);
 		const item = {
 			id: product.id,
 			variantId: activeVariant?.id ?? null,
+			sku: activeVariant?.sku ?? product.sku ?? null,
 			slug: product.slug,
 			title: product.title ?? product.name,
+			brand: product.brand ?? 'Treasure Of Memories',
+			category: product.category_name ?? null,
 			href: product.href,
 			color: selectedColor || null,
 			size: selectedSize || null,
-			qty: quantity,
+			qty: safeQty,
 			unitPrice,
 			image: activeImage,
 			region,
@@ -392,34 +563,37 @@
 		};
 
 		try {
-			const existing = JSON.parse(localStorage.getItem('tol_cart') ?? '[]');
+			const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
+			const existing = Array.isArray(parsed) ? parsed : [];
 			existing.push(item);
-			localStorage.setItem('tol_cart', JSON.stringify(existing));
-			cartCount = existing.reduce((sum, i) => sum + (i.qty || 1), 0);
+			localStorage.setItem(STORAGE_KEY, JSON.stringify(existing));
+			cartCount = existing.reduce((sum, i) => sum + Math.max(1, Number(i?.qty) || 1), 0);
+			emitCartUpdated();
 		} catch {
-			cartCount += quantity;
+			cartCount += safeQty;
 		}
 
 		addedToast = true;
-		setTimeout(() => (addedToast = false), 2200);
+		if (toastTimer) clearTimeout(toastTimer);
+		toastTimer = setTimeout(() => (addedToast = false), 2600);
 	}
 
-	function buyNow() {
+	async function buyNow() {
 		addToCart();
-		goto('/cart');
+		await goto('/cart');
 	}
 </script>
 
 <Header spacer={true} {cartCount} />
 
-<main class="mx-auto max-w-[1320px] px-4 pt-5 pb-32 md:px-10 md:pb-16">
+<main class="mx-auto max-w-[1360px] px-4 pt-5 pb-32 md:px-10 md:pb-16">
 	<!-- Top Bar -->
 	<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
 		<div class="flex min-w-0 flex-wrap items-center gap-2.5">
 			<button
 				type="button"
 				onclick={goBack}
-				class="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-1.5 text-xs font-medium text-[#1C1E1B] shadow-xs transition hover:border-[#1C1E1B]/40 hover:bg-black/5"
+				class="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-1.5 text-xs font-medium text-[#1C1E1B] shadow-xs transition hover:-translate-x-0.5 hover:border-[#1C1E1B]/45 hover:bg-black/5"
 			>
 				<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
 					<path d="m15 18-6-6 6-6" />
@@ -428,31 +602,63 @@
 			</button>
 
 			<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1.5 text-xs text-[#1C1E1B]/55">
-				<a href="/home" class="shrink-0 no-underline hover:text-[#1C1E1B]">Home</a>
+				<a href="/home" class="shrink-0 rounded-full px-2 py-0.5 no-underline transition hover:bg-black/5 hover:text-[#1C1E1B]">Home</a>
 				<span>/</span>
 				{#if product.category_name}
 					<a
 						href={`/home?category=${encodeURIComponent(product.category_id ?? '')}`}
-						class="shrink-0 no-underline hover:text-[#1C1E1B]"
+						class="shrink-0 rounded-full px-2 py-0.5 no-underline transition hover:bg-black/5 hover:text-[#1C1E1B]"
 					>
 						{product.category_name}
 					</a>
 					<span>/</span>
 				{/if}
-				<span class="max-w-[160px] truncate font-medium text-[#1C1E1B]">
+				<span class="max-w-[180px] truncate font-semibold text-[#1C1E1B]">
 					{product.title ?? product.name}
 				</span>
 			</nav>
 		</div>
+
+		<button
+			type="button"
+			onclick={() => (savedWishlist = !savedWishlist)}
+			class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition {savedWishlist
+				? 'border-[#1C1E1B] bg-[#1C1E1B] text-[#F7F3EE]'
+				: 'border-black/15 bg-white text-[#1C1E1B] hover:border-[#1C1E1B]/40'}"
+		>
+			<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill={savedWishlist ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2">
+				<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+			</svg>
+			<span>{savedWishlist ? 'Saved' : 'Save'}</span>
+		</button>
 	</div>
 
-	<div class="grid grid-cols-1 gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-start lg:gap-12">
+	<div class="grid grid-cols-1 gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-start lg:gap-12">
 		<!-- Gallery Column -->
-		<section class="flex min-w-0 flex-col gap-3 lg:sticky lg:top-24">
-			<div class="relative aspect-[4/4.3] w-full overflow-hidden rounded-[28px] border border-black/10 bg-white shadow-[0_12px_36px_rgba(28,30,27,0.06)]">
+		<section class="flex min-w-0 flex-col gap-3.5 lg:sticky lg:top-24">
+			<div
+				role="button"
+				tabindex="0"
+				aria-label="Zoom or expand product photo"
+				onmouseenter={() => (zoomActive = true)}
+				onmouseleave={() => {
+					zoomActive = false;
+					zoomOrigin = '50% 50%';
+				}}
+				onmousemove={handleZoomMove}
+				onclick={() => (lightboxOpen = true)}
+				onkeydown={(e) => {
+					if (e.key === 'Enter' || e.key === ' ') {
+						e.preventDefault();
+						lightboxOpen = true;
+					}
+				}}
+				class="group relative aspect-[4/4.35] w-full cursor-zoom-in overflow-hidden rounded-[32px] border border-[#1C1E1B]/12 bg-gradient-to-b from-[#FAF6F1] via-[#EFE5DC] to-[#DFD0C2] shadow-[0_22px_48px_-20px_rgba(28,30,27,0.24)]"
+			>
 				{#if !heroLoaded}
-					<div class="absolute inset-0 animate-pulse bg-black/[0.05]" aria-hidden="true"></div>
+					<div class="absolute inset-0 animate-pulse bg-black/[0.06]" aria-hidden="true"></div>
 				{/if}
+
 				<img
 					bind:this={heroImgEl}
 					src={activeImage}
@@ -469,15 +675,61 @@
 						}
 						heroLoaded = true;
 					}}
-					class="h-full w-full object-cover transition-opacity duration-500 ease-out {heroLoaded
+					style:transform-origin={zoomOrigin}
+					class="h-full w-full object-cover transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] {heroLoaded
 						? 'opacity-100'
-						: 'opacity-0'}"
+						: 'opacity-0'} {zoomActive ? 'scale-[1.58]' : 'scale-100'}"
 				/>
-				{#if activePricing?.discountPct > 0}
-					<span class="absolute top-4 left-4 rounded-full bg-[#1C1E1B] px-3 py-1 text-[11px] font-semibold tracking-wide text-[#F7F3EE]">
-						{activePricing.discountPct}% OFF
-					</span>
+
+				<div class="pointer-events-none absolute inset-x-4 top-4 flex items-center justify-between gap-2">
+					<div class="flex items-center gap-2">
+						{#if activePricing?.discountPct > 0}
+							<span class="rounded-full bg-[#1C1E1B] px-3 py-1 text-[11px] font-semibold tracking-wide text-[#F7F3EE] shadow-sm">
+								{activePricing.discountPct}% OFF
+							</span>
+						{/if}
+						<span class="rounded-full border border-white/60 bg-[#FAF6F1]/90 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#1C1E1B] backdrop-blur-md">
+							{selectedColor || product.category_name || 'Edition'}
+						</span>
+					</div>
+
+					{#if displayGallery.length > 1}
+						<span class="rounded-full border border-white/60 bg-[#1C1E1B]/80 px-2.5 py-1 text-[10px] font-semibold text-white tabular-nums backdrop-blur-md">
+							{activeImageIndex + 1} / {displayGallery.length}
+						</span>
+					{/if}
+				</div>
+
+				{#if displayGallery.length > 1}
+					<button
+						type="button"
+						onclick={(e) => {
+							e.stopPropagation();
+							stepGallery(-1);
+						}}
+						aria-label="Previous image"
+						class="absolute top-1/2 left-3 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-black/10 bg-[#FAF6F1]/95 text-base font-semibold text-[#1C1E1B] opacity-0 shadow-md backdrop-blur-md transition duration-300 hover:scale-105 group-hover:opacity-100"
+					>
+						‹
+					</button>
+					<button
+						type="button"
+						onclick={(e) => {
+							e.stopPropagation();
+							stepGallery(1);
+						}}
+						aria-label="Next image"
+						class="absolute top-1/2 right-3 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-black/10 bg-[#FAF6F1]/95 text-base font-semibold text-[#1C1E1B] opacity-0 shadow-md backdrop-blur-md transition duration-300 hover:scale-105 group-hover:opacity-100"
+					>
+						›
+					</button>
 				{/if}
+
+				<div class="pointer-events-none absolute inset-x-4 bottom-4 flex items-center justify-between">
+					<span class="rounded-full border border-white/50 bg-[#1C1E1B]/75 px-3 py-1 text-[10px] font-medium text-white/95 backdrop-blur-md">
+						{zoomActive ? 'Click for fullscreen' : 'Hover to zoom'}
+					</span>
+				</div>
 			</div>
 
 			{#if displayGallery.length > 1}
@@ -486,9 +738,9 @@
 						<button
 							type="button"
 							onclick={() => (activeImageIndex = i)}
-							class="h-16 w-16 shrink-0 cursor-pointer overflow-hidden rounded-2xl border transition {activeImageIndex === i
-								? 'border-[#2563EB] ring-2 ring-[#2563EB]/25'
-								: 'border-black/10 opacity-70 hover:opacity-100'}"
+							class="h-16 w-16 shrink-0 cursor-pointer overflow-hidden rounded-2xl border-2 transition-all duration-300 {activeImageIndex === i
+								? 'scale-[1.04] border-[#1C1E1B] shadow-sm'
+								: 'border-transparent opacity-60 hover:opacity-100'}"
 						>
 							<img
 								src={img}
@@ -511,74 +763,100 @@
 			{/if}
 		</section>
 
-		<!-- Details Card -->
-		<section class="relative z-10 min-w-0 rounded-[28px] border border-black/10 bg-white/90 p-5 shadow-[0_8px_28px_rgba(28,30,27,0.04)] sm:p-7">
+		<!-- Conversion-Focused Details Card -->
+		<section class="relative z-10 min-w-0 rounded-[32px] border border-[#1C1E1B]/12 bg-white p-5 shadow-[0_18px_44px_-22px_rgba(28,30,27,0.16)] sm:p-7">
 			<div class="flex flex-wrap items-center justify-between gap-2">
-				{#if product.sku || activeVariant?.sku}
-					<span class="max-w-full truncate rounded-full bg-[#F7F3EE] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#1C1E1B]/65">
-						{activeVariant?.sku ?? product.sku}
-					</span>
-				{/if}
+				<div class="flex flex-wrap items-center gap-2">
+					{#if product.brand}
+						<span class="rounded-full bg-[#1C1E1B] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#F7F3EE]">
+							{product.brand}
+						</span>
+					{/if}
+					{#if product.sku || activeVariant?.sku}
+						<button
+							type="button"
+							onclick={copySku}
+							title="Copy SKU"
+							class="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-full bg-[#F7F3EE] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#1C1E1B]/70 transition hover:bg-[#EAE2D7]"
+						>
+							<span class="truncate">{activeVariant?.sku ?? product.sku}</span>
+							<span class="text-[#1C1E1B]/45">{copiedSku ? 'Copied ✓' : 'Copy'}</span>
+						</button>
+					{/if}
+				</div>
+
 				{#if activeVariant?.stock_qty != null}
-					<span class="text-[11px] font-medium text-emerald-700">
-						{activeVariant.stock_qty > 0 ? `${activeVariant.stock_qty} in stock` : 'Out of stock'}
+					<span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold {activeVariant.stock_qty <= 2
+						? 'bg-amber-100 text-amber-900'
+						: 'bg-emerald-50 text-emerald-800'}">
+						<span class="h-1.5 w-1.5 rounded-full {activeVariant.stock_qty <= 2 ? 'bg-amber-600' : 'bg-emerald-600'}"></span>
+						{activeVariant.stock_qty > 0
+							? activeVariant.stock_qty <= 2
+								? `Only ${activeVariant.stock_qty} left`
+								: `${activeVariant.stock_qty} in stock`
+							: 'Out of stock'}
 					</span>
 				{/if}
 			</div>
 
-			<h1 class="mt-3 line-clamp-2 break-words font-serif text-2xl leading-snug tracking-tight text-[#1C1E1B] sm:text-3xl">
+			<h1 class="mt-3.5 line-clamp-2 capitalize break-words font-serif text-3xl leading-tight tracking-tight text-[#1C1E1B] sm:text-[2.35rem]">
 				{product.title ?? product.name}
 			</h1>
 
-			<div class="mt-3 flex flex-wrap items-baseline gap-3">
-				<span class="text-3xl font-semibold tracking-tight text-[#1C1E1B]">
-					{activePricing?.currentLabel || formatMoney(product.price, region)}
-				</span>
-				{#if activePricing?.scratchLabel}
-					<span class="text-sm text-[#1C1E1B]/45 line-through">
-						{activePricing.scratchLabel}
-					</span>
-				{/if}
-				{#if selectedColor || (sizeOptions.length > 0 && selectedSize)}
-					<span class="text-[11px] text-[#1C1E1B]/55">
-						{[selectedColor, sizeOptions.length > 0 ? selectedSize : ''].filter(Boolean).join(' · ')}
-					</span>
-				{/if}
-			</div>
-
 			{#if shortSummary}
-				<p class="mt-3 break-words text-sm font-medium text-[#1C1E1B]/85">
+				<p class="mt-1.5 break-words text-sm font-medium text-[#1C1E1B]/75">
 					{shortSummary}
 				</p>
 			{/if}
 
+			<!-- Price & Value Framing -->
+			<div class="mt-4 flex flex-wrap items-baseline gap-3 rounded-2xl border border-[#1C1E1B]/8 bg-[#FAF6F1] px-4 py-3">
+				<span class="text-3xl font-bold tracking-tight text-[#1C1E1B] tabular-nums">
+					{activePricing?.currentLabel || formatMoney(product.price, region)}
+				</span>
+				{#if activePricing?.scratchLabel}
+					<span class="text-sm text-[#1C1E1B]/45 line-through tabular-nums">
+						{activePricing.scratchLabel}
+					</span>
+				{/if}
+				<span class="ml-auto rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#1C1E1B]/75 shadow-2xs">
+					{region === 'US' ? 'USD · Global' : 'All taxes incl.'}
+				</span>
+			</div>
+
+			{#if quickPills.length > 0}
+				<div class="mt-3.5 flex flex-wrap gap-1.5">
+					{#each quickPills as pill}
+						<span class="rounded-full border border-black/10 bg-[#F7F3EE] px-3 py-1 text-[11px] font-medium text-[#1C1E1B]/80">
+							{pill}
+						</span>
+					{/each}
+				</div>
+			{/if}
+
 			{#if rawDescription && !isLoremDescription}
-				<div class="mt-3">
-					<p class="break-words text-sm leading-relaxed text-[#1C1E1B]/75 {descriptionExpanded ? '' : 'line-clamp-3'}">
+				<div class="mt-3.5">
+					<p class="break-words text-sm leading-relaxed text-[#1C1E1B]/75 {descriptionExpanded ? '' : 'line-clamp-2'}">
 						{rawDescription}
 					</p>
-					{#if rawDescription.length > 180}
+					{#if rawDescription.length > 140}
 						<button
 							type="button"
 							onclick={() => (descriptionExpanded = !descriptionExpanded)}
-							class="mt-1.5 cursor-pointer text-xs font-semibold text-[#2563EB] hover:underline"
+							class="mt-1 cursor-pointer text-xs font-semibold text-[#1C1E1B] underline underline-offset-4"
 						>
 							{descriptionExpanded ? 'Show less' : 'Read more'}
 						</button>
 					{/if}
 				</div>
-			{:else if isLoremDescription}
-				<p class="mt-3 text-xs text-[#1C1E1B]/50">
-					Placeholder description in DB (Lorem Ipsum) — showing summary and highlights below.
-				</p>
 			{/if}
 
 			<!-- Color Swatches -->
 			{#if colorOptions.length > 0}
-				<div class="mt-6 border-t border-black/10 pt-5">
+				<div class="mt-5 border-t border-black/10 pt-5">
 					<div class="mb-2.5 flex items-center justify-between text-xs">
-						<span class="font-semibold uppercase tracking-wider text-[#1C1E1B]/75">Color</span>
-						<span class="font-medium capitalize text-[#1C1E1B]">{selectedColor}</span>
+						<span class="font-semibold uppercase tracking-wider text-[#1C1E1B]/65">Color</span>
+						<span class="font-semibold capitalize text-[#1C1E1B]">{selectedColor}</span>
 					</div>
 					<div class="flex flex-wrap gap-2">
 						{#each colorOptions as color, i (`${i}-${color}`)}
@@ -587,13 +865,13 @@
 							<button
 								type="button"
 								onclick={() => selectColor(color)}
-								class="inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-medium capitalize transition {active
-									? 'border-[#1C1E1B] bg-[#1C1E1B] text-[#F7F3EE] shadow-xs'
-									: 'border-black/15 bg-[#F7F3EE]/60 text-[#1C1E1B] hover:border-[#1C1E1B]/45 hover:bg-white'}"
+								class="inline-flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold capitalize transition-all duration-200 active:scale-95 {active
+									? 'border-[#1C1E1B] bg-[#1C1E1B] text-[#F7F3EE] ring-2 ring-[#1C1E1B]/15'
+									: 'border-black/15 bg-[#FAF6F1] text-[#1C1E1B] hover:border-[#1C1E1B]/45 hover:bg-white'}"
 							>
 								{#if swatch}
 									<span
-										class="h-3.5 w-3.5 rounded-full border border-black/20"
+										class="h-3.5 w-3.5 rounded-full border border-black/20 ring-1 ring-white/60"
 										style="background-color: {swatch}"
 									></span>
 								{/if}
@@ -608,17 +886,23 @@
 			{#if sizeOptions.length > 0}
 				<div class="mt-5 border-t border-black/10 pt-5">
 					<div class="mb-2.5 flex items-center justify-between text-xs">
-						<span class="font-semibold uppercase tracking-wider text-[#1C1E1B]/75">Size</span>
-						<span class="font-medium text-[#1C1E1B]">{selectedSize}</span>
+						<span class="font-semibold uppercase tracking-wider text-[#1C1E1B]/65">Size</span>
+						<button
+							type="button"
+							onclick={() => (sizeGuideOpen = true)}
+							class="cursor-pointer font-semibold text-[#1C1E1B]/75 underline underline-offset-4 hover:text-[#1C1E1B]"
+						>
+							Size guide
+						</button>
 					</div>
 					<div class="flex flex-wrap gap-2">
 						{#each sizeOptions as size, i (`${i}-${size}`)}
 							<button
 								type="button"
 								onclick={() => selectSize(size)}
-								class="cursor-pointer rounded-full border px-4 py-2 text-xs font-semibold transition {selectedSize === size
-									? 'border-[#2563EB] bg-[#2563EB] text-white shadow-xs'
-									: 'border-black/15 bg-[#F7F3EE]/60 text-[#1C1E1B] hover:border-[#1C1E1B]/45 hover:bg-white'}"
+								class="cursor-pointer rounded-full border px-4 py-2 text-xs font-semibold transition-all duration-200 active:scale-95 {selectedSize === size
+									? 'border-[#1C1E1B] bg-[#1C1E1B] text-white ring-2 ring-[#1C1E1B]/15'
+									: 'border-black/15 bg-[#FAF6F1] text-[#1C1E1B] hover:border-[#1C1E1B]/45 hover:bg-white'}"
 							>
 								{size}
 							</button>
@@ -628,10 +912,8 @@
 			{/if}
 
 			{#if buyerFields.length > 0 || isVideoLinked}
-				<div class="mt-5 space-y-2.5 rounded-2xl border border-black/10 bg-[#F7F3EE]/75 p-4">
-					<p class="text-xs font-semibold text-[#1C1E1B]">
-						Custom Frame Details
-					</p>
+				<div class="mt-5 space-y-2.5 rounded-2xl border border-black/10 bg-[#FAF6F1] p-4">
+					<p class="text-xs font-semibold text-[#1C1E1B]">Custom Frame Details</p>
 					{#each buyerFields as field, i (`${i}-${field.id}`)}
 						{#if field.type === 'image' || field.type === 'photo'}
 							<label class="block text-[11px] font-medium text-[#1C1E1B]/75">
@@ -651,14 +933,14 @@
 								type="text"
 								bind:value={customFieldValues[field.id]}
 								placeholder="{field.label} (Google Drive / video link)"
-								class="w-full rounded-xl border border-black/12 bg-white px-3 py-2 text-xs text-[#1C1E1B] outline-none focus:border-[#2563EB]"
+								class="w-full rounded-xl border border-black/12 bg-white px-3 py-2 text-xs text-[#1C1E1B] outline-none focus:border-[#1C1E1B]"
 							/>
 						{:else}
 							<input
 								type="text"
 								bind:value={customFieldValues[field.id]}
 								placeholder={field.label}
-								class="w-full rounded-xl border border-black/12 bg-white px-3 py-2 text-xs text-[#1C1E1B] outline-none focus:border-[#2563EB]"
+								class="w-full rounded-xl border border-black/12 bg-white px-3 py-2 text-xs text-[#1C1E1B] outline-none focus:border-[#1C1E1B]"
 							/>
 						{/if}
 					{/each}
@@ -667,95 +949,140 @@
 							type="text"
 							bind:value={orderRef}
 							placeholder="Marketplace Order ID (Amazon / Flipkart)"
-							class="w-full rounded-xl border border-black/12 bg-white px-3 py-2 text-xs text-[#1C1E1B] outline-none focus:border-[#2563EB]"
+							class="w-full rounded-xl border border-black/12 bg-white px-3 py-2 text-xs text-[#1C1E1B] outline-none focus:border-[#1C1E1B]"
 						/>
 						<input
 							type="text"
 							bind:value={mediaNote}
 							placeholder="Photo / video drive link or WhatsApp note"
-							class="w-full rounded-xl border border-black/12 bg-white px-3 py-2 text-xs text-[#1C1E1B] outline-none focus:border-[#2563EB]"
+							class="w-full rounded-xl border border-black/12 bg-white px-3 py-2 text-xs text-[#1C1E1B] outline-none focus:border-[#1C1E1B]"
 						/>
 					{/if}
 				</div>
 			{/if}
 
 			<!-- Desktop Action Row -->
-			<div class="mt-6 hidden items-center gap-3 border-t border-black/10 pt-5 sm:flex">
-				<div class="flex h-12 shrink-0 items-center rounded-full border border-black/15 bg-[#F7F3EE] px-1.5">
+			<div class="mt-6 border-t border-black/10 pt-5">
+				<div class="hidden items-center gap-2.5 sm:flex">
+					<div class="flex h-12 shrink-0 items-center rounded-full border border-black/15 bg-[#FAF6F1] px-1.5">
+						<button
+							type="button"
+							onclick={decrementQty}
+							aria-label="Decrease quantity"
+							class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-base font-semibold text-[#1C1E1B] transition hover:bg-black/5 active:scale-90"
+						>
+							−
+						</button>
+						<input
+							type="number"
+							min="1"
+							max="99"
+							bind:value={quantity}
+							aria-label="Quantity"
+							class="w-9 shrink-0 bg-transparent text-center text-xs font-semibold tabular-nums text-[#1C1E1B] outline-none"
+						/>
+						<button
+							type="button"
+							onclick={incrementQty}
+							aria-label="Increase quantity"
+							class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-base font-semibold text-[#1C1E1B] transition hover:bg-black/5 active:scale-90"
+						>
+							+
+						</button>
+					</div>
+
 					<button
 						type="button"
-						onclick={decrementQty}
-						aria-label="Decrease quantity"
-						class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-base font-semibold text-[#1C1E1B] transition hover:bg-black/5"
+						onclick={addToCart}
+						class="h-12 shrink-0 whitespace-nowrap cursor-pointer rounded-full border border-[#1C1E1B] bg-white px-4 text-xs font-semibold text-[#1C1E1B] transition hover:bg-[#FAF6F1] active:scale-[0.98]"
 					>
-						−
+						{addedToast ? 'Added ✓' : 'Add to Cart'}
 					</button>
-					<input
-						type="number"
-						min="1"
-						max="99"
-						bind:value={quantity}
-						aria-label="Quantity"
-						class="w-10 shrink-0 bg-transparent text-center text-xs font-semibold tabular-nums text-[#1C1E1B] outline-none"
-					/>
+
 					<button
 						type="button"
-						onclick={incrementQty}
-						aria-label="Increase quantity"
-						class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-base font-semibold text-[#1C1E1B] transition hover:bg-black/5"
+						onclick={buyNow}
+						class="h-12 min-w-0 flex-1 whitespace-nowrap cursor-pointer rounded-full bg-gradient-to-r from-[#1C1E1B] via-[#2D241E] to-[#4A382D] px-5 text-xs font-semibold tracking-wide text-[#F7F3EE] shadow-[0_10px_24px_-10px_rgba(28,30,27,0.65)] transition hover:brightness-110 active:scale-[0.98]"
 					>
-						+
+						Buy Now 
 					</button>
 				</div>
 
-				<button
-					type="button"
-					onclick={addToCart}
-					class="h-12 min-w-0 flex-1 cursor-pointer rounded-full border border-[#1C1E1B] bg-white px-5 text-xs font-semibold text-[#1C1E1B] transition hover:bg-black/5"
-				>
-					{addedToast ? 'Added to Cart ✓' : 'Add to Cart'}
-				</button>
-
-				<button
-					type="button"
-					onclick={buyNow}
-					class="h-12 min-w-0 flex-1 cursor-pointer rounded-full bg-[#1C1E1B] px-5 text-xs font-semibold text-[#F7F3EE] transition hover:bg-[#2563EB]"
-				>
-					Buy Now
-				</button>
+				<!-- Trust Micro-Strip -->
+				<div class="mt-3.5 grid grid-cols-3 gap-2 text-center text-[11px] text-[#1C1E1B]/75">
+					<div class="rounded-xl bg-[#FAF6F1] px-2 py-2 font-medium">24–48h Dispatch</div>
+					<div class="rounded-xl bg-[#FAF6F1] px-2 py-2 font-medium">7-Day Exchange</div>
+					<div class="rounded-xl bg-[#FAF6F1] px-2 py-2 font-medium">Quality Checked</div>
+				</div>
 			</div>
 
-			<!-- Highlights & Product Details -->
-			{#if highlights.length > 0 || detailPairs.length > 0}
-				<div class="mt-6 space-y-4 border-t border-black/10 pt-5">
-					{#if highlights.length > 0}
-						<div>
-							<h2 class="text-xs font-semibold uppercase tracking-wider text-[#1C1E1B]/75">
-								Highlights
-							</h2>
-							<ul class="mt-2 space-y-1.5 text-xs text-[#1C1E1B]/80">
+			<!-- Tabbed Details -->
+			<div class="mt-6 border-t border-black/10 pt-5">
+				<div class="flex gap-1 rounded-full bg-[#FAF6F1] p-1 text-xs">
+					<button
+						type="button"
+						onclick={() => (activeTab = 'highlights')}
+						class="flex-1 cursor-pointer rounded-full py-1.5 font-semibold transition {activeTab === 'highlights'
+							? 'bg-white text-[#1C1E1B] shadow-2xs'
+							: 'text-[#1C1E1B]/60 hover:text-[#1C1E1B]'}"
+					>
+						Highlights
+					</button>
+					<button
+						type="button"
+						onclick={() => (activeTab = 'specs')}
+						class="flex-1 cursor-pointer rounded-full py-1.5 font-semibold transition {activeTab === 'specs'
+							? 'bg-white text-[#1C1E1B] shadow-2xs'
+							: 'text-[#1C1E1B]/60 hover:text-[#1C1E1B]'}"
+					>
+						Specs
+					</button>
+					<button
+						type="button"
+						onclick={() => (activeTab = 'delivery')}
+						class="flex-1 cursor-pointer rounded-full py-1.5 font-semibold transition {activeTab === 'delivery'
+							? 'bg-white text-[#1C1E1B] shadow-2xs'
+							: 'text-[#1C1E1B]/60 hover:text-[#1C1E1B]'}"
+					>
+						Shipping
+					</button>
+				</div>
+
+				<div class="mt-4">
+					{#if activeTab === 'highlights'}
+						{#if highlights.length > 0}
+							<ul class="space-y-2 text-xs text-[#1C1E1B]/85">
 								{#each highlights as line, i (`${i}-${line}`)}
-									<li class="flex items-start gap-2">
+									<li class="flex items-start gap-2.5 rounded-xl bg-[#FAF6F1] px-3 py-2">
 										<span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#1C1E1B]"></span>
 										<span class="break-words">{line}</span>
 									</li>
 								{/each}
 							</ul>
+						{:else}
+							<p class="text-xs text-[#1C1E1B]/60">Crafted for everyday wear and gifting.</p>
+						{/if}
+					{:else if activeTab === 'specs'}
+						{#if detailPairs.length > 0}
+							<dl class="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-2xl bg-[#FAF6F1] p-3.5 text-xs">
+								{#each detailPairs as [label, value], i (`${i}-${label}`)}
+									<div class="min-w-0">
+										<dt class="text-[10px] uppercase tracking-wider text-[#1C1E1B]/50">{label}</dt>
+										<dd class="truncate font-medium text-[#1C1E1B]">{value}</dd>
+									</div>
+								{/each}
+							</dl>
+						{:else}
+							<p class="text-xs text-[#1C1E1B]/60">Standard specifications apply.</p>
+						{/if}
+					{:else}
+						<div class="space-y-2 rounded-2xl bg-[#FAF6F1] p-3.5 text-xs text-[#1C1E1B]/80">
+							<p><strong class="text-[#1C1E1B]">Dispatch:</strong> Ships within 24–48 business hours.</p>
+							<p><strong class="text-[#1C1E1B]">Returns:</strong> Easy exchange within 7 days of delivery for unworn items.</p>
 						</div>
 					{/if}
-
-					{#if detailPairs.length > 0}
-						<dl class="grid grid-cols-2 gap-x-4 gap-y-2 rounded-2xl bg-[#F7F3EE]/80 p-3.5 text-xs">
-							{#each detailPairs as [label, value], i (`${i}-${label}`)}
-								<div class="min-w-0">
-									<dt class="text-[10px] uppercase tracking-wider text-[#1C1E1B]/50">{label}</dt>
-									<dd class="truncate font-medium text-[#1C1E1B]">{value}</dd>
-								</div>
-							{/each}
-						</dl>
-					{/if}
 				</div>
-			{/if}
+			</div>
 		</section>
 	</div>
 
@@ -774,6 +1101,89 @@
 		</section>
 	{/if}
 </main>
+
+{#if addedToast}
+	<div class="fixed right-5 bottom-24 z-50 flex items-center gap-3 rounded-full bg-[#1C1E1B] px-4 py-2.5 text-xs font-medium text-[#F7F3EE] shadow-xl sm:bottom-6">
+		<span>Added to cart</span>
+		<button
+			type="button"
+			onclick={() => goto('/cart')}
+			class="cursor-pointer rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-white/25"
+		>
+			View Cart →
+		</button>
+	</div>
+{/if}
+
+{#if sizeGuideOpen}
+	<div
+		role="dialog"
+		aria-modal="true"
+		aria-label="Size and Fit Guide"
+		class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+		onclick={() => (sizeGuideOpen = false)}
+	>
+		<div
+			class="w-full max-w-md rounded-3xl border border-black/10 bg-[#FAF6F1] p-6 text-[#1C1E1B] shadow-2xl"
+			onclick={(e) => e.stopPropagation()}
+		>
+			<div class="flex items-center justify-between">
+				<h3 class="font-serif text-xl">Size &amp; Fit Guide</h3>
+				<button
+					type="button"
+					onclick={() => (sizeGuideOpen = false)}
+					class="cursor-pointer rounded-full px-2.5 py-1 text-xs font-semibold hover:bg-black/5"
+				>
+					✕
+				</button>
+			</div>
+			<p class="mt-2 text-xs text-[#1C1E1B]/70">
+				Relaxed everyday fit. If you prefer a closer silhouette, consider sizing down.
+			</p>
+			<div class="mt-4 overflow-hidden rounded-2xl border border-black/10 bg-white text-xs">
+				<table class="w-full text-left">
+					<thead class="bg-[#F7F3EE] text-[10px] uppercase tracking-wider text-[#1C1E1B]/60">
+						<tr>
+							<th class="px-3 py-2">Size</th>
+							<th class="px-3 py-2">Waist (in)</th>
+							<th class="px-3 py-2">Length (in)</th>
+						</tr>
+					</thead>
+					<tbody class="divide-y divide-black/10 tabular-nums">
+						<tr><td class="px-3 py-2 font-medium">S</td><td class="px-3 py-2">28–30</td><td class="px-3 py-2">40</td></tr>
+						<tr><td class="px-3 py-2 font-medium">M</td><td class="px-3 py-2">31–33</td><td class="px-3 py-2">41</td></tr>
+						<tr><td class="px-3 py-2 font-medium">L</td><td class="px-3 py-2">34–36</td><td class="px-3 py-2">42</td></tr>
+						<tr><td class="px-3 py-2 font-medium">XL</td><td class="px-3 py-2">37–39</td><td class="px-3 py-2">42.5</td></tr>
+					</tbody>
+				</table>
+			</div>
+		</div>
+	</div>
+{/if}
+
+{#if lightboxOpen}
+	<div
+		role="dialog"
+		aria-modal="true"
+		aria-label="Product image lightbox"
+		class="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+		onclick={() => (lightboxOpen = false)}
+	>
+		<button
+			type="button"
+			onclick={() => (lightboxOpen = false)}
+			class="absolute top-5 right-5 cursor-pointer rounded-full bg-white/15 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/25"
+		>
+			Close ✕
+		</button>
+		<img
+			src={activeImage}
+			alt={product.title ?? product.name}
+			class="max-h-[88vh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
+			onclick={(e) => e.stopPropagation()}
+		/>
+	</div>
+{/if}
 
 <!-- Mobile Sticky Purchase Bar -->
 <div class="fixed inset-x-0 bottom-[56px] z-40 flex items-center gap-2 border-t border-black/10 bg-[#F7F3EE]/95 px-3 py-2.5 backdrop-blur-xl sm:hidden">
@@ -806,15 +1216,15 @@
 	<button
 		type="button"
 		onclick={addToCart}
-		class="h-10 min-w-0 flex-1 cursor-pointer rounded-full border border-[#1C1E1B] bg-white text-xs font-semibold text-[#1C1E1B]"
+		class="h-10 min-w-0 flex-1 whitespace-nowrap cursor-pointer rounded-full border border-[#1C1E1B] bg-white text-xs font-semibold text-[#1C1E1B]"
 	>
 		{addedToast ? 'Added ✓' : 'Add'}
 	</button>
 	<button
 		type="button"
 		onclick={buyNow}
-		class="h-10 min-w-0 flex-1 cursor-pointer rounded-full bg-[#1C1E1B] text-xs font-semibold text-[#F7F3EE]"
+		class="h-10 min-w-0 flex-[1.2] whitespace-nowrap cursor-pointer rounded-full bg-[#1C1E1B] text-xs font-semibold text-[#F7F3EE]"
 	>
-		Buy Now
+		Buy · {totalPriceLabel}
 	</button>
 </div>

@@ -5,6 +5,7 @@
 	import { region as regionStore } from '$lib/region.js';
 	import Carousel from '$lib/components/Carousel.svelte';
 	import EditorialCard from '$lib/components/EditorialCard.svelte';
+	import CategoryArchCard from '$lib/components/CategoryArchCard.svelte';
 	import { FALLBACK_PRODUCT_IMAGE, getProductHref } from '$lib/catalog/productCard.js';
 
 	let { data } = $props();
@@ -17,6 +18,7 @@
 	let bag = $state([]);
 	let toast = $state('');
 	let toastTimer;
+	let lastSyncKey = '';
 
 	const activeRegion = $derived(
 		$regionStore === 'US' ? 'US' : page.url.searchParams.get('region') === 'US' ? 'US' : 'IN'
@@ -61,7 +63,9 @@
 
 	$effect(() => {
 		const rootId = resolveCategoryId(activeCategory);
-		searchQuery;
+		const syncKey = `${rootId ?? 'all'}::${searchQuery}`;
+		if (syncKey === lastSyncKey) return;
+		lastSyncKey = syncKey;
 		categoryPath = rootId ? [rootId] : [];
 		visibleEditorialCount = EDITORIAL_BATCH_SIZE;
 	});
@@ -137,9 +141,25 @@
 			.filter(Boolean)
 	);
 
-	const subcategories = $derived.by(() => {
-		if (!currentNodeId) return [];
+	const shelfParentNode = $derived.by(() => {
+		if (!currentNodeId) return null;
 		const parentKey = String(currentNodeId);
+		const hasDirectChildren = categories.some(
+			(c) => c.parent_id != null && String(c.parent_id) === parentKey
+		);
+		if (hasDirectChildren) {
+			return categories.find((c) => String(c.id) === parentKey) ?? null;
+		}
+		if (categoryPath.length > 1) {
+			const fallbackKey = String(categoryPath[categoryPath.length - 2]);
+			return categories.find((c) => String(c.id) === fallbackKey) ?? null;
+		}
+		return null;
+	});
+
+	const subcategories = $derived.by(() => {
+		if (!shelfParentNode) return [];
+		const parentKey = String(shelfParentNode.id);
 		return categories
 			.filter((c) => c.parent_id != null && String(c.parent_id) === parentKey)
 			.map((c) => {
@@ -157,6 +177,18 @@
 					image: resolveSubcategoryImage(c, matchingProducts)
 				};
 			});
+	});
+
+	const allHeroImage = $derived.by(() => {
+		const nodeImg =
+			shelfParentNode?.image_url ||
+			shelfParentNode?.thumbnail_url ||
+			shelfParentNode?.image ||
+			'';
+		if (String(nodeImg).trim()) return String(nodeImg).trim();
+		const fromSubWithProducts = subcategories.find((s) => s.count > 0)?.image;
+		if (fromSubWithProducts) return fromSubWithProducts;
+		return subcategories[0]?.image || FALLBACK_PRODUCT_IMAGE;
 	});
 
 	const products = $derived.by(() => {
@@ -229,18 +261,29 @@
 		pushToast(`Added ${item?.title ?? 'item'} · Bag: ${bag.length}`);
 	}
 
+	function resetToShelfRoot() {
+		if (shelfParentNode) {
+			const rootId = resolveCategoryId(activeCategory);
+			const shelfId = String(shelfParentNode.id);
+			categoryPath = rootId && rootId !== shelfId ? [rootId, shelfId] : [shelfId];
+		} else {
+			const rootId = resolveCategoryId(activeCategory);
+			categoryPath = rootId ? [rootId] : [];
+		}
+		visibleEditorialCount = EDITORIAL_BATCH_SIZE;
+	}
+
 	function selectSubcategory(sub) {
 		const subId = String(sub.id);
-		if (sub.hasChildren) {
+		if (shelfParentNode) {
+			const rootId = resolveCategoryId(activeCategory);
+			const shelfId = String(shelfParentNode.id);
+			categoryPath =
+				rootId && rootId !== shelfId ? [rootId, shelfId, subId] : [shelfId, subId];
+		} else if (sub.hasChildren) {
 			categoryPath = [...categoryPath, subId];
 		} else {
-			const base = categoryPath.length > 0 ? categoryPath : [];
-			const last = categories.find((c) => String(c.id) === String(base[base.length - 1]));
-			if (last && String(last.id) === String(sub.parent_id)) {
-				categoryPath = [...base, subId];
-			} else {
-				categoryPath = [String(sub.parent_id), subId];
-			}
+			categoryPath = [String(sub.parent_id), subId];
 		}
 		visibleEditorialCount = EDITORIAL_BATCH_SIZE;
 	}
@@ -307,110 +350,70 @@
 									<button
 										type="button"
 										onclick={() => stepBackTo(idx)}
-										class="cursor-pointer font-medium hover:text-[#1C1E1B] hover:underline"
+										class="cursor-pointer rounded-full px-2 py-0.5 font-medium transition hover:bg-black/5 hover:text-[#1C1E1B]"
 									>
 										{node.name}
 									</button>
 								{:else}
-									<span class="font-semibold text-[#1C1E1B]">{node.name}</span>
+									<span class="px-1.5 py-0.5 font-semibold text-[#1C1E1B]">{node.name}</span>
 								{/if}
 							{/each}
 						</nav>
 					{/if}
 
 					{#if subcategories.length > 0}
-						<div class="flex items-center justify-between">
-							<h3 class="text-base font-semibold tracking-tight text-[#1C1E1B]">
-								Shop by {breadcrumbNodes[breadcrumbNodes.length - 1]?.name ?? 'category'}
+						<div class="flex items-center justify-between gap-3">
+							<h3 class="text-sm font-semibold tracking-tight text-[#1C1E1B] sm:text-base">
+								Shop by {shelfParentNode?.name ?? 'category'}
 							</h3>
-							{#if categoryPath.length > 1}
-								<button
-									type="button"
-									onclick={() => {
-										const rootId = resolveCategoryId(activeCategory);
-										categoryPath = rootId ? [rootId] : [];
-										visibleEditorialCount = EDITORIAL_BATCH_SIZE;
-									}}
-									class="cursor-pointer text-xs font-medium text-[#1C1E1B]/65 hover:text-[#1C1E1B] hover:underline"
-								>
-									Show all
-								</button>
-							{/if}
+
+							<div class="flex items-center gap-3">
+								{#if categoryPath.length > 2}
+									{@const rootNode = breadcrumbNodes[0]}
+									<button
+										type="button"
+										onclick={() => stepBackTo(0)}
+										class="cursor-pointer rounded-full border border-black/15 bg-white/80 px-3 py-1 text-xs font-medium text-[#1C1E1B] transition hover:bg-[#1C1E1B] hover:text-[#F7F3EE]"
+									>
+										↑ {rootNode?.name ?? 'Fashion'}
+									</button>
+								{/if}
+
+								{#if shelfParentNode && String(currentNodeId) !== String(shelfParentNode.id)}
+									<button
+										type="button"
+										onclick={resetToShelfRoot}
+										class="cursor-pointer text-xs font-medium text-[#1C1E1B]/65 hover:text-[#1C1E1B] hover:underline"
+									>
+										Show all
+									</button>
+								{/if}
+							</div>
 						</div>
 
 						<div
-							class="flex gap-4 overflow-x-auto pt-5 pb-2"
+							class="flex gap-3 overflow-x-auto pt-2 pb-3 sm:gap-4"
 							role="tablist"
 							aria-label="Subcategories"
 						>
-							<button
-								type="button"
-								role="tab"
-								aria-selected={categoryPath.length <= 1}
-								onclick={() => {
-									const rootId = resolveCategoryId(activeCategory);
-									categoryPath = rootId ? [rootId] : [];
-									visibleEditorialCount = EDITORIAL_BATCH_SIZE;
-								}}
-								class="group flex w-[132px] shrink-0 cursor-pointer flex-col items-center pt-4 text-center sm:w-[152px]"
-							>
-								<div
-									class="relative flex h-[96px] w-full items-center justify-center rounded-2xl border bg-[#EFEAE3] px-3 transition {categoryPath.length <= 1
-										? 'border-[#1C1E1B] ring-2 ring-[#1C1E1B]/20'
-										: 'border-black/10 group-hover:border-black/30'}"
-								>
-									<span class="font-serif text-lg text-[#1C1E1B]">All</span>
-								</div>
-								<span
-									class="mt-2.5 text-sm font-medium capitalize {categoryPath.length <= 1
-										? 'text-[#1C1E1B]'
-										: 'text-[#1C1E1B]/75 group-hover:text-[#1C1E1B]'}"
-								>
-									All
-								</span>
-							</button>
+							<CategoryArchCard
+								label="All"
+								badge="All"
+								image={allHeroImage}
+								index={0}
+								active={shelfParentNode ? String(currentNodeId) === String(shelfParentNode.id) : true}
+								onSelect={resetToShelfRoot}
+							/>
 
 							{#each subcategories as sub, i (sub.id ?? `${i}-${sub.slug ?? sub.name}`)}
-								{@const active = String(currentNodeId) === String(sub.id)}
-								<button
-									type="button"
-									role="tab"
-									aria-selected={active}
-									onclick={() => selectSubcategory(sub)}
-									class="group flex w-[132px] shrink-0 cursor-pointer flex-col items-center text-center sm:w-[152px]"
-								>
-									<div
-										class="relative mt-4 flex h-[96px] w-full items-end justify-center rounded-2xl border bg-[#EFEAE3] transition {active
-											? 'border-[#1C1E1B] ring-2 ring-[#1C1E1B]/20'
-											: 'border-black/10 group-hover:border-black/30'}"
-									>
-										<img
-											src={sub.image}
-											alt={sub.name ?? sub.title ?? sub.label}
-											loading="lazy"
-											decoding="async"
-											referrerpolicy="no-referrer"
-											onerror={(e) => {
-												const img = e.currentTarget;
-												if (img.dataset.fallbackApplied !== '1') {
-													img.dataset.fallbackApplied = '1';
-													img.src = FALLBACK_PRODUCT_IMAGE;
-												}
-											}}
-											class="h-[112px] w-[86%] rounded-xl object-cover object-top transition-transform duration-300 group-hover:-translate-y-1"
-										/>
-									</div>
-									<span
-										class="mt-2.5 text-sm font-medium capitalize {active
-											? 'text-[#1C1E1B]'
-											: 'text-[#1C1E1B]/75 group-hover:text-[#1C1E1B]'}"
-									>
-										{sub.name ?? sub.title ?? sub.label}
-										<span class="ml-1 text-xs font-normal text-[#1C1E1B]/50 tabular-nums">
-											{sub.count}
-										</span>
-									</span>
-								</button>
+								<CategoryArchCard
+									label={sub.name ?? sub.title ?? sub.label}
+									count={sub.count}
+									image={sub.image}
+									index={i + 1}
+									active={String(currentNodeId) === String(sub.id)}
+									onSelect={() => selectSubcategory(sub)}
+								/>
 							{/each}
 						</div>
 					{/if}
@@ -419,9 +422,36 @@
 
 			{#if products.length === 0}
 				<div
-					class="rounded-2xl border border-black/10 bg-white/70 p-8 text-center text-sm text-[#1C1E1B]/70"
+					class="flex flex-col items-center justify-center gap-3 rounded-2xl border border-black/10 bg-white/70 p-8 text-center text-sm text-[#1C1E1B]/70"
 				>
-					No active products match your search or category.
+					<p>No active products match your search or category.</p>
+					<div class="flex flex-wrap items-center justify-center gap-2">
+						{#if categoryPath.length > 1}
+							<button
+								type="button"
+								onclick={() => stepBackTo(categoryPath.length - 2)}
+								class="cursor-pointer rounded-full bg-[#1C1E1B] px-4 py-1.5 text-xs font-medium text-[#F7F3EE] transition hover:bg-[#1C1E1B]/85"
+							>
+								← Back to {breadcrumbNodes[breadcrumbNodes.length - 2]?.name ?? 'parent'}
+							</button>
+						{/if}
+						{#if categoryPath.length > 2}
+							<button
+								type="button"
+								onclick={() => stepBackTo(0)}
+								class="cursor-pointer rounded-full border border-black/15 bg-white px-4 py-1.5 text-xs font-medium text-[#1C1E1B] transition hover:bg-black/5"
+							>
+								↑ Back to {breadcrumbNodes[0]?.name ?? 'Fashion'}
+							</button>
+						{/if}
+						<button
+							type="button"
+							onclick={resetToShelfRoot}
+							class="cursor-pointer rounded-full border border-black/15 bg-white px-4 py-1.5 text-xs font-medium text-[#1C1E1B] transition hover:bg-black/5"
+						>
+							Show all
+						</button>
+					</div>
 				</div>
 			{:else}
 				<div class="grid grid-cols-2 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
