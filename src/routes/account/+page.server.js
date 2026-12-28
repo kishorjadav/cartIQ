@@ -2,37 +2,9 @@ import crypto from 'node:crypto';
 import { fail, redirect } from '@sveltejs/kit';
 import { getSql } from '$lib/server/db.js';
 import { validateProfileInput } from '$lib/validation/profile.js';
+import { hashPassword, verifyPassword } from '$lib/server/password.js';
 
 const DEFAULT_ORDER_IMAGE = '/images/acrylic-frame-default.jpg';
-
-function timingSafeEqualStr(a, b) {
-	const bufA = Buffer.from(String(a ?? ''), 'utf8');
-	const bufB = Buffer.from(String(b ?? ''), 'utf8');
-	if (bufA.length !== bufB.length) return false;
-	return crypto.timingSafeEqual(bufA, bufB);
-}
-
-function hashScryptPassword(password) {
-	const salt = crypto.randomBytes(16).toString('hex');
-	const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-	return `scrypt:${salt}:${derived}`;
-}
-
-function verifyPasswordAgainstHash(password, storedHash) {
-	if (!storedHash || typeof storedHash !== 'string') return false;
-
-	if (storedHash.startsWith('scrypt:')) {
-		const [, salt, keyHex] = storedHash.split(':');
-		if (!salt || !keyHex) return false;
-		const derived = crypto.scryptSync(password, salt, 64);
-		const expected = Buffer.from(keyHex, 'hex');
-		if (derived.length !== expected.length) return false;
-		return crypto.timingSafeEqual(derived, expected);
-	}
-
-	const sha256 = crypto.createHash('sha256').update(password).digest('hex');
-	return timingSafeEqualStr(sha256, storedHash) || timingSafeEqualStr(password, storedHash);
-}
 
 function extractImageFromNotes(notes) {
 	if (!notes || typeof notes !== 'string') return '';
@@ -279,8 +251,7 @@ export const actions = {
 				});
 			}
 
-			const isValid = verifyPasswordAgainstHash(currentPassword, dbUser.password_hash);
-			if (!isValid) {
+			if (!verifyPassword(currentPassword, dbUser.password_hash)) {
 				return fail(400, {
 					passwordSuccess: false,
 					passwordMessage: 'Current password is incorrect.',
@@ -290,10 +261,10 @@ export const actions = {
 				});
 			}
 
-			const nextHash = hashScryptPassword(newPassword);
+			const nextHash = hashPassword(newPassword);
 			await sql`
 				UPDATE users
-				SET password_hash = ${nextHash}
+				SET password_hash = ${nextHash}, updated_at = NOW()
 				WHERE id = ${locals.user.id}
 			`;
 

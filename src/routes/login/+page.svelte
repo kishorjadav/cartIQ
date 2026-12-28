@@ -42,7 +42,7 @@
 
 		loading = true;
 		try {
-			const res = await fetch('/api/auth/login', {
+			const res = await fetch('/login', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ identifier: identifier.trim(), password })

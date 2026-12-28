@@ -426,6 +426,14 @@
 	function toggleOrder(id) {
 		expandedOrderId = expandedOrderId === id ? null : id;
 	}
+
+	async function handleLogout() {
+	try {
+		await fetch('/api/auth/logout', { method: 'POST' }); // match your actual route (/logout or /api/auth/logout)
+	} finally {
+		window.location.href = '/login';
+	}
+}
 </script>
 
 {#snippet overviewRows(compact = false)}
@@ -448,23 +456,19 @@
 			<span class="loft-chev">›</span>
 		</button>
 
-		<!-- <button type="button" onclick={() => (activeSection = 'refund')} class="loft-row">
-			<span class="loft-badge bg-[#efeaff] text-[#5536b8]">↺</span>
-			<span class="loft-row-copy"><strong>Refund</strong></span>
-			<span class="loft-chev">›</span>
-		</button> -->
-
 		<button type="button" onclick={() => (activeSection = 'security')} class="loft-row">
 			<span class="loft-badge bg-[#fff4d6] text-[#8f5d00]">🔒</span>
 			<span class="loft-row-copy"><strong>Change Password</strong></span>
 			<span class="loft-chev">›</span>
 		</button>
-
-		<!-- <button type="button" onclick={() => (activeSection = 'language')} class="loft-row">
-			<span class="loft-badge bg-[#ffe8f2] text-[#9e2760]">🌐</span>
-			<span class="loft-row-copy"><strong>Change Language</strong></span>
-			<span class="loft-chev">›</span>
-		</button> -->
+		<form method="POST" action="?/logout">
+			<button type="button" onclick={handleLogout} class="loft-row">
+				<span class="loft-badge bg-[#fff4d6] text-[#8f5d00]"><img width="30" height="30" src="https://img.icons8.com/arcade/64/exit.png" alt="exit"/></span>
+				<span class="loft-row-copy"><strong>Logout</strong></span>
+				
+			</button>
+		</form>
+		
 	</div>
 {/snippet}
 
@@ -787,7 +791,32 @@
 
 <div class="loft-account-root">
 	{#if !currentUser}
-		<div class="loft-mobile">
+		<!-- ================= LOGGED OUT DESKTOP (>= 900px) ================= -->
+		<div class="loft-desktop hidden min-[900px]:grid">
+			<aside class="loft-forest relative flex flex-col justify-between overflow-hidden p-8">
+				<div class="geo geo-tl"></div>
+				<div class="geo geo-br"></div>
+				<div class="relative z-10">
+					<p class="text-xs font-semibold tracking-[0.18em] text-[#9fe870] uppercase">Account</p>
+					<h1 class="mt-3 text-3xl font-semibold text-white">The Order Loft</h1>
+					<p class="mt-2 text-sm text-white/80">
+						Manage your delivery address, track orders, and update your password.
+					</p>
+				</div>
+				<div class="relative z-10 text-xs text-white/70">Treasure Of Memories</div>
+			</aside>
+
+			<main class="loft-sheet loft-desktop-sheet flex flex-col justify-center p-10">
+				<h2 class="loft-heading text-2xl">Not Logged In</h2>
+				<p class="mt-2 text-sm text-[#546350]">Sign in to view your profile and orders.</p>
+				<div class="mt-6">
+					<a href="/login?next=%2Faccount" class="loft-cta">Login →</a>
+				</div>
+			</main>
+		</div>
+
+		<!-- ================= LOGGED OUT MOBILE (< 900px) ================= -->
+		<div class="loft-mobile flex min-[900px]:hidden">
 			<div class="loft-forest loft-mobile-hero relative overflow-hidden px-5 text-center">
 				<div class="geo geo-tl"></div>
 				<div class="geo geo-br"></div>
@@ -801,7 +830,7 @@
 		</div>
 	{:else}
 		<!-- ================= DESKTOP TWO-COLUMN (>= 900px) ================= -->
-		<div class="loft-desktop">
+		<div class="loft-desktop hidden min-[900px]:grid">
 			<aside class="loft-forest relative flex flex-col justify-between gap-7 overflow-hidden p-7">
 				<div class="geo geo-tl"></div>
 				<div class="geo geo-ml"></div>
@@ -845,12 +874,14 @@
 					</nav>
 				</div>
 
-				<div class="relative z-10 flex items-center justify-between gap-3 border-t border-white/15 pt-4 text-xs text-white/80">
+				<!-- <div class="relative z-10 flex items-center justify-between gap-3 border-t border-white/15 pt-4 text-xs text-white/80">
 					<span class="leading-relaxed break-words">{formattedAddress || currentUser.email}</span>
 					<form method="POST" action="?/logout">
-						<button type="submit" class="loft-ghost-logout">Logout</button>
+						<button type="button" class="mobile-logout-btn" onclick={handleLogout}>
+							Logout
+						</button>
 					</form>
-				</div>
+				</div> -->
 			</aside>
 
 			<main class="loft-sheet loft-desktop-sheet p-8 lg:p-11">
@@ -892,7 +923,7 @@
 		</div>
 
 		<!-- ================= MOBILE FULL-BLEED (< 900px) ================= -->
-		<div class="loft-mobile">
+		<div class="loft-mobile flex min-[900px]:hidden">
 			<header class="loft-forest loft-mobile-hero relative overflow-hidden px-5">
 				<div class="geo geo-tl"></div>
 				<div class="geo geo-ml"></div>
@@ -961,6 +992,7 @@
 	.loft-account-root *::after {
 		box-sizing: border-box;
 	}
+
 	.loft-account-root {
 		min-height: 100dvh;
 		width: 100%;
@@ -973,46 +1005,55 @@
 		align-items: stretch;
 		overflow-x: clip;
 	}
+
 	.loft-mobile {
+		display: flex;
+		flex-direction: column;
 		width: 100%;
 		max-width: 100vw;
 		min-height: 100dvh;
-		display: flex;
-		flex-direction: column;
 		background: #fafaf7;
 		overflow-x: clip;
 	}
+
 	.loft-mobile-hero {
 		padding-top: calc(env(safe-area-inset-top, 0px) + 96px);
 		padding-bottom: 74px;
 	}
+
 	.loft-desktop {
 		display: none;
-		width: 100%;
-		max-width: 1100px;
-		border-radius: 36px;
-		overflow: hidden;
-		box-shadow: 0 28px 70px rgba(19, 34, 16, 0.14);
 	}
+
 	@media (min-width: 900px) {
 		.loft-account-root {
 			padding: 104px 28px 72px;
 			background: linear-gradient(180deg, #eef3ea 0%, #f5f3ec 100%);
 			align-items: flex-start;
 		}
+
 		.loft-mobile {
 			display: none;
 		}
+
 		.loft-desktop {
 			display: grid;
 			grid-template-columns: 320px minmax(0, 1fr);
+			width: 100%;
+			max-width: 1100px;
+			min-height: 640px;
+			border-radius: 36px;
+			overflow: hidden;
+			box-shadow: 0 28px 70px rgba(19, 34, 16, 0.14);
 		}
 	}
+
 	.loft-forest {
 		background: radial-gradient(circle at 82% 16%, #2b5c19 0%, #16330a 62%, #102607 100%);
 		color: #ffffff;
 		-webkit-text-fill-color: #ffffff;
 	}
+
 	.loft-sheet {
 		width: 100%;
 		min-width: 0;
@@ -1020,6 +1061,7 @@
 		color: #132210;
 		-webkit-text-fill-color: #132210;
 	}
+
 	.loft-sheet-curve {
 		margin-top: -38px;
 		padding: 38px 22px 112px;
@@ -1027,18 +1069,21 @@
 		border-top-right-radius: 36px;
 		box-shadow: 0 -16px 36px rgba(19, 34, 16, 0.14);
 	}
+
 	.loft-desktop-sheet {
 		background: #ffffff;
 		border-top-left-radius: 36px;
 		border-bottom-left-radius: 36px;
 		box-shadow: -10px 0 30px rgba(19, 34, 16, 0.06);
 	}
+
 	.loft-subhead {
 		display: flex;
 		align-items: center;
 		gap: 14px;
 		margin-bottom: 24px;
 	}
+
 	.loft-heading {
 		margin: 0;
 		font-size: 18px;
@@ -1047,6 +1092,7 @@
 		color: #132210;
 		-webkit-text-fill-color: #132210;
 	}
+
 	.loft-back-arrow {
 		width: 36px;
 		height: 36px;
@@ -1063,10 +1109,12 @@
 		font-weight: 700;
 		cursor: pointer;
 	}
+
 	.loft-back-arrow:hover {
 		background: #e7f7dc;
 		border-color: #9fe870;
 	}
+
 	.loft-ghost-logout {
 		border: 1px solid rgba(159, 232, 112, 0.35);
 		background: rgba(159, 232, 112, 0.12);
@@ -1079,6 +1127,7 @@
 		cursor: pointer;
 		flex: 0 0 auto;
 	}
+
 	.loft-avatar {
 		border-radius: 9999px;
 		overflow: hidden;
@@ -1092,22 +1141,26 @@
 		box-shadow: 0 0 0 4px #9fe870;
 		flex: 0 0 auto;
 	}
+
 	.loft-avatar-sm {
 		width: 96px;
 		height: 96px;
 		font-size: 28px;
 	}
+
 	.loft-avatar-lg {
 		width: 108px;
 		height: 108px;
 		font-size: 32px;
 	}
+
 	.loft-avatar img {
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
 		display: block;
 	}
+
 	.loft-edit-badge {
 		position: absolute;
 		right: 0;
@@ -1127,6 +1180,7 @@
 		justify-content: center;
 		cursor: pointer;
 	}
+
 	.loft-nav-item {
 		width: 100%;
 		display: flex;
@@ -1144,15 +1198,18 @@
 		cursor: pointer;
 		outline: none;
 	}
+
 	.loft-nav-item:hover {
 		background: rgba(255, 255, 255, 0.09);
 	}
+
 	.loft-nav-item.is-active {
 		background: #9fe870;
 		color: #132210;
 		-webkit-text-fill-color: #132210;
 		font-weight: 600;
 	}
+
 	.loft-nav-count {
 		padding: 2px 9px;
 		border-radius: 9999px;
@@ -1162,6 +1219,7 @@
 		font-size: 11px;
 		font-weight: 700;
 	}
+
 	.loft-row {
 		width: 100%;
 		display: flex;
@@ -1175,9 +1233,11 @@
 		min-width: 0;
 		border-radius: 18px;
 	}
+
 	.loft-row:hover {
 		background: #f3f7f0;
 	}
+
 	.loft-badge {
 		width: 44px;
 		height: 44px;
@@ -1188,6 +1248,7 @@
 		justify-content: center;
 		font-size: 18px;
 	}
+
 	.loft-row-copy {
 		flex: 1;
 		display: flex;
@@ -1195,12 +1256,14 @@
 		gap: 2px;
 		min-width: 0;
 	}
+
 	.loft-row-copy strong {
 		font-size: 15px;
 		font-weight: 500;
 		color: #132210;
 		-webkit-text-fill-color: #132210;
 	}
+
 	.loft-row-copy small {
 		font-size: 12px;
 		color: #63725f;
@@ -1209,12 +1272,14 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+
 	.loft-chev {
 		font-size: 20px;
 		color: #7c8d77;
 		-webkit-text-fill-color: #7c8d77;
 		flex: 0 0 auto;
 	}
+
 	.loft-field {
 		display: flex;
 		flex-direction: column;
@@ -1225,6 +1290,7 @@
 		-webkit-text-fill-color: #263622;
 		min-width: 0;
 	}
+
 	.loft-field input {
 		width: 100%;
 		padding: 13px 16px;
@@ -1236,16 +1302,19 @@
 		font-size: 14px;
 		opacity: 1;
 	}
+
 	.loft-field input:focus {
 		outline: none;
 		border-color: #1f4d18;
 		background: #ffffff;
 		box-shadow: 0 0 0 3px rgba(159, 232, 112, 0.28);
 	}
+
 	.loft-field input.invalid {
 		border-color: #dc2626;
 		background: #fef2f2;
 	}
+
 	.loft-check {
 		display: flex;
 		align-items: center;
@@ -1256,24 +1325,28 @@
 		-webkit-text-fill-color: #3b4b38;
 		cursor: pointer;
 	}
+
 	.loft-check input {
 		width: 16px;
 		height: 16px;
 		accent-color: #1f4d18;
 		flex: 0 0 auto;
 	}
+
 	.loft-err {
 		color: #b91c1c;
 		-webkit-text-fill-color: #b91c1c;
 		font-size: 11.5px;
 		font-weight: 500;
 	}
+
 	.loft-hint {
 		color: #63725f;
 		-webkit-text-fill-color: #63725f;
 		font-size: 11.5px;
 		font-weight: 400;
 	}
+
 	.loft-cta {
 		display: inline-flex;
 		align-items: center;
@@ -1292,29 +1365,35 @@
 		white-space: nowrap;
 		box-shadow: 0 10px 24px rgba(31, 77, 24, 0.22);
 	}
+
 	.loft-cta:hover {
 		background: #16330a;
 	}
+
 	.loft-cta:disabled {
 		opacity: 0.65;
 		cursor: not-allowed;
 	}
+
 	.loft-banner {
 		padding: 13px 16px;
 		border-radius: 18px;
 		font-size: 13px;
 		font-weight: 600;
 	}
+
 	.loft-banner.ok {
 		background: #e7f7dc;
 		color: #16330a;
 		-webkit-text-fill-color: #16330a;
 	}
+
 	.loft-banner.err {
 		background: #fee2e2;
 		color: #991b1b;
 		-webkit-text-fill-color: #991b1b;
 	}
+
 	.loft-empty {
 		padding: 18px 20px;
 		border-radius: 22px;
@@ -1324,6 +1403,7 @@
 		-webkit-text-fill-color: #546350;
 		font-size: 13px;
 	}
+
 	.loft-security-card {
 		max-width: 560px;
 		padding: 22px;
@@ -1332,16 +1412,19 @@
 		background: #ffffff;
 		box-shadow: 0 8px 24px rgba(19, 34, 16, 0.04);
 	}
+
 	.loft-security-meta {
 		margin: 0 0 16px;
 		font-size: 13px;
 		color: #546350;
 		-webkit-text-fill-color: #546350;
 	}
+
 	.loft-security-meta strong {
 		color: #132210;
 		-webkit-text-fill-color: #132210;
 	}
+
 	.loft-order-card {
 		width: 100%;
 		display: flex;
@@ -1354,24 +1437,28 @@
 		box-shadow: 0 8px 24px rgba(19, 34, 16, 0.04);
 		min-width: 0;
 	}
+
 	.loft-order-head {
 		display: flex;
 		align-items: flex-start;
 		justify-content: space-between;
 		gap: 12px;
 	}
+
 	.loft-order-title-row {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
 	}
+
 	.loft-order-num {
 		font-size: 15px;
 		font-weight: 600;
 		color: #132210;
 		-webkit-text-fill-color: #132210;
 	}
+
 	.loft-date-chip {
 		display: inline-flex;
 		align-items: center;
@@ -1383,12 +1470,14 @@
 		color: #4a5c45;
 		-webkit-text-fill-color: #4a5c45;
 	}
+
 	.loft-order-sub {
 		margin: 4px 0 0;
 		font-size: 12px;
 		color: #63725f;
 		-webkit-text-fill-color: #63725f;
 	}
+
 	.loft-status {
 		display: inline-flex;
 		align-items: center;
@@ -1403,6 +1492,7 @@
 		color: #1f5c14;
 		-webkit-text-fill-color: #1f5c14;
 	}
+
 	.loft-order-items {
 		display: flex;
 		flex-direction: column;
@@ -1410,12 +1500,14 @@
 		padding-top: 14px;
 		border-top: 1px solid #e8eee4;
 	}
+
 	.loft-item-row {
 		display: flex;
 		align-items: center;
 		gap: 14px;
 		min-width: 0;
 	}
+
 	.loft-thumb {
 		width: 48px;
 		height: 48px;
@@ -1426,18 +1518,21 @@
 		object-fit: cover;
 		display: block;
 	}
+
 	.loft-thumb.fallback {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
 		font-size: 18px;
 	}
+
 	.loft-item-title {
 		font-size: 13.5px;
 		font-weight: 600;
 		color: #132210;
 		-webkit-text-fill-color: #132210;
 	}
+
 	.loft-item-meta {
 		display: flex;
 		flex-wrap: wrap;
@@ -1447,6 +1542,7 @@
 		color: #63725f;
 		-webkit-text-fill-color: #63725f;
 	}
+
 	.loft-order-footer {
 		display: flex;
 		flex-wrap: wrap;
@@ -1455,6 +1551,7 @@
 		gap: 10px;
 		padding-top: 4px;
 	}
+
 	.loft-pill-btn {
 		display: inline-flex;
 		align-items: center;
@@ -1468,10 +1565,12 @@
 		font-weight: 600;
 		cursor: pointer;
 	}
+
 	.loft-pill-btn:hover {
 		background: #e7f7dc;
 		border-color: #9fe870;
 	}
+
 	.loft-wa-pill {
 		display: inline-flex;
 		align-items: center;
@@ -1484,9 +1583,11 @@
 		font-weight: 600;
 		text-decoration: none;
 	}
+
 	.loft-wa-pill:hover {
 		background: #e7f7dc;
 	}
+
 	.loft-order-drawer {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
@@ -1498,13 +1599,16 @@
 		color: #546350;
 		-webkit-text-fill-color: #546350;
 	}
+
 	.loft-order-drawer strong {
 		color: #132210;
 		-webkit-text-fill-color: #132210;
 	}
+
 	.loft-drawer-span {
 		grid-column: 1 / -1;
 	}
+
 	.loft-lang-btn {
 		width: 100%;
 		display: flex;
@@ -1520,17 +1624,20 @@
 		font-weight: 600;
 		cursor: pointer;
 	}
+
 	.loft-lang-btn.is-active {
 		border-color: #1f4d18;
 		background: #e7f7dc;
 		color: #16330a;
 		-webkit-text-fill-color: #16330a;
 	}
+
 	.geo {
 		position: absolute;
 		pointer-events: none;
 		background: #33691e;
 	}
+
 	.geo-tl { top: -32px; left: -32px; width: 112px; height: 112px; border-radius: 9999px; opacity: 0.7; }
 	.geo-ml { top: 108px; left: -40px; width: 96px; height: 96px; border-radius: 9999px; opacity: 0.55; }
 	.geo-mid { top: 32px; right: 64px; width: 56px; height: 56px; border-top-left-radius: 9999px; opacity: 0.65; }

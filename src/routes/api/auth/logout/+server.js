@@ -12,8 +12,8 @@ export async function POST({ cookies }) {
 		try {
 			const sql = getSql();
 			await sql`DELETE FROM sessions WHERE token_hash = ${sha256(rawToken)}`;
-		} catch {
-			// Still clear cookie
+		} catch (err) {
+			console.error('[logout POST]', err);
 		}
 	}
 	clearUserSessionCookie(cookies);
