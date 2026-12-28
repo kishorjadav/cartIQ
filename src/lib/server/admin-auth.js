@@ -47,3 +47,13 @@ export function verifyAdminToken(token) {
 		return null;
 	}
 }
+
+export function isAdminAuthed(cookiesOrEvent) {
+	const cookies = cookiesOrEvent?.cookies ?? cookiesOrEvent;
+	if (!cookies?.get) return false;
+
+	const rawToken =
+		cookies.get(ADMIN_COOKIE) ?? cookies.get('cartiq_admin');
+
+	return Boolean(rawToken && verifyAdminToken(rawToken));
+}

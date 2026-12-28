@@ -1,0 +1,592 @@
+<script>
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+
+	let { data } = $props();
+
+	let draft = $state(null);
+	let loaded = $state(false);
+	let submitting = $state(false);
+	let errorMsg = $state('');
+	let orderRef = $state('');
+
+	let shipping = $state({
+		fullName: data?.user?.full_name || '',
+		phone: data?.user?.phone || '',
+		email: data?.user?.email || '',
+		addressLine1: '',
+		city: 'Bengaluru',
+		state: 'Karnataka',
+		pincode: ''
+	});
+
+	function readDraft() {
+		try {
+			const raw =
+				sessionStorage.getItem('tol_checkout_draft') ??
+				localStorage.getItem('tol_checkout_draft');
+			if (!raw) return null;
+			const parsed = JSON.parse(raw);
+			return parsed && typeof parsed === 'object' ? parsed : null;
+		} catch {
+			return null;
+		}
+	}
+
+	function clearDraft() {
+		try {
+			sessionStorage.removeItem('tol_checkout_draft');
+			localStorage.removeItem('tol_checkout_draft');
+		} catch {
+			// Ignore storage errors
+		}
+	}
+
+	const items = $derived(Array.isArray(draft?.items) ? draft.items : []);
+	const itemsCount = $derived(
+		items.reduce((sum, item) => {
+			const qty = Number(item?.qty ?? item?.quantity ?? 1);
+			return sum + (Number.isFinite(qty) && qty > 0 ? qty : 1);
+		}, 0)
+	);
+	const subtotal = $derived(
+		items.reduce((sum, item) => {
+			const price = Number(item?.price ?? item?.unitPrice ?? 0);
+			const qty = Number(item?.qty ?? item?.quantity ?? 1);
+			return sum + (Number.isFinite(price) ? price : 0) * (Number.isFinite(qty) ? qty : 1);
+		}, 0)
+	);
+
+	onMount(() => {
+		draft = readDraft();
+		if (draft?.shipping && typeof draft.shipping === 'object') {
+			shipping = {
+				...shipping,
+				...draft.shipping,
+				fullName: draft.shipping.fullName || shipping.fullName,
+				phone: draft.shipping.phone || shipping.phone,
+				email: draft.shipping.email || shipping.email
+			};
+		}
+		loaded = true;
+	});
+
+	async function handlePlaceOrder(e) {
+		e.preventDefault();
+		errorMsg = '';
+
+		const pinDigits = shipping.pincode.replace(/\D/g, '');
+		if (
+			!shipping.fullName.trim() ||
+			!shipping.phone.trim() ||
+			!shipping.addressLine1.trim() ||
+			pinDigits.length !== 6
+		) {
+			errorMsg = 'Please enter your name, phone, address, and a valid 6-digit PIN code.';
+			return;
+		}
+
+		const generatedRef = `TOM-${Date.now().toString().slice(-6)}`;
+		const itemsSummary = items
+			.map((it) => {
+				const title = it?.title || it?.name || 'Photo frame';
+				const size = it?.size ? ` (${it.size})` : '';
+				const qty = Number(it?.qty ?? it?.quantity ?? 1);
+				return `${title}${size} x${qty}`;
+			})
+			.join(', ');
+
+		const addressSummary = [
+			shipping.addressLine1.trim(),
+			shipping.city.trim(),
+			shipping.state.trim(),
+			pinDigits
+		]
+			.filter(Boolean)
+			.join(', ');
+
+		submitting = true;
+		try {
+			const res = await fetch('/api/orders', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({
+					order_number: generatedRef,
+					customer_name: shipping.fullName.trim(),
+					customer_email: shipping.email.trim() || null,
+					customer_phone: shipping.phone.trim() || null,
+					total_amount: subtotal,
+					currency: 'INR',
+					items_count: Math.max(itemsCount, 1),
+					notes: [
+						`Address: ${addressSummary}`,
+						itemsSummary ? `Items: ${itemsSummary}` : '',
+						`WhatsApp 9008527266 video link pending`
+					]
+						.filter(Boolean)
+						.join(' | ')
+				})
+			});
+
+			const payload = await res.json().catch(() => ({}));
+			if (!res.ok || !payload?.ok) {
+				errorMsg = payload?.message || 'Could not save order to database.';
+				return;
+			}
+
+			orderRef = payload?.order?.order_number || generatedRef;
+			clearDraft();
+		} catch {
+			errorMsg = 'Network error while saving order. Please try again.';
+		} finally {
+			submitting = false;
+		}
+	}
+</script>
+
+<section class="checkout-page">
+	<div class="checkout-frame">
+		<div class="hero-band">
+			<div class="top-row">
+				<p class="eyebrow">Treasure Of Memories</p>
+				<a href="/cart" class="back-link">← Cart</a>
+			</div>
+			<h1>Complete Your <span class="accent">Order</span></h1>
+			<p class="subtitle">Confirm delivery details and review your custom frame.</p>
+
+			{#if data?.user}
+				<div class="account-pill">
+					<span class="account-name">
+						Signed in: <strong>{data.user.full_name || data.user.email}</strong>
+					</span>
+					<span class="account-email">{data.user.email}</span>
+				</div>
+			{/if}
+		</div>
+
+		<div class="body-band">
+			{#if orderRef}
+				<div class="status-card ok">
+					<p class="eyebrow">Order Confirmed</p>
+					<h2>Reference #{orderRef}</h2>
+					<p class="muted">
+						Send your reference ID and video on WhatsApp (9008527266) to link playback.
+					</p>
+					<button type="button" class="cta-btn" onclick={() => goto('/')}>
+						Continue Shopping →
+					</button>
+				</div>
+			{:else if !loaded}
+				<p class="muted center">Loading your checkout draft...</p>
+			{:else if items.length === 0}
+				<div class="status-card">
+					<h2>No checkout draft found</h2>
+					<p class="muted">Add a custom frame to your cart before checking out.</p>
+					<a href="/cart" class="cta-btn link-btn">Return to Cart →</a>
+				</div>
+			{:else}
+				<form class="checkout-stack" novalidate onsubmit={handlePlaceOrder}>
+					<div class="panel">
+						<h2 class="panel-title">Delivery Details</h2>
+
+						<label class="field">
+							<span class="field-label">Full Name</span>
+							<input type="text" class="pill-input" bind:value={shipping.fullName} required />
+						</label>
+
+						<label class="field">
+							<span class="field-label">Phone Number</span>
+							<input type="tel" class="pill-input" bind:value={shipping.phone} required />
+						</label>
+
+						<label class="field">
+							<span class="field-label">Email</span>
+							<input type="email" class="pill-input" bind:value={shipping.email} required />
+						</label>
+
+						<label class="field">
+							<span class="field-label">Address</span>
+							<input
+								type="text"
+								class="pill-input"
+								placeholder="House / Street / Locality"
+								bind:value={shipping.addressLine1}
+								required
+							/>
+						</label>
+
+						<div class="two-col">
+							<label class="field">
+								<span class="field-label">City</span>
+								<input type="text" class="pill-input" bind:value={shipping.city} required />
+							</label>
+							<label class="field">
+								<span class="field-label">PIN Code</span>
+								<input
+									type="text"
+									inputmode="numeric"
+									maxlength="6"
+									placeholder="560071"
+									class="pill-input"
+									bind:value={shipping.pincode}
+									required
+								/>
+							</label>
+						</div>
+					</div>
+
+					<div class="panel">
+						<h2 class="panel-title">Order Summary</h2>
+
+						<ul class="item-list">
+							{#each items as item, idx (item?.id ?? idx)}
+								<li class="item-row">
+									{#if item?.preview || item?.image}
+										<img
+											src={item.preview || item.image}
+											alt={item?.title || 'Custom frame'}
+											class="thumb"
+										/>
+									{/if}
+									<div class="item-meta">
+										<div class="item-title">{item?.title || 'Photo frame'}</div>
+										<div class="item-sub">
+											{item?.size ? `${item.size} · ` : ''}Qty: {item?.qty ?? item?.quantity ?? 1}
+										</div>
+									</div>
+									<div class="item-price">
+										₹{(
+											Number(item?.price ?? item?.unitPrice ?? 0) *
+											Number(item?.qty ?? item?.quantity ?? 1)
+										).toLocaleString('en-IN')}
+									</div>
+								</li>
+							{/each}
+						</ul>
+
+						<div class="summary-divider"></div>
+
+						<div class="total-row">
+							<span class="total-label">Subtotal</span>
+							<strong class="total-value">₹{subtotal.toLocaleString('en-IN')}</strong>
+						</div>
+
+						{#if errorMsg}
+							<div class="err-banner">{errorMsg}</div>
+						{/if}
+
+						<button type="submit" class="cta-btn" disabled={submitting}>
+							<span>{submitting ? 'Processing...' : 'Complete Order'}</span>
+							<span aria-hidden="true">→</span>
+						</button>
+					</div>
+				</form>
+			{/if}
+		</div>
+	</div>
+</section>
+
+<style>
+	.checkout-page {
+		min-height: calc(100vh - 64px);
+		padding: 20px 14px 96px;
+		background:
+			radial-gradient(circle at 20% 8%, rgba(247, 206, 202, 0.75), transparent 45%),
+			radial-gradient(circle at 85% 90%, rgba(244, 214, 208, 0.65), transparent 45%),
+			#f7f3ee;
+		display: flex;
+		justify-content: center;
+		align-items: flex-start;
+		box-sizing: border-box;
+	}
+
+	.checkout-frame {
+		width: 100%;
+		max-width: 440px;
+		border-radius: 36px;
+		background: #ffffff;
+		border: 5px solid #ffffff;
+		box-shadow:
+			0 24px 56px -22px rgba(28, 30, 27, 0.24),
+			0 0 0 1px rgba(28, 30, 27, 0.08);
+		overflow: hidden;
+		box-sizing: border-box;
+	}
+
+	.hero-band {
+		padding: 20px 20px 16px;
+		background: linear-gradient(180deg, #fce8e5 0%, #fff6f4 100%);
+		border-bottom: 1px solid rgba(225, 38, 17, 0.08);
+	}
+
+	.top-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+
+	.eyebrow {
+		margin: 0;
+		font-size: 10px;
+		font-weight: 700;
+		letter-spacing: 0.18em;
+		text-transform: uppercase;
+		color: #c82514;
+	}
+
+	.back-link {
+		font-size: 12px;
+		font-weight: 700;
+		color: #c82514;
+		text-decoration: none;
+	}
+
+	h1 {
+		margin: 6px 0 0;
+		font-family: Georgia, 'Times New Roman', serif;
+		font-size: 28px;
+		line-height: 1.15;
+		color: #1c1e1b;
+	}
+
+	.accent {
+		color: #e12611;
+	}
+
+	.subtitle {
+		margin: 6px 0 0;
+		font-size: 12.5px;
+		color: #4b4d48;
+	}
+
+	.account-pill {
+		margin-top: 12px;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 6px;
+		padding: 9px 12px;
+		border-radius: 14px;
+		background: #ffffff;
+		border: 1px solid rgba(225, 38, 17, 0.14);
+		font-size: 12px;
+	}
+
+	.account-name,
+	.account-name strong {
+		color: #1c1e1b;
+	}
+
+	.account-email {
+		color: #5c5e58;
+		font-size: 11.5px;
+	}
+
+	.body-band {
+		padding: 16px;
+	}
+
+	.checkout-stack {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+
+	.panel {
+		padding: 16px;
+		border-radius: 22px;
+		background: #faf8f6;
+		border: 1px solid rgba(28, 30, 27, 0.08);
+		display: flex;
+		flex-direction: column;
+		gap: 11px;
+		min-width: 0;
+	}
+
+	.panel-title {
+		margin: 0 0 2px;
+		font-size: 14px;
+		font-weight: 700;
+		color: #1c1e1b;
+	}
+
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+		min-width: 0;
+	}
+
+	.field-label {
+		font-size: 12px;
+		font-weight: 600;
+		color: #1c1e1b;
+	}
+
+	.pill-input {
+		width: 100%;
+		min-width: 0;
+		max-width: 100%;
+		box-sizing: border-box;
+		padding: 11px 14px;
+		border-radius: 15px;
+		border: 1px solid rgba(28, 30, 27, 0.14);
+		background: #ffffff;
+		font-size: 13.5px;
+		color: #1c1e1b;
+		outline: none;
+	}
+
+	.pill-input:focus {
+		border-color: #e12611;
+		box-shadow: 0 0 0 3px rgba(225, 38, 17, 0.1);
+	}
+
+	.two-col {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		gap: 10px;
+		min-width: 0;
+	}
+
+	.item-list {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+
+	.item-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 10px;
+		border-radius: 16px;
+		background: #ffffff;
+		border: 1px solid rgba(28, 30, 27, 0.06);
+		min-width: 0;
+	}
+
+	.thumb {
+		width: 50px;
+		height: 50px;
+		flex-shrink: 0;
+		object-fit: cover;
+		border-radius: 12px;
+	}
+
+	.item-meta {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.item-title {
+		font-size: 13.5px;
+		font-weight: 700;
+		color: #1c1e1b;
+	}
+
+	.item-sub {
+		font-size: 12px;
+		color: #5c5e58;
+		margin-top: 2px;
+	}
+
+	.item-price {
+		font-size: 13.5px;
+		font-weight: 700;
+		color: #1c1e1b;
+		white-space: nowrap;
+	}
+
+	.summary-divider {
+		height: 1px;
+		background: rgba(28, 30, 27, 0.1);
+		margin: 2px 0;
+	}
+
+	.total-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 2px 2px;
+	}
+
+	.total-label {
+		font-size: 14px;
+		font-weight: 600;
+		color: #1c1e1b;
+	}
+
+	.total-value {
+		font-size: 17px;
+		font-weight: 800;
+		color: #1c1e1b;
+	}
+
+	.err-banner {
+		padding: 10px 12px;
+		border-radius: 14px;
+		background: #fef2f2;
+		border: 1px solid rgba(220, 38, 38, 0.25);
+		color: #b91c1c;
+		font-size: 12px;
+		font-weight: 600;
+	}
+
+	.cta-btn {
+		margin-top: 2px;
+		width: 100%;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		padding: 13px 20px;
+		border: 0;
+		border-radius: 999px;
+		background: linear-gradient(90deg, #ef2b12 0%, #c81b09 100%);
+		color: #ffffff;
+		font-size: 14px;
+		font-weight: 700;
+		cursor: pointer;
+		box-shadow: 0 12px 24px -8px rgba(225, 38, 17, 0.6);
+		box-sizing: border-box;
+	}
+
+	.cta-btn:disabled {
+		opacity: 0.65;
+	}
+
+	.link-btn {
+		text-decoration: none;
+		margin-top: 12px;
+	}
+
+	.status-card {
+		text-align: center;
+		padding: 24px 14px;
+		border-radius: 20px;
+		background: #faf8f6;
+	}
+
+	.status-card h2 {
+		margin: 6px 0;
+		font-size: 18px;
+		color: #1c1e1b;
+	}
+
+	.muted {
+		color: #5c5e58;
+		font-size: 12.5px;
+		margin: 0;
+	}
+
+	.center {
+		text-align: center;
+		padding: 24px 0;
+	}
+</style>

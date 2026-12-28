@@ -24,8 +24,8 @@
 			expandable: true,
 			children: [{ label: 'Product Categories', href: '/admin/product-categories' }]
 		},
-		{ id: 'campaigns', label: 'Campaigns', href: '/admin/campaigns' },
-		{ id: 'performance', label: 'Performance', href: '/admin/performance' },
+		{ id: 'user', label: 'Users', href: '/admin/users' },
+		{ id: 'orders', label: 'Order Mang.', href: '/admin/order-management' },
 		{ id: 'history', label: 'History', href: '/admin/history' }
 	];
 
@@ -163,12 +163,12 @@
 			<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
 			<path d="m12 12 8-4.5M12 12v9M12 12 4 7.5" />
 		</svg>
-	{:else if id === 'campaigns'}
+	{:else if id === 'user'}
 		<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
 			<path d="M3 11l18-5v12L3 13v-2z" />
 			<path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
 		</svg>
-	{:else if id === 'performance'}
+	{:else if id === 'orders'}
 		<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
 			<path d="M3 3v18h18" />
 			<path d="m19 9-5 5-4-4-3 3" />

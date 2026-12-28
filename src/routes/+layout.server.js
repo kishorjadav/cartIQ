@@ -1,8 +1,7 @@
-import { isAdminAuthed } from '$lib/server/auth.js';
-
-export function load({ cookies, locals }) {
+export function load({ locals }) {
 	return {
-		isAdmin: isAdminAuthed(cookies),
+		user: locals.user ?? null,
+		isAdmin: Boolean(locals.isAdmin),
 		region: locals.region ?? 'IN',
 		regionSource: locals.regionSource ?? 'default'
 	};
