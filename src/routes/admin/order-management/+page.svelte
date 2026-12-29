@@ -104,6 +104,8 @@
 		return {
 			...prev,
 			...next,
+			items: next.items ?? prev.items ?? [],
+			shipping_address: next.shipping_address ?? prev.shipping_address ?? '',
 			vendor_id: next.vendor_id ?? prev.vendor_id ?? null,
 			vendor_name: next.vendor_name ?? prev.vendor_name ?? null,
 			external_order_id: next.external_order_id ?? prev.external_order_id ?? null,
@@ -370,6 +372,7 @@
 						<tr>
 							<th>Order</th>
 							<th>Customer</th>
+							<th>Items</th>
 							<th>Vendor / Courier</th>
 							<th>Total</th>
 							<th>Payment</th>
@@ -380,7 +383,7 @@
 					<tbody>
 						{#if orders.length === 0}
 							<tr>
-								<td colspan="7" class="empty-cell">No matching orders found.</td>
+								<td colspan="8" class="empty-cell">No matching orders found.</td>
 							</tr>
 						{:else}
 							{#each orders as order (order.id)}
@@ -399,6 +402,34 @@
 									<td>
 										<div class="customer-name">{order.customer_name || '—'}</div>
 										<div class="muted-sub">{order.customer_email || order.customer_phone || ''}</div>
+									</td>
+									<td>
+										{#if order.items?.length}
+											<div class="order-items">
+												{#each order.items.slice(0, 2) as item, i (item.sku || item.title || i)}
+													<div class="order-item-row">
+														{#if item.image_url}
+															<img src={item.image_url} alt={item.title} class="item-thumb" />
+														{/if}
+														<div class="min-w-0">
+															<div class="customer-name">{item.title} ×{item.quantity}</div>
+															{#if item.spec || item.sku}
+																<div class="muted-sub">
+																	{[item.spec, item.sku ? `SKU: ${item.sku}` : '']
+																		.filter(Boolean)
+																		.join(' · ')}
+																</div>
+															{/if}
+														</div>
+													</div>
+												{/each}
+												{#if order.items.length > 2}
+													<div class="muted-sub">+{order.items.length - 2} more</div>
+												{/if}
+											</div>
+										{:else}
+											<span class="muted-sub">{order.items_count || 1} item(s)</span>
+										{/if}
 									</td>
 									<td>
 										<div class="customer-name">{order.vendor_name || '—'}</div>
@@ -640,6 +671,40 @@
 							bind:value={editForm.sourceUrl}
 						/>
 					</label>
+				</div>
+
+				<div class="modal-section">
+					<div class="section-head">
+						<span class="section-kicker">Ordered Items & Delivery</span>
+					</div>
+
+					{#if activeOrder.shipping_address}
+						<div class="muted-sub wrap-text">
+							<strong>Address:</strong> {activeOrder.shipping_address}
+						</div>
+					{/if}
+
+					{#if activeOrder.items?.length}
+						<div class="order-items">
+							{#each activeOrder.items as item, i (item.sku || item.title || i)}
+								<div class="order-item-row">
+									{#if item.image_url}
+										<img src={item.image_url} alt={item.title} class="item-thumb" />
+									{/if}
+									<div class="min-w-0">
+										<div class="customer-name">{item.title} ×{item.quantity}</div>
+										{#if item.spec || item.sku}
+											<div class="muted-sub">
+												{[item.spec, item.sku ? `SKU: ${item.sku}` : ''].filter(Boolean).join(' · ')}
+											</div>
+										{/if}
+									</div>
+								</div>
+							{/each}
+						</div>
+					{:else}
+						<div class="muted-sub">No structured items found in notes.</div>
+					{/if}
 				</div>
 
 				<div class="modal-section">
@@ -945,7 +1010,7 @@
 
 	table {
 		width: 100%;
-		min-width: 740px;
+		min-width: 840px;
 		border-collapse: collapse;
 		font-size: 13.5px;
 	}
@@ -988,6 +1053,31 @@
 		font-size: 12px;
 		color: #5c5e58;
 		white-space: nowrap;
+	}
+
+	.wrap-text {
+		white-space: normal;
+	}
+
+	.order-items {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.order-item-row {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.item-thumb {
+		width: 36px;
+		height: 36px;
+		border-radius: 8px;
+		object-fit: cover;
+		flex-shrink: 0;
+		border: 1px solid rgba(28, 30, 27, 0.08);
 	}
 
 	.empty-cell {

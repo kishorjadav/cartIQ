@@ -22,7 +22,19 @@ export async function POST({ request, locals }) {
 	);
 	const currency = String(body.currency ?? 'INR').trim() || 'INR';
 	const orderNumber = String(body.order_number ?? '').trim() || generateOrderNumber();
-	const notes = String(body.notes ?? '').trim() || null;
+
+	const rawNotes = String(body.notes ?? '').trim();
+	const fallbackAddress = String(body.shipping_address ?? '').trim();
+	const notes =
+		rawNotes ||
+		(fallbackAddress || Array.isArray(body.items)
+			? JSON.stringify({
+					address: fallbackAddress,
+					shipping: body.shipping ?? null,
+					whatsapp: '9008527266 video link pending',
+					items: Array.isArray(body.items) ? body.items : []
+				})
+			: null);
 
 	if (!customerName) {
 		return json({ ok: false, message: 'Customer name is required.' }, { status: 400 });

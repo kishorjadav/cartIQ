@@ -3,25 +3,207 @@ import { getSql } from '$lib/server/db.js';
 import { validateProfileInput } from '$lib/validation/profile.js';
 import { hashPassword, verifyPassword } from '$lib/server/password.js';
 
-const DEFAULT_ORDER_IMAGE = '/images/acrylic-frame-default.jpg';
+function isSafeImageUrl(val) {
+	if (typeof val !== 'string') return false;
+	const s = val.trim();
+	return /^(https?:\/\/|\/)/.test(s);
+}
 
-function extractImageFromNotes(notes) {
-	if (!notes || typeof notes !== 'string') return '';
-	const trimmed = notes.trim();
-	if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-		try {
-			const parsed = JSON.parse(trimmed);
-			if (Array.isArray(parsed)) {
-				const first = parsed[0];
-				return first?.image || first?.image_url || first?.thumbnail || '';
-			}
-			return parsed?.image || parsed?.image_url || parsed?.thumbnail || '';
-		} catch {
-			return '';
+function extractFirstUrlFromMedia(primary, gallery) {
+	if (typeof primary === 'string' && isSafeImageUrl(primary)) {
+		return primary.trim();
+	}
+
+	const rawGallery = Array.isArray(gallery)
+		? gallery
+		: typeof gallery === 'string' && gallery.trim()
+			? (() => {
+					try {
+						return JSON.parse(gallery);
+					} catch {
+						return gallery.split(/[\s,]+/);
+					}
+				})()
+			: [];
+
+	for (const entry of rawGallery) {
+		if (typeof entry === 'string' && isSafeImageUrl(entry)) {
+			return entry.trim();
+		}
+		if (entry && typeof entry === 'object') {
+			const candidate = entry.url || entry.image_url || entry.thumbnail_url || entry.src || '';
+			if (isSafeImageUrl(candidate)) return candidate.trim();
 		}
 	}
-	const match = trimmed.match(/https?:\/\/\S+\.(?:png|jpe?g|webp|gif)(?:\?\S*)?/i);
-	return match ? match[0] : '';
+
+	return '';
+}
+
+function parsePipeNotesItems(notes) {
+	if (!notes || typeof notes !== 'string') return [];
+	const match = notes.match(/(?:^|\|)\s*Items:\s*(.+?)(?=\s*\|\s*|$)/i);
+	if (!match?.[1]) return [];
+
+	return match[1]
+		.split(/\s*,\s*(?=(?:[^()]*\([^()]*\))*[^()]*$)/)
+		.map((chunk) => chunk.trim())
+		.filter(Boolean)
+		.map((chunk) => {
+			const qtyMatch = chunk.match(/\s+x(\d+)\s*$/i);
+			const quantity = qtyMatch ? Number(qtyMatch[1]) || 1 : 1;
+			const withoutQty = qtyMatch ? chunk.slice(0, qtyMatch.index).trim() : chunk;
+
+			const sizeMatch = withoutQty.match(/\(([^)]+)\)\s*$/);
+			const size = sizeMatch ? sizeMatch[1].trim() : '';
+			const title = (sizeMatch ? withoutQty.slice(0, sizeMatch.index) : withoutQty).trim();
+
+			return {
+				title: title || withoutQty,
+				size,
+				quantity
+			};
+		});
+}
+
+function formatShippingObj(shipping) {
+	if (!shipping || typeof shipping !== 'object') return '';
+	const line1 = String(
+		shipping.address || shipping.addressLine1 || shipping.address_line1 || ''
+	).trim();
+	const city = String(shipping.city || '').trim();
+	const state = String(shipping.state || '').trim();
+	const pincode = String(shipping.pincode || shipping.pin_code || '').trim();
+
+	const locality = [city, state].filter(Boolean).join(', ');
+	const localityWithPin =
+		locality && pincode ? `${locality} - ${pincode}` : locality || pincode;
+
+	return [line1, localityWithPin].filter(Boolean).join(', ');
+}
+
+function parsePipeNotesAddress(notes) {
+	if (!notes || typeof notes !== 'string') return '';
+	const match = notes.match(/(?:^|\|)\s*Address:\s*(.+?)(?=\s*\|\s*|$)/i);
+	return match?.[1]?.trim() || '';
+}
+
+function parseOptionsObject(raw) {
+	if (!raw) return null;
+	if (typeof raw === 'object') return raw;
+	if (typeof raw === 'string') {
+		try {
+			const parsed = JSON.parse(raw);
+			return parsed && typeof parsed === 'object' ? parsed : null;
+		} catch {
+			return null;
+		}
+	}
+	return null;
+}
+
+function extractHintsFromOrder(order) {
+	const hints = {
+		slugs: new Set(),
+		skus: new Set(),
+		titles: new Set(),
+		images: new Set(),
+		parsedItems: [],
+		shippingAddress: '',
+		shipping: null
+	};
+
+	const notes = typeof order?.notes === 'string' ? order.notes.trim() : '';
+	const sourceUrl = typeof order?.source_url === 'string' ? order.source_url.trim() : '';
+
+	if (sourceUrl) {
+		const slugMatch = sourceUrl.match(/\/(?:product|products|p|frame|frames)\/([^/?#]+)/i);
+		if (slugMatch?.[1]) hints.slugs.add(decodeURIComponent(slugMatch[1]).toLowerCase());
+	}
+
+	if (notes) {
+		if (notes.startsWith('{') || notes.startsWith('[')) {
+			try {
+				const parsed = JSON.parse(notes);
+
+				if (parsed && !Array.isArray(parsed) && typeof parsed === 'object') {
+					if (parsed.shipping && typeof parsed.shipping === 'object') {
+						hints.shipping = parsed.shipping;
+					}
+					const explicitAddr =
+						String(parsed.address || parsed.shipping_address || '').trim() ||
+						formatShippingObj(parsed.shipping);
+					if (explicitAddr) {
+						hints.shippingAddress = explicitAddr;
+					}
+				}
+
+				const list = Array.isArray(parsed)
+					? parsed
+					: Array.isArray(parsed?.items)
+						? parsed.items
+						: parsed && typeof parsed === 'object'
+							? [parsed]
+							: [];
+
+				for (const entry of list) {
+					if (!entry || typeof entry !== 'object') continue;
+					const slug = entry.slug ? String(entry.slug).toLowerCase() : '';
+					const sku = entry.sku ? String(entry.sku).toLowerCase() : '';
+					const title = String(entry.title || entry.name || entry.product_name || '').trim();
+					const img = entry.image_url || entry.thumbnail_url || entry.image || entry.thumbnail || '';
+					const safeImg = isSafeImageUrl(img) ? img.trim() : '';
+					const quantity = Number(entry.quantity ?? entry.qty ?? 1) || 1;
+					const size = [entry.color, entry.size]
+						.filter((v) => typeof v === 'string' && v.trim())
+						.join(' / ');
+
+					if (slug) hints.slugs.add(slug);
+					if (sku) hints.skus.add(sku);
+					if (title) hints.titles.add(title);
+					if (safeImg) hints.images.add(safeImg);
+
+					hints.parsedItems.push({
+						slug,
+						sku,
+						title,
+						size,
+						quantity,
+						image_url: safeImg
+					});
+				}
+			} catch {
+				// Non-JSON notes string
+			}
+		}
+
+		if (!hints.shippingAddress) {
+			hints.shippingAddress = parsePipeNotesAddress(notes);
+		}
+
+		if (hints.parsedItems.length === 0) {
+			const pipeItems = parsePipeNotesItems(notes);
+			for (const item of pipeItems) {
+				hints.titles.add(item.title);
+				hints.parsedItems.push({
+					slug: '',
+					sku: '',
+					title: item.title,
+					size: item.size,
+					quantity: item.quantity,
+					image_url: ''
+				});
+			}
+		}
+
+		for (const m of notes.matchAll(/https?:\/\/\S+\.(?:png|jpe?g|webp|gif)(?:\?\S*)?/gi)) {
+			if (isSafeImageUrl(m[0])) hints.images.add(m[0]);
+		}
+		for (const m of notes.matchAll(/\/(?:product|products|p)\/([a-z0-9-]+)/gi)) {
+			hints.slugs.add(m[1].toLowerCase());
+		}
+	}
+
+	return hints;
 }
 
 function buildLoginRedirect(url) {
@@ -76,6 +258,8 @@ export async function load({ locals, url }) {
 				items_count,
 				tracking_number,
 				notes,
+				source_url,
+				external_order_id,
 				created_at
 			FROM orders
 			WHERE user_id = ${user.id}
@@ -84,17 +268,186 @@ export async function load({ locals, url }) {
 			LIMIT 25
 		`;
 
+		const orderHints = (orders ?? []).map((o) => ({
+			order: o,
+			hints: extractHintsFromOrder(o)
+		}));
+
+		const productRows = await sql`
+			SELECT
+				id,
+				title,
+				slug,
+				sku,
+				thumbnail_url,
+				gallery
+			FROM "tho-category-products"
+			ORDER BY id DESC
+			LIMIT 400
+		`;
+
+		const variantRows = await sql`
+			SELECT
+				id,
+				product_id,
+				title,
+				sku,
+				options,
+				image_url,
+				gallery
+			FROM "tho-category-product-variants"
+			WHERE is_active IS DISTINCT FROM FALSE
+			ORDER BY sort_order ASC, id ASC
+			LIMIT 800
+		`;
+
+		const productById = new Map();
+		const productBySlug = new Map();
+		const productBySku = new Map();
+		const productByTitle = new Map();
+
+		for (const p of productRows ?? []) {
+			const img = extractFirstUrlFromMedia(p.thumbnail_url, p.gallery);
+			const entry = {
+				id: p.id,
+				title: String(p.title || '').trim(),
+				slug: String(p.slug || '').toLowerCase().trim(),
+				sku: String(p.sku || '').toLowerCase().trim(),
+				image_url: img
+			};
+			productById.set(p.id, entry);
+			if (entry.slug) productBySlug.set(entry.slug, entry);
+			if (entry.sku) productBySku.set(entry.sku, entry);
+			if (entry.title) productByTitle.set(entry.title.toLowerCase(), entry);
+		}
+
+		const variantBySku = new Map();
+		const variantByProductAndOption = new Map();
+
+		for (const v of variantRows ?? []) {
+			const parent = productById.get(v.product_id);
+			const vImg = extractFirstUrlFromMedia(v.image_url, v.gallery) || parent?.image_url || '';
+			const sku = String(v.sku || '').toLowerCase().trim();
+			const vTitle = String(v.title || '').toLowerCase().trim();
+
+			const vEntry = {
+				id: v.id,
+				product_id: v.product_id,
+				title: parent?.title || String(v.title || '').trim(),
+				image_url: vImg
+			};
+
+			if (sku) variantBySku.set(sku, vEntry);
+			if (parent?.id && vTitle) {
+				variantByProductAndOption.set(`${parent.id}::${vTitle}`, vEntry);
+			}
+
+			const opts = parseOptionsObject(v.options);
+			if (parent?.id && opts) {
+				for (const val of Object.values(opts)) {
+					const opt = String(val || '').toLowerCase().trim();
+					if (opt) variantByProductAndOption.set(`${parent.id}::${opt}`, vEntry);
+				}
+			}
+		}
+
+		const catalogList = [...productById.values()];
+
+		const findCatalogMatch = (rawItem) => {
+			if (rawItem.sku && variantBySku.has(rawItem.sku)) {
+				return variantBySku.get(rawItem.sku);
+			}
+			if (rawItem.sku && productBySku.has(rawItem.sku)) {
+				return productBySku.get(rawItem.sku);
+			}
+
+			const parent =
+				(rawItem.slug && productBySlug.get(rawItem.slug)) ||
+				(() => {
+					const lower = (rawItem.title || '').toLowerCase().trim();
+					if (!lower) return null;
+					if (productByTitle.has(lower)) return productByTitle.get(lower);
+					return (
+						catalogList.find((p) => {
+							const pTitle = p.title.toLowerCase();
+							return pTitle && (lower.includes(pTitle) || pTitle.includes(lower));
+						}) ?? null
+					);
+				})();
+
+			if (parent && rawItem.size) {
+				const spec = rawItem.size.toLowerCase().trim();
+				const exact = variantByProductAndOption.get(`${parent.id}::${spec}`);
+				if (exact) return exact;
+
+				for (const part of spec.split(/[\s/,|-]+/).filter(Boolean)) {
+					const partial = variantByProductAndOption.get(`${parent.id}::${part}`);
+					if (partial) return partial;
+				}
+			}
+
+			return parent;
+		};
+
+		const enrichedOrders = orderHints.map(({ order, hints }) => {
+			const fallbackImg = [...hints.images][0] ?? '';
+			const items = [];
+
+			if (hints.parsedItems.length > 0) {
+				for (const rawItem of hints.parsedItems) {
+					const matched = findCatalogMatch(rawItem);
+					const resolvedImg =
+						rawItem.image_url ||
+						(isSafeImageUrl(matched?.image_url) ? matched.image_url : '') ||
+						fallbackImg;
+
+					items.push({
+						id: matched?.id ?? null,
+						title: matched?.title || rawItem.title || 'Ordered Product',
+						size: rawItem.size || '',
+						quantity: rawItem.quantity || 1,
+						image_url: resolvedImg
+					});
+				}
+			} else if (hints.slugs.size > 0) {
+				for (const slug of hints.slugs) {
+					const matched = productBySlug.get(slug);
+					if (matched) {
+						items.push({
+							id: matched.id,
+							title: matched.title,
+							size: '',
+							quantity: Number(order.items_count) || 1,
+							image_url: isSafeImageUrl(matched.image_url) ? matched.image_url : fallbackImg
+						});
+					}
+				}
+			} else if (fallbackImg) {
+				items.push({
+					id: null,
+					title: 'Ordered Product',
+					size: '',
+					quantity: Number(order.items_count) || 1,
+					image_url: fallbackImg
+				});
+			}
+
+			const shippingAddress = hints.shippingAddress || '';
+
+			return {
+				...order,
+				shipping_address: shippingAddress,
+				shipping: hints.shipping,
+				items,
+				image_url: items[0]?.image_url || '',
+				total_amount: Number(order.total_amount ?? 0),
+				created_at: order.created_at ? new Date(order.created_at).toISOString() : null
+			};
+		});
+
 		return {
 			user,
-			orders: (orders ?? []).map((o) => {
-				const notesImage = extractImageFromNotes(o.notes);
-				return {
-					...o,
-					image_url: notesImage || DEFAULT_ORDER_IMAGE,
-					total_amount: Number(o.total_amount ?? 0),
-					created_at: o.created_at ? new Date(o.created_at).toISOString() : null
-				};
-			}),
+			orders: enrichedOrders,
 			catalogImages: {},
 			loadError: ''
 		};
@@ -251,7 +604,8 @@ export const actions = {
 				});
 			}
 
-			if (!verifyPassword(currentPassword, dbUser.password_hash)) {
+			const valid = await verifyPassword(currentPassword, dbUser.password_hash);
+			if (!valid) {
 				return fail(400, {
 					passwordSuccess: false,
 					passwordMessage: 'Current password is incorrect.',
@@ -261,7 +615,7 @@ export const actions = {
 				});
 			}
 
-			const nextHash = hashPassword(newPassword);
+			const nextHash = await hashPassword(newPassword);
 			await sql`
 				UPDATE users
 				SET password_hash = ${nextHash}, updated_at = NOW()

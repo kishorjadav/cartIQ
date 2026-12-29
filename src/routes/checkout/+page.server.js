@@ -6,14 +6,41 @@ function generateOrderNumber() {
 	return `TOM-${rand}`;
 }
 
-export function load({ locals, url }) {
+export async function load({ locals, url }) {
 	if (!locals.user) {
 		const next = encodeURIComponent(url.pathname + url.search);
 		throw redirect(302, `/login?next=${next}`);
 	}
 
+	let user = locals.user;
+
+	try {
+		const sql = getSql();
+		const [freshUser] = await sql`
+			SELECT
+				id,
+				email,
+				full_name,
+				phone,
+				address,
+				landmark,
+				city,
+				state,
+				pincode,
+				whatsapp_opt_in
+			FROM users
+			WHERE id = ${locals.user.id}
+			LIMIT 1
+		`;
+		if (freshUser) {
+			user = { ...locals.user, ...freshUser };
+		}
+	} catch (err) {
+		console.error('[checkout load user]', err);
+	}
+
 	return {
-		user: locals.user
+		user
 	};
 }
 
@@ -34,6 +61,7 @@ export const actions = {
 		const customerPhone = String(formData.get('customer_phone') ?? '').trim() || null;
 		const address = String(formData.get('address') ?? '').trim();
 		const city = String(formData.get('city') ?? '').trim();
+		const state = String(formData.get('state') ?? '').trim();
 		const pinCode = String(formData.get('pin_code') ?? '').trim();
 
 		const totalAmount = Math.max(Number(formData.get('total_amount') ?? 0) || 0, 0);
@@ -46,31 +74,35 @@ export const actions = {
 			String(formData.get('order_number') ?? '').trim() || generateOrderNumber();
 
 		const rawItems = String(formData.get('items_json') ?? '').trim();
-		let itemsSummary = '';
+		let parsedItems = [];
 		if (rawItems) {
 			try {
 				const parsed = JSON.parse(rawItems);
 				if (Array.isArray(parsed)) {
-					itemsSummary = parsed
-						.map(
-							(it) =>
-								`${it.title || it.name || 'Item'} (${it.size || it.variant || 'default'}) x${it.qty || it.quantity || 1}`
-						)
-						.join(', ');
+					parsedItems = parsed.map((it) => ({
+						id: it?.product_id ?? it?.id ?? null,
+						variant_id: it?.variant_id ?? null,
+						slug: String(it?.slug ?? '').trim(),
+						sku: String(it?.sku ?? it?.variant_sku ?? '').trim(),
+						title: String(it?.title ?? it?.name ?? 'Item').trim(),
+						color: String(it?.color ?? it?.variant_title ?? '').trim(),
+						size: String(it?.size ?? '').trim(),
+						variant: String(it?.variant ?? '').trim(),
+						quantity: Math.max(Number(it?.qty ?? it?.quantity ?? 1) || 1, 1),
+						image_url: String(it?.image_url ?? it?.preview ?? it?.image ?? '').trim()
+					}));
 				}
 			} catch {
-				itemsSummary = rawItems.slice(0, 240);
+				parsedItems = [];
 			}
 		}
 
-		const shippingAddress = [address, city, pinCode].filter(Boolean).join(', ');
-		const notes = [
-			shippingAddress ? `Address: ${shippingAddress}` : '',
-			itemsSummary ? `Items: ${itemsSummary}` : '',
-			'WhatsApp 9008527266 video link pending'
-		]
-			.filter(Boolean)
-			.join(' | ');
+		const shippingAddress = [address, city, state, pinCode].filter(Boolean).join(', ');
+		const notes = JSON.stringify({
+			address: shippingAddress,
+			whatsapp: '9008527266 video link pending',
+			items: parsedItems
+		});
 
 		if (!customerName) {
 			return fail(400, { message: 'Full name is required.' });

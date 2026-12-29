@@ -2,6 +2,148 @@ import { getSql } from '$lib/server/db.js';
 
 const DEFAULT_PAGE_SIZE = 10;
 
+function isSafeImageUrl(val) {
+	if (typeof val !== 'string') return false;
+	const s = val.trim();
+	return /^(https?:\/\/|\/)/.test(s);
+}
+
+function extractFirstUrlFromMedia(primary, gallery) {
+	if (typeof primary === 'string' && isSafeImageUrl(primary)) return primary.trim();
+
+	const rawGallery = Array.isArray(gallery)
+		? gallery
+		: typeof gallery === 'string' && gallery.trim()
+			? (() => {
+					try {
+						return JSON.parse(gallery);
+					} catch {
+						return gallery.split(/[\s,]+/);
+					}
+				})()
+			: [];
+
+	for (const entry of rawGallery) {
+		if (typeof entry === 'string' && isSafeImageUrl(entry)) return entry.trim();
+		if (entry && typeof entry === 'object') {
+			const candidate = entry.url || entry.image_url || entry.thumbnail_url || entry.src || '';
+			if (isSafeImageUrl(candidate)) return candidate.trim();
+		}
+	}
+	return '';
+}
+
+function parsePipeNotesItems(notes) {
+	if (!notes || typeof notes !== 'string') return [];
+	const match = notes.match(/(?:^|\|)\s*Items:\s*(.+?)(?=\s*\|\s*|$)/i);
+	if (!match?.[1]) return [];
+
+	return match[1]
+		.split(/\s*,\s*(?=(?:[^()]*\([^()]*\))*[^()]*$)/)
+		.map((chunk) => chunk.trim())
+		.filter(Boolean)
+		.map((chunk) => {
+			const qtyMatch = chunk.match(/\s+x(\d+)\s*$/i);
+			const quantity = qtyMatch ? Number(qtyMatch[1]) || 1 : 1;
+			const withoutQty = qtyMatch ? chunk.slice(0, qtyMatch.index).trim() : chunk;
+			const sizeMatch = withoutQty.match(/\(([^)]+)\)\s*$/);
+			const variant = sizeMatch ? sizeMatch[1].trim() : '';
+			const title = (sizeMatch ? withoutQty.slice(0, sizeMatch.index) : withoutQty).trim();
+
+			return {
+				title: title || withoutQty,
+				color: '',
+				size: '',
+				variant,
+				sku: '',
+				slug: '',
+				quantity,
+				image_url: ''
+			};
+		});
+}
+
+function parsePipeNotesAddress(notes) {
+	if (!notes || typeof notes !== 'string') return '';
+	const match = notes.match(/(?:^|\|)\s*Address:\s*(.+?)(?=\s*\|\s*|$)/i);
+	return match?.[1]?.trim() || '';
+}
+
+function formatShippingObj(shipping) {
+	if (!shipping || typeof shipping !== 'object') return '';
+	const line1 = String(
+		shipping.address || shipping.addressLine1 || shipping.address_line1 || ''
+	).trim();
+	const city = String(shipping.city || '').trim();
+	const state = String(shipping.state || '').trim();
+	const pincode = String(shipping.pincode || shipping.pin_code || '').trim();
+	const locality = [city, state].filter(Boolean).join(', ');
+	const withPin = locality && pincode ? `${locality} - ${pincode}` : locality || pincode;
+	return [line1, withPin].filter(Boolean).join(', ');
+}
+
+function parseOrderNotes(notes, fallbackItemsCount = 1) {
+	const raw = typeof notes === 'string' ? notes.trim() : '';
+	let parsedItems = [];
+	let shippingAddress = '';
+	let shipping = null;
+
+	if (raw.startsWith('{') || raw.startsWith('[')) {
+		try {
+			const parsed = JSON.parse(raw);
+			if (parsed && !Array.isArray(parsed) && typeof parsed === 'object') {
+				if (parsed.shipping && typeof parsed.shipping === 'object') {
+					shipping = parsed.shipping;
+				}
+				shippingAddress =
+					String(parsed.address || parsed.shipping_address || '').trim() ||
+					formatShippingObj(parsed.shipping);
+			}
+
+			const list = Array.isArray(parsed)
+				? parsed
+				: Array.isArray(parsed?.items)
+					? parsed.items
+					: [];
+
+			for (const entry of list) {
+				if (!entry || typeof entry !== 'object') continue;
+				const img =
+					entry.image_url || entry.thumbnail_url || entry.image || entry.thumbnail || '';
+				parsedItems.push({
+					title: String(entry.title || entry.name || entry.product_name || 'Ordered Product').trim(),
+					color: String(entry.color || '').trim(),
+					size: String(entry.size || '').trim(),
+					variant: String(entry.variant || '').trim(),
+					sku: String(entry.sku || '').trim(),
+					slug: String(entry.slug || '').toLowerCase().trim(),
+					quantity: Math.max(Number(entry.quantity ?? entry.qty ?? 1) || 1, 1),
+					image_url: isSafeImageUrl(img) ? img.trim() : ''
+				});
+			}
+		} catch {
+			// Fallback to pipe format
+		}
+	}
+
+	if (!shippingAddress) {
+		shippingAddress = parsePipeNotesAddress(raw);
+	}
+	if (parsedItems.length === 0) {
+		parsedItems = parsePipeNotesItems(raw);
+	}
+
+	return {
+		items: parsedItems,
+		shippingAddress,
+		shipping,
+		itemsCount:
+			parsedItems.length > 0
+				? parsedItems.reduce((s, it) => s + it.quantity, 0)
+				: Math.max(Number(fallbackItemsCount) || 1, 1)
+	};
+}
+
 export async function load({ locals, url }) {
 	const page = Math.max(Number.parseInt(url.searchParams.get('page') || '1', 10) || 1, 1);
 	const pageSize = Math.min(
@@ -31,13 +173,14 @@ export async function load({ locals, url }) {
 				OR LOWER(COALESCE(o.customer_email, '')) LIKE ${pattern}
 				OR COALESCE(o.customer_phone, '') LIKE ${pattern}
 				OR LOWER(COALESCE(v.name, '')) LIKE ${pattern}
+				OR LOWER(COALESCE(o.notes, '')) LIKE ${pattern}
 			))
 			  AND (${status === '' || status === 'all'} OR LOWER(COALESCE(o.status, '')) = ${status})
 		`;
 
 		const total = countRows?.[0]?.total ?? 0;
 
-		const [orders, statsRows, vendors] = await Promise.all([
+		const [orders, statsRows, vendors, productRows, variantRows] = await Promise.all([
 			sql`
 				SELECT
 					o.id,
@@ -69,6 +212,7 @@ export async function load({ locals, url }) {
 					OR LOWER(COALESCE(o.customer_email, '')) LIKE ${pattern}
 					OR COALESCE(o.customer_phone, '') LIKE ${pattern}
 					OR LOWER(COALESCE(v.name, '')) LIKE ${pattern}
+					OR LOWER(COALESCE(o.notes, '')) LIKE ${pattern}
 				))
 				  AND (${status === '' || status === 'all'} OR LOWER(COALESCE(o.status, '')) = ${status})
 				ORDER BY COALESCE(o.order_date, o.created_at) DESC NULLS LAST, o.id DESC
@@ -86,17 +230,88 @@ export async function load({ locals, url }) {
 				SELECT id, name, mobile, website
 				FROM vendors
 				ORDER BY name ASC
+			`,
+			sql`
+				SELECT id, title, slug, sku, thumbnail_url, gallery
+				FROM "tho-category-products"
+				ORDER BY id DESC
+				LIMIT 400
+			`,
+			sql`
+				SELECT id, product_id, title, sku, image_url, gallery
+				FROM "tho-category-product-variants"
+				WHERE is_active IS DISTINCT FROM FALSE
+				ORDER BY sort_order ASC, id ASC
+				LIMIT 800
 			`
 		]);
 
-		return {
-			orders: (orders ?? []).map((o) => ({
+		const productById = new Map();
+		const productBySlug = new Map();
+		const productBySku = new Map();
+		const productByTitle = new Map();
+
+		for (const p of productRows ?? []) {
+			const entry = {
+				id: p.id,
+				title: String(p.title || '').trim(),
+				slug: String(p.slug || '').toLowerCase().trim(),
+				sku: String(p.sku || '').toLowerCase().trim(),
+				image_url: extractFirstUrlFromMedia(p.thumbnail_url, p.gallery)
+			};
+			productById.set(p.id, entry);
+			if (entry.slug) productBySlug.set(entry.slug, entry);
+			if (entry.sku) productBySku.set(entry.sku, entry);
+			if (entry.title) productByTitle.set(entry.title.toLowerCase(), entry);
+		}
+
+		const variantBySku = new Map();
+		for (const v of variantRows ?? []) {
+			const parent = productById.get(v.product_id);
+			const sku = String(v.sku || '').toLowerCase().trim();
+			if (sku) {
+				variantBySku.set(sku, {
+					title: parent?.title || String(v.title || '').trim(),
+					image_url: extractFirstUrlFromMedia(v.image_url, v.gallery) || parent?.image_url || ''
+				});
+			}
+		}
+
+		const enrichedOrders = (orders ?? []).map((o) => {
+			const parsed = parseOrderNotes(o.notes, o.items_count);
+			const items = parsed.items.map((item) => {
+				const skuKey = item.sku.toLowerCase();
+				const matched =
+					(skuKey && variantBySku.get(skuKey)) ||
+					(skuKey && productBySku.get(skuKey)) ||
+					(item.slug && productBySlug.get(item.slug)) ||
+					productByTitle.get(item.title.toLowerCase()) ||
+					null;
+
+				const spec = [item.color || item.variant, item.size].filter(Boolean).join(' · ');
+				return {
+					...item,
+					title: matched?.title || item.title,
+					spec,
+					image_url: item.image_url || matched?.image_url || ''
+				};
+			});
+
+			return {
 				...o,
+				items,
+				shipping_address: parsed.shippingAddress,
+				shipping: parsed.shipping,
+				items_count: parsed.itemsCount,
 				total_amount: Number(o.total_amount ?? 0),
 				order_date: o.order_date ? new Date(o.order_date).toISOString() : null,
 				created_at: o.created_at ? new Date(o.created_at).toISOString() : null,
 				updated_at: o.updated_at ? new Date(o.updated_at).toISOString() : null
-			})),
+			};
+		});
+
+		return {
+			orders: enrichedOrders,
 			vendors: vendors ?? [],
 			stats: {
 				totalOrders: Number(statsRows?.[0]?.total_orders ?? 0),

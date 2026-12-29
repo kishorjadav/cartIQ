@@ -2,6 +2,7 @@
 	let { orders = [], defaultAddress = '', embedded = false, onBack = () => {} } = $props();
 
 	let openId = $state(null);
+	let brokenImgs = $state({});
 
 	function money(amount, currency = 'INR') {
 		return new Intl.NumberFormat('en-IN', {
@@ -19,16 +20,44 @@
 			: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 	}
 
-	function itemsOf(order) {
-		const raw = order?.items ?? order?.order_items ?? [];
-		if (typeof raw === 'string') {
-			try {
-				return JSON.parse(raw);
-			} catch {
-				return [];
-			}
+	function parseMaybeJson(raw) {
+		if (typeof raw !== 'string') return raw;
+		try {
+			return JSON.parse(raw);
+		} catch {
+			return null;
 		}
-		return Array.isArray(raw) ? raw : [];
+	}
+
+	function itemsOf(order) {
+		const raw = order?.items ?? order?.order_items ?? order?.line_items ?? [];
+		const parsed = parseMaybeJson(raw);
+		return Array.isArray(parsed) ? parsed : [];
+	}
+
+	function itemTitle(item) {
+		return item?.title || item?.name || item?.product_name || 'Ordered Product';
+	}
+
+	function itemImage(item) {
+		const url = item?.image_url || item?.image || item?.thumbnail || '';
+		return typeof url === 'string' && /^(https?:\/\/|\/)/.test(url.trim()) ? url.trim() : '';
+	}
+
+	function itemQty(item) {
+		return Number(item?.quantity ?? item?.qty ?? 1) || 1;
+	}
+
+	function markBroken(key) {
+		brokenImgs = { ...brokenImgs, [key]: true };
+	}
+
+	function supportHref(order, items) {
+		const summary = items.map((i) => `${itemTitle(i)} x${itemQty(i)}`).join(', ');
+		const text = summary
+			? `Help with order ${order.order_number} (${summary})`
+			: `Help with order ${order.order_number}`;
+		return `https://wa.me/919008527266?text=${encodeURIComponent(text)}`;
 	}
 </script>
 
@@ -47,7 +76,9 @@
 			‹
 		</button>
 		<h2 class="text-sm font-semibold text-[#2b2720]">My Orders</h2>
-		<span class="flex h-10 min-w-10 items-center justify-center rounded-full bg-[#faf7f2] px-2.5 text-xs font-semibold text-[#5a4d24]">
+		<span
+			class="flex h-10 min-w-10 items-center justify-center rounded-full bg-[#faf7f2] px-2.5 text-xs font-semibold text-[#5a4d24]"
+		>
 			{orders.length}
 		</span>
 	</header>
@@ -57,44 +88,82 @@
 			No orders found yet.
 		</p>
 	{:else}
-		<div class={embedded ? 'mt-5 grid grid-cols-1 gap-4 md:grid-cols-2' : 'mt-5 space-y-3'}>
-			{#each orders as order (order.id)}
+		<div class={embedded ? 'mt-5 grid grid-cols-1 gap-4 xl:grid-cols-2' : 'mt-5 space-y-3'}>
+			{#each orders as order (order.id ?? order.order_number)}
+				{@const orderKey = order.id ?? order.order_number}
 				{@const items = itemsOf(order)}
-				{@const expanded = openId === order.id}
+				{@const expanded = openId === orderKey}
 				<article class="rounded-2xl border border-[#ebe5db] bg-white p-4">
 					<div class="flex items-start justify-between gap-2">
 						<div>
-							<p class="text-sm font-semibold text-[#2b2720]">{order.order_number}</p>
+							<p class="text-sm font-bold text-[#2b2720]">{order.order_number}</p>
 							<p class="text-xs text-[#6f675b]">
 								{dateText(order.created_at)} · {money(order.total_amount, order.currency)}
 							</p>
 						</div>
-						<span class="rounded-full bg-[#faf7f2] px-2.5 py-1 text-[11px] font-semibold text-[#5a4d24] capitalize">
+						<span
+							class="rounded-full bg-[#faf7f2] px-2.5 py-1 text-[11px] font-semibold text-[#5a4d24] capitalize"
+						>
 							{order.status || 'pending'}
 						</span>
 					</div>
 
-					{#if items.length > 0}
-						<div class="mt-3 space-y-1.5">
-							{#each items as item, idx (item?.id ?? idx)}
-								<div class="flex items-center justify-between rounded-xl bg-[#faf7f2] px-3 py-2 text-xs text-[#2b2720]">
-									<span class="truncate">{item?.name || item?.title || 'Custom Frame'}</span>
-									<span class="ml-2 shrink-0 text-[#6f675b]">×{item?.qty ?? item?.quantity ?? 1}</span>
+					<div class="mt-3 space-y-2">
+						{#if items.length > 0}
+							{#each items as item, idx (item?.id ?? `${orderKey}-${idx}`)}
+								{@const imgKey = `${orderKey}-${idx}`}
+								{@const title = itemTitle(item)}
+								{@const img = itemImage(item)}
+								<div class="flex items-center gap-3 rounded-xl border border-[#ebe5db] bg-[#faf7f2] p-2">
+									{#if img && !brokenImgs[imgKey]}
+										<img
+											src={img}
+											alt={title}
+											loading="lazy"
+											onerror={() => markBroken(imgKey)}
+											class="h-12 w-12 shrink-0 rounded-lg border border-[#e5dfd4] bg-white object-cover"
+										/>
+									{:else}
+										<div
+											class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-[#e5dfd4] bg-white text-[10px] font-semibold text-[#5a4d24]"
+										>
+											FRAME
+										</div>
+									{/if}
+
+									<div class="min-w-0 flex-1">
+										<p class="truncate text-xs font-semibold text-[#2b2720]">{title}</p>
+										{#if item?.size}
+											<p class="text-[11px] text-[#6f675b]">Size: {item.size}</p>
+										{/if}
+									</div>
+
+									<span class="shrink-0 text-xs font-medium text-[#6f675b]">
+										×{itemQty(item)}
+									</span>
 								</div>
 							{/each}
-						</div>
-					{/if}
+						{:else}
+							<div
+								class="rounded-xl border border-dashed border-[#ebe5db] bg-[#faf7f2] px-3 py-2 text-xs text-[#6f675b]"
+							>
+								{order.items_count
+									? `${order.items_count} item(s) · No item snapshot in notes`
+									: 'No item snapshot returned for this order.'}
+							</div>
+						{/if}
+					</div>
 
-					<div class="mt-3 flex items-center gap-3 text-xs">
+					<div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
 						<button
 							type="button"
-							onclick={() => (openId = expanded ? null : order.id)}
+							onclick={() => (openId = expanded ? null : orderKey)}
 							class="rounded-full bg-[#faf7f2] px-3 py-1.5 font-medium text-[#2b2720]"
 						>
 							{expanded ? 'Hide details' : 'Details ›'}
 						</button>
 						<a
-							href={`https://wa.me/919008527266?text=${encodeURIComponent(`Help with order ${order.order_number}`)}`}
+							href={supportHref(order, items)}
 							target="_blank"
 							rel="noopener noreferrer"
 							class="rounded-full bg-[#f3eee5] px-3 py-1.5 font-medium text-[#5a4d24]"
@@ -105,8 +174,25 @@
 
 					{#if expanded}
 						<div class="mt-3 space-y-1 border-t border-[#ebe5db] pt-2.5 text-xs text-[#6f675b]">
-							<p>Payment: <span class="font-medium text-[#2b2720]">{order.payment_status || 'pending'}</span></p>
-							<p>Address: <span class="font-medium text-[#2b2720]">{order.shipping_address || defaultAddress || 'Saved profile'}</span></p>
+							<p>
+								Payment: <span class="font-medium text-[#2b2720]">{order.payment_status || 'pending'}</span>
+							</p>
+							{#if order.tracking_number}
+								<p>
+									Tracking: <span class="font-medium text-[#2b2720]">{order.tracking_number}</span>
+								</p>
+							{/if}
+							<p>
+								Address:
+								<span class="font-medium text-[#2b2720]">
+									{order.shipping_address || defaultAddress || 'Saved profile'}
+								</span>
+							</p>
+							<!-- {#if order.notes}
+								<p class="break-words">
+									Notes: <span class="font-medium text-[#2b2720]">{order.notes}</span>
+								</p>
+							{/if} -->
 						</div>
 					{/if}
 				</article>

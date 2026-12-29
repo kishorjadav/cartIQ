@@ -69,7 +69,7 @@
 		</div>
 	{:else}
 		<!-- ================= DESKTOP TWO-COLUMN (>= 1024px) ================= -->
-		<div class="mx-auto hidden max-w-6xl grid-cols-[340px_minmax(0,1fr)] overflow-hidden rounded-[28px] border border-[#ebe5db] bg-white shadow-[0_18px_46px_-26px_rgba(43,39,32,0.22)] lg:grid">
+		<div class="mx-auto h-[900px] hidden max-w-6xl grid-cols-[340px_minmax(0,1fr)] overflow-hidden rounded-[28px] border border-[#ebe5db] bg-white shadow-[0_18px_46px_-26px_rgba(43,39,32,0.22)] lg:grid">
 			<aside class="flex flex-col justify-between border-r border-[#ebe5db] bg-[#fcfbf8] px-6 pt-5 pb-6">
 				<div>
 					<!-- Top bar with circular buttons -->
@@ -188,55 +188,57 @@
 				</div>
 			</aside>
 
-			<main class="min-w-0 bg-white p-8 xl:p-10">
-				<!-- 3-column stat strip from reference -->
-				<div class="mb-7 grid grid-cols-3 divide-x divide-[#e5dfd4] rounded-2xl border border-[#ebe5db] bg-[#faf7f2] py-4 text-center">
-					<button type="button" onclick={() => (view = 'orders')} class="px-3">
-						<p class="text-base font-bold text-[#2b2720]">{orders.length}</p>
-						<p class="mt-0.5 text-xs text-[#6f675b]">Total Orders</p>
-					</button>
-					<button type="button" onclick={() => (view = 'orders')} class="px-3">
-						<p class="text-base font-bold text-[#2b2720]">{activeOrdersCount}</p>
-						<p class="mt-0.5 text-xs text-[#6f675b]">In Progress</p>
-					</button>
-					<button type="button" onclick={() => (view = 'profile')} class="px-3">
-						<p class="text-base font-bold text-[#2b2720]">{formatINR(totalSpend)}</p>
-						<p class="mt-0.5 text-xs text-[#6f675b]">Total Value</p>
-					</button>
-				</div>
+		<main class="flex h-full min-h-0 flex-col overflow-hidden bg-white p-8 xl:p-10">
+	<!-- Stat strip stays fixed at top of right pane -->
+	<div class="mb-7 grid shrink-0 grid-cols-2 divide-x divide-[#e5dfd4] rounded-2xl border border-[#ebe5db] bg-[#faf7f2] py-4 text-center">
+		<button type="button" onclick={() => (view = 'orders')} class="px-3">
+			<p class="text-base font-bold text-[#2b2720]">{orders.length}</p>
+			<p class="mt-0.5 text-xs text-[#6f675b]">Total Orders</p>
+		</button>
+		<button type="button" onclick={() => (view = 'orders')} class="px-3">
+			<p class="text-base font-bold text-[#2b2720]">{activeOrdersCount}</p>
+			<p class="mt-0.5 text-xs text-[#6f675b]">In Progress</p>
+		</button>
+	</div>
 
-				{#if view === 'profile'}
-					<MyProfilePage {user} {form} embedded={true} onBack={() => (view = 'menu')} />
-				{:else if view === 'orders'}
-					<MyOrdersPage {orders} defaultAddress={formattedAddress} embedded={true} onBack={() => (view = 'menu')} />
-				{:else if view === 'password'}
-					<ChangePasswordPage email={user?.email || ''} {form} embedded={true} onBack={() => (view = 'menu')} />
-				{:else}
-					<div class="rounded-2xl border border-[#ebe5db] bg-[#fcfbf8] p-6">
-						<div class="flex flex-wrap items-center justify-between gap-4">
-							<div>
-								<p class="text-xs font-semibold tracking-[0.12em] text-[#6f675b] uppercase">Delivery Destination</p>
-								<p class="mt-1 text-sm font-medium text-[#2b2720]">{formattedAddress || 'No delivery address saved yet.'}</p>
-							</div>
-							<div class="flex gap-2.5">
-								<button
-									type="button"
-									onclick={() => (view = 'profile')}
-									class="rounded-full bg-[#5a4d24] px-4 py-2 text-xs font-semibold text-white"
-								>
-									Edit Profile
-								</button>
-								<a
-									href="/checkout"
-									class="rounded-full border border-[#ebe5db] bg-white px-4 py-2 text-xs font-semibold text-[#2b2720]"
-								>
-									Checkout
-								</a>
-							</div>
-						</div>
-					</div>
-				{/if}
-			</main>
+	{#if view === 'profile'}
+		<div class="min-h-0 flex-1 overflow-y-auto pr-1">
+			<MyProfilePage {user} {form} embedded={true} onBack={() => (view = 'menu')} />
+		</div>
+	{:else if view === 'orders'}
+		<div class="orders-scroll min-h-0 flex-1 overflow-y-auto pr-1">
+			<MyOrdersPage {orders} defaultAddress={formattedAddress} embedded={true} onBack={() => (view = 'menu')} />
+		</div>
+	{:else if view === 'password'}
+		<div class="min-h-0 flex-1 overflow-y-auto pr-1">
+			<ChangePasswordPage email={user?.email || ''} {form} embedded={true} onBack={() => (view = 'menu')} />
+		</div>
+	{:else}
+		<div class="rounded-2xl border border-[#ebe5db] bg-[#fcfbf8] p-6">
+			<div class="flex flex-wrap items-center justify-between gap-4">
+				<div>
+					<p class="text-xs font-semibold tracking-[0.12em] text-[#6f675b] uppercase">Delivery Destination</p>
+					<p class="mt-1 text-sm font-medium text-[#2b2720]">{formattedAddress || 'No delivery address saved yet.'}</p>
+				</div>
+				<div class="flex gap-2.5">
+					<button
+						type="button"
+						onclick={() => (view = 'profile')}
+						class="rounded-full bg-[#5a4d24] px-4 py-2 text-xs font-semibold text-white"
+					>
+						Edit Profile
+					</button>
+					<a
+						href="/checkout"
+						class="rounded-full border border-[#ebe5db] bg-white px-4 py-2 text-xs font-semibold text-[#2b2720]"
+					>
+						Checkout
+					</a>
+				</div>
+			</div>
+		</div>
+	{/if}
+</main>
 		</div>
 
 		<!-- ================= MOBILE SHEET (< 1024px) ================= -->
@@ -248,7 +250,7 @@
 			{:else if view === 'password'}
 				<ChangePasswordPage email={user?.email || ''} {form} onBack={() => (view = 'menu')} />
 			{:else}
-				<div class="mx-auto max-w-[420px] rounded-[28px] border border-[#ebe5db] bg-white px-5 pt-5 pb-6 shadow-[0_14px_38px_-22px_rgba(43,39,32,0.22)]">
+				<div class="max-w-[420px] rounded-[28px] border border-[#ebe5db] bg-white px-5 pt-5 pb-6 shadow-[0_14px_38px_-22px_rgba(43,39,32,0.22)]">
 					<div class="flex items-center justify-between">
 						<a
 							href="/"
@@ -290,7 +292,7 @@
 						<p class="text-xs text-[#6f675b]">{user?.email || ''}</p>
 					</div>
 
-					<div class="mt-5 grid grid-cols-3 divide-x divide-[#e5dfd4] rounded-2xl bg-[#faf7f2] py-3.5 text-center">
+					<div class="mt-5 grid grid-cols-2 divide-x divide-[#e5dfd4] rounded-2xl bg-[#faf7f2] py-3.5 text-center">
 						<button type="button" onclick={() => (view = 'orders')} class="px-2">
 							<p class="text-sm font-bold text-[#2b2720]">{orders.length}</p>
 							<p class="text-[11px] text-[#6f675b]">Orders</p>
@@ -299,10 +301,10 @@
 							<p class="text-sm font-bold text-[#2b2720]">{activeOrdersCount}</p>
 							<p class="text-[11px] text-[#6f675b]">Active</p>
 						</button>
-						<button type="button" onclick={() => (view = 'profile')} class="px-2">
+						<!-- <button type="button" onclick={() => (view = 'profile')} class="px-2">
 							<p class="text-sm font-bold text-[#2b2720]">{formatINR(totalSpend)}</p>
 							<p class="text-[11px] text-[#6f675b]">Spent</p>
-						</button>
+						</button> -->
 					</div>
 
 					<div class="mt-5 space-y-1.5">
@@ -371,3 +373,30 @@
 		</div>
 	{/if}
 </div>
+
+
+<style>
+	.orders-scroll {
+	scrollbar-width: thin;
+	scrollbar-color: #d6cbb8 #faf7f2;
+	overscroll-behavior: contain;
+}
+
+.orders-scroll::-webkit-scrollbar {
+	width: 7px;
+}
+
+.orders-scroll::-webkit-scrollbar-track {
+	background: #faf7f2;
+	border-radius: 9999px;
+}
+
+.orders-scroll::-webkit-scrollbar-thumb {
+	background: #d6cbb8;
+	border-radius: 9999px;
+}
+
+.orders-scroll::-webkit-scrollbar-thumb:hover {
+	background: #5a4d24;
+}
+</style>

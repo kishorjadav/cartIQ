@@ -48,7 +48,9 @@ export async function PATCH({ params, request, locals }) {
 	const externalOrderId = cleanText(body.externalOrderId ?? body.external_order_id);
 	const sourceUrl = cleanText(body.sourceUrl ?? body.source_url);
 	const orderDate = cleanDate(body.orderDate ?? body.order_date);
-	const notes = body.notes === undefined ? null : String(body.notes ?? '').trim() || null;
+
+	const hasNotesField = Object.prototype.hasOwnProperty.call(body, 'notes') && body.notes !== undefined;
+	const nextNotes = hasNotesField ? String(body.notes ?? '').trim() || null : null;
 
 	const rawVendorId = body.vendorId ?? body.vendor_id;
 	const vendorId = cleanUuid(rawVendorId);
@@ -69,7 +71,7 @@ export async function PATCH({ params, request, locals }) {
 				source_url = ${sourceUrl},
 				shipping_agent = ${shippingAgent},
 				tracking_number = ${trackingNumber},
-				notes = ${notes},
+				notes = CASE WHEN ${hasNotesField} THEN ${nextNotes} ELSE notes END,
 				updated_at = NOW()
 			WHERE id::text = ${id} OR order_number = ${id}
 			RETURNING

@@ -10,14 +10,16 @@
 	let errorMsg = $state('');
 	let orderRef = $state('');
 
+	const u = data?.user ?? {};
+
 	let shipping = $state({
-		fullName: data?.user?.full_name || '',
-		phone: data?.user?.phone || '',
-		email: data?.user?.email || '',
-		addressLine1: '',
-		city: 'Bengaluru',
-		state: 'Karnataka',
-		pincode: ''
+		fullName: u.full_name || '',
+		phone: u.phone || '',
+		email: u.email || '',
+		addressLine1: u.address || u.delivery_address || u.address_line1 || '',
+		city: u.city || 'Bengaluru',
+		state: u.state || 'Karnataka',
+		pincode: u.pincode || u.pin_code || ''
 	});
 
 	const CART_KEYS = [
@@ -64,32 +66,66 @@
 		}
 	}
 
+	function normalizeItem(item) {
+		const qty = Math.max(Number(item?.qty ?? item?.quantity ?? 1) || 1, 1);
+		const color = String(
+			item?.color ?? item?.variant_title ?? item?.variant_name ?? item?.selectedColor ?? ''
+		).trim();
+		const size = String(item?.size ?? item?.selectedSize ?? '').trim();
+		const variant = String(item?.variant ?? '').trim();
+		const sku = String(item?.sku ?? item?.variant_sku ?? '').trim();
+		const slug = String(item?.slug ?? item?.product_slug ?? '').trim();
+		const imageUrl = String(
+			item?.image_url ?? item?.preview ?? item?.image ?? item?.thumbnail ?? ''
+		).trim();
+
+		return {
+			id: item?.product_id ?? item?.id ?? null,
+			variant_id: item?.variant_id ?? item?.variantId ?? null,
+			slug,
+			sku,
+			title: String(item?.title ?? item?.name ?? 'Photo frame').trim(),
+			color,
+			size,
+			variant,
+			qty,
+			price: Number(item?.price ?? item?.unitPrice ?? 0) || 0,
+			image_url: imageUrl
+		};
+	}
+
 	const items = $derived(Array.isArray(draft?.items) ? draft.items : []);
-	const itemsCount = $derived(
-		items.reduce((sum, item) => {
-			const qty = Number(item?.qty ?? item?.quantity ?? 1);
-			return sum + (Number.isFinite(qty) && qty > 0 ? qty : 1);
-		}, 0)
-	);
-	const subtotal = $derived(
-		items.reduce((sum, item) => {
-			const price = Number(item?.price ?? item?.unitPrice ?? 0);
-			const qty = Number(item?.qty ?? item?.quantity ?? 1);
-			return sum + (Number.isFinite(price) ? price : 0) * (Number.isFinite(qty) ? qty : 1);
-		}, 0)
-	);
+	const normalizedItems = $derived(items.map(normalizeItem));
+	const itemsCount = $derived(normalizedItems.reduce((sum, item) => sum + item.qty, 0));
+	const subtotal = $derived(normalizedItems.reduce((sum, item) => sum + item.price * item.qty, 0));
 
 	onMount(() => {
 		draft = readDraft();
-		if (draft?.shipping && typeof draft.shipping === 'object') {
-			shipping = {
-				...shipping,
-				...draft.shipping,
-				fullName: draft.shipping.fullName || shipping.fullName,
-				phone: draft.shipping.phone || shipping.phone,
-				email: draft.shipping.email || shipping.email
-			};
-		}
+		const saved = draft?.shipping && typeof draft.shipping === 'object' ? draft.shipping : {};
+		const user = data?.user ?? {};
+
+		shipping = {
+			fullName: saved.fullName?.trim() || user.full_name || shipping.fullName || '',
+			phone: saved.phone?.trim() || user.phone || shipping.phone || '',
+			email: saved.email?.trim() || user.email || shipping.email || '',
+			addressLine1:
+				saved.addressLine1?.trim() ||
+				saved.address?.trim() ||
+				user.address ||
+				user.delivery_address ||
+				user.address_line1 ||
+				'',
+			city: saved.city?.trim() || user.city || shipping.city || 'Bengaluru',
+			state: saved.state?.trim() || user.state || shipping.state || 'Karnataka',
+			pincode:
+				saved.pincode?.trim() ||
+				saved.pin_code?.trim() ||
+				user.pincode ||
+				user.pin_code ||
+				shipping.pincode ||
+				''
+		};
+
 		loaded = true;
 	});
 
@@ -108,24 +144,50 @@
 			return;
 		}
 
+		const cleanShipping = {
+			full_name: shipping.fullName.trim(),
+			phone: shipping.phone.trim(),
+			email: shipping.email.trim(),
+			address: shipping.addressLine1.trim(),
+			city: shipping.city.trim(),
+			state: shipping.state.trim(),
+			pincode: pinDigits
+		};
+
 		const generatedRef = `TOM-${Date.now().toString().slice(-6)}`;
-		const itemsSummary = items
+		const itemsSummary = normalizedItems
 			.map((it) => {
-				const title = it?.title || it?.name || 'Photo frame';
-				const size = it?.size ? ` (${it.size})` : '';
-				const qty = Number(it?.qty ?? it?.quantity ?? 1);
-				return `${title}${size} x${qty}`;
+				const spec = [it.color || it.variant, it.size].filter(Boolean).join(' / ');
+				return spec ? `${it.title} (${spec}) x${it.qty}` : `${it.title} x${it.qty}`;
 			})
 			.join(', ');
 
 		const addressSummary = [
-			shipping.addressLine1.trim(),
-			shipping.city.trim(),
-			shipping.state.trim(),
-			pinDigits
+			cleanShipping.address,
+			cleanShipping.city,
+			cleanShipping.state,
+			cleanShipping.pincode
 		]
 			.filter(Boolean)
 			.join(', ');
+
+		const notesSnapshot = JSON.stringify({
+			address: addressSummary,
+			shipping: cleanShipping,
+			whatsapp: '9008527266 video link pending',
+			items: normalizedItems.map((it) => ({
+				id: it.id,
+				variant_id: it.variant_id,
+				slug: it.slug,
+				sku: it.sku,
+				title: it.title,
+				color: it.color,
+				size: it.size,
+				variant: it.variant,
+				quantity: it.qty,
+				image_url: it.image_url
+			}))
+		});
 
 		submitting = true;
 		try {
@@ -134,13 +196,17 @@
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({
 					order_number: generatedRef,
-					customer_name: shipping.fullName.trim(),
-					customer_email: shipping.email.trim() || null,
-					customer_phone: shipping.phone.trim() || null,
+					customer_name: cleanShipping.full_name,
+					customer_email: cleanShipping.email || null,
+					customer_phone: cleanShipping.phone || null,
+					shipping_address: addressSummary,
+					shipping: cleanShipping,
 					total_amount: subtotal,
 					currency: 'INR',
 					items_count: Math.max(itemsCount, 1),
-					notes: [
+					items: normalizedItems,
+					notes: notesSnapshot,
+					notes_summary: [
 						`Address: ${addressSummary}`,
 						itemsSummary ? `Items: ${itemsSummary}` : '',
 						'WhatsApp 9008527266 video link pending'
@@ -208,7 +274,7 @@
 				</div>
 			{:else if !loaded}
 				<p class="muted center">Loading your checkout draft...</p>
-			{:else if items.length === 0}
+			{:else if normalizedItems.length === 0}
 				<div class="status-card">
 					<h2>No checkout draft found</h2>
 					<p class="muted">Add a custom frame to your cart before checking out.</p>
@@ -278,26 +344,22 @@
 						</div>
 
 						<ul class="item-list">
-							{#each items as item, idx (item?.id ?? idx)}
+							{#each normalizedItems as item, idx (item?.id ?? `${item.sku}-${idx}`)}
+								{@const variantLabel = [item.color || item.variant, item.size]
+									.filter(Boolean)
+									.join(' · ')}
 								<li class="item-row">
-									{#if item?.preview || item?.image}
-										<img
-											src={item.preview || item.image}
-											alt={item?.title || 'Custom frame'}
-											class="thumb"
-										/>
+									{#if item.image_url}
+										<img src={item.image_url} alt={item.title} class="thumb" />
 									{/if}
 									<div class="item-meta">
-										<div class="item-title">{item?.title || 'Photo frame'}</div>
+										<div class="item-title">{item.title}</div>
 										<div class="item-sub">
-											{item?.size ? `${item.size} · ` : ''}Qty: {item?.qty ?? item?.quantity ?? 1}
+											{variantLabel ? `${variantLabel} · ` : ''}Qty: {item.qty}
 										</div>
 									</div>
 									<div class="item-price">
-										₹{(
-											Number(item?.price ?? item?.unitPrice ?? 0) *
-											Number(item?.qty ?? item?.quantity ?? 1)
-										).toLocaleString('en-IN')}
+										₹{(item.price * item.qty).toLocaleString('en-IN')}
 									</div>
 								</li>
 							{/each}
