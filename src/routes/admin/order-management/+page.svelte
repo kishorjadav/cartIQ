@@ -2,6 +2,7 @@
 	let { data } = $props();
 
 	let orders = $state(Array.isArray(data?.orders) ? data.orders : []);
+	let vendors = $state(Array.isArray(data?.vendors) ? data.vendors : []);
 	let stats = $state(
 		data?.stats ?? { totalOrders: 0, openOrders: 0, inTransit: 0, paidRevenue: 0 }
 	);
@@ -19,10 +20,20 @@
 	let editForm = $state({
 		status: 'pending',
 		paymentStatus: 'pending',
+		orderDate: '',
+		externalOrderId: '',
+		vendorId: '',
+		sourceUrl: '',
+		shippingAgent: '',
 		trackingNumber: '',
 		notes: ''
 	});
 	let saving = $state(false);
+	let deleting = $state(false);
+
+	// Searchable vendor dropdown state
+	let vendorDropdownOpen = $state(false);
+	let vendorQuery = $state('');
 
 	const STATUS_OPTIONS = [
 		'pending',
@@ -36,8 +47,35 @@
 
 	const PAYMENT_OPTIONS = ['pending', 'paid', 'failed', 'refunded'];
 
+	const SHIPPING_AGENTS = [
+		{ value: 'ekart', label: 'Ekart' },
+		{ value: 'bluedart', label: 'BlueDart' },
+		{ value: 'delhivery', label: 'Delhivery' },
+		{ value: 'shiprocket', label: 'Shiprocket' },
+		{ value: 'india_post', label: 'India Post' },
+		{ value: 'dtdc', label: 'DTDC' },
+		{ value: 'shadowfax', label: 'Shadowfax' },
+		{ value: 'xpressbees', label: 'Xpressbees' },
+		{ value: 'other', label: 'Other' }
+	];
+
+	const filteredVendors = $derived(
+		vendors.filter((v) => {
+			const q = vendorQuery.trim().toLowerCase();
+			if (!q) return true;
+			return (
+				v.name?.toLowerCase().includes(q) ||
+				v.mobile?.toLowerCase().includes(q) ||
+				v.website?.toLowerCase().includes(q)
+			);
+		})
+	);
+
+	const selectedVendor = $derived(vendors.find((v) => v.id === editForm.vendorId) ?? null);
+
 	$effect(() => {
 		orders = Array.isArray(data?.orders) ? data.orders : [];
+		vendors = Array.isArray(data?.vendors) ? data.vendors : [];
 		stats = data?.stats ?? { totalOrders: 0, openOrders: 0, inTransit: 0, paidRevenue: 0 };
 		pagination = data?.pagination ?? { page: 1, pageSize: 10, total: 0, totalPages: 1 };
 		if (data?.loadError) {
@@ -47,6 +85,33 @@
 
 	function setBanner(type, text) {
 		banner = { type, text };
+	}
+
+	function toDateInputValue(isoOrDate) {
+		if (!isoOrDate) return '';
+		const d = new Date(isoOrDate);
+		if (Number.isNaN(d.getTime())) return '';
+		return d.toISOString().slice(0, 10);
+	}
+
+	function formatAgentLabel(value) {
+		if (!value) return '';
+		return SHIPPING_AGENTS.find((a) => a.value === value)?.label ?? value.replaceAll('_', ' ');
+	}
+
+	function mergeOrderRow(prev, next) {
+		if (!next) return prev;
+		return {
+			...prev,
+			...next,
+			vendor_id: next.vendor_id ?? prev.vendor_id ?? null,
+			vendor_name: next.vendor_name ?? prev.vendor_name ?? null,
+			external_order_id: next.external_order_id ?? prev.external_order_id ?? null,
+			source_url: next.source_url ?? prev.source_url ?? null,
+			order_date: next.order_date ?? prev.order_date ?? null,
+			shipping_agent: next.shipping_agent ?? prev.shipping_agent ?? null,
+			tracking_number: next.tracking_number ?? prev.tracking_number ?? null
+		};
 	}
 
 	async function parseJsonSafe(res) {
@@ -71,13 +136,20 @@
 			if (search.trim()) params.set('q', search.trim());
 			if (targetStatus && targetStatus !== 'all') params.set('status', targetStatus);
 
-			const res = await fetch(`/api/admin/orders?${params.toString()}`);
+			const res = await fetch(`/api/admin/orders?${params.toString()}`, {
+				cache: 'no-store'
+			});
 			const payload = await parseJsonSafe(res);
 			if (!res.ok) {
 				setBanner('err', payload?.message || 'Failed to load orders.');
 				return;
 			}
-			orders = payload.orders ?? [];
+
+			const prevById = new Map(orders.map((o) => [o.id, o]));
+			orders = (payload.orders ?? []).map((row) =>
+				prevById.has(row.id) ? mergeOrderRow(prevById.get(row.id), row) : row
+			);
+
 			if (payload.stats) stats = payload.stats;
 			pagination = payload.pagination ?? {
 				page: targetPage,
@@ -100,13 +172,32 @@
 		editForm = {
 			status: (order.status || 'pending').toLowerCase(),
 			paymentStatus: (order.payment_status || 'pending').toLowerCase(),
+			orderDate: toDateInputValue(order.order_date || order.created_at),
+			externalOrderId: order.external_order_id || '',
+			vendorId: order.vendor_id || '',
+			sourceUrl: order.source_url || '',
+			shippingAgent: (order.shipping_agent || '').toLowerCase(),
 			trackingNumber: order.tracking_number || '',
 			notes: order.notes || ''
 		};
+		vendorQuery = order.vendor_name || '';
+		vendorDropdownOpen = false;
 	}
 
 	function closeDrawer() {
 		activeOrder = null;
+		vendorDropdownOpen = false;
+	}
+
+	function selectVendor(vendor) {
+		if (!vendor) {
+			editForm.vendorId = '';
+			vendorQuery = '';
+		} else {
+			editForm.vendorId = vendor.id;
+			vendorQuery = vendor.name;
+		}
+		vendorDropdownOpen = false;
 	}
 
 	async function handleSaveOrder(e) {
@@ -118,7 +209,16 @@
 			const res = await fetch(`/api/admin/orders/${encodeURIComponent(activeOrder.id)}`, {
 				method: 'PATCH',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify(editForm)
+				body: JSON.stringify({
+					...editForm,
+					vendorId: editForm.vendorId || null,
+					shippingAgent: editForm.shippingAgent || null,
+					externalOrderId: editForm.externalOrderId.trim() || null,
+					sourceUrl: editForm.sourceUrl.trim() || null,
+					orderDate: editForm.orderDate
+						? new Date(`${editForm.orderDate}T00:00:00Z`).toISOString()
+						: null
+				})
 			});
 			const payload = await parseJsonSafe(res);
 			if (!res.ok) {
@@ -127,7 +227,7 @@
 			}
 			const updated = payload.order;
 			if (updated) {
-				orders = orders.map((o) => (o.id === activeOrder.id ? updated : o));
+				orders = orders.map((o) => (o.id === activeOrder.id ? mergeOrderRow(o, updated) : o));
 			}
 			setBanner('ok', `Updated order ${activeOrder.order_number || activeOrder.id}.`);
 			closeDrawer();
@@ -136,6 +236,41 @@
 			setBanner('err', 'Network error while updating order.');
 		} finally {
 			saving = false;
+		}
+	}
+
+	async function handleDeleteOrder(order = activeOrder) {
+		if (!order || deleting) return;
+
+		const label = order.order_number || order.id;
+		const confirmed = window.confirm(`Delete order ${label}? This cannot be undone.`);
+		if (!confirmed) return;
+
+		deleting = true;
+		setBanner('', '');
+		try {
+			const res = await fetch(`/api/admin/orders/${encodeURIComponent(order.id)}`, {
+				method: 'DELETE'
+			});
+			const payload = await parseJsonSafe(res);
+			if (!res.ok) {
+				setBanner('err', payload?.message || 'Could not delete order.');
+				return;
+			}
+
+			orders = orders.filter((o) => o.id !== order.id);
+			if (activeOrder?.id === order.id) {
+				closeDrawer();
+			}
+			setBanner('ok', `Deleted order ${label}.`);
+
+			const nextPage =
+				orders.length === 0 && pagination.page > 1 ? pagination.page - 1 : pagination.page;
+			await fetchOrders(nextPage, pagination.pageSize, statusFilter);
+		} catch {
+			setBanner('err', 'Network error while deleting order.');
+		} finally {
+			deleting = false;
 		}
 	}
 
@@ -161,7 +296,7 @@
 					<p class="eyebrow">Treasure Of Memories · Admin</p>
 					<h1>Order <span class="accent">Management</span></h1>
 					<p class="subtitle">
-						Track fulfillment status, verify payments, attach tracking IDs, and update notes.
+						Track fulfillment status, verify payments, assign vendors & couriers, and update notes.
 					</p>
 				</div>
 				<div class="hero-actions">
@@ -200,7 +335,7 @@
 				<input
 					type="search"
 					class="search-input"
-					placeholder="Search order #, customer name, email, or phone..."
+					placeholder="Search order #, vendor order ID, vendor, customer, email, or phone..."
 					bind:value={search}
 				/>
 				<select
@@ -235,7 +370,7 @@
 						<tr>
 							<th>Order</th>
 							<th>Customer</th>
-							<th>Items</th>
+							<th>Vendor / Courier</th>
 							<th>Total</th>
 							<th>Payment</th>
 							<th>Status</th>
@@ -253,16 +388,27 @@
 									<td>
 										<div class="order-num">{order.order_number || order.id}</div>
 										<div class="muted-sub">
-											{order.created_at
-												? new Date(order.created_at).toLocaleDateString('en-IN')
+											{order.order_date || order.created_at
+												? new Date(order.order_date || order.created_at).toLocaleDateString('en-IN')
 												: '—'}
+											{#if order.external_order_id}
+												· ID: {order.external_order_id}
+											{/if}
 										</div>
 									</td>
 									<td>
 										<div class="customer-name">{order.customer_name || '—'}</div>
 										<div class="muted-sub">{order.customer_email || order.customer_phone || ''}</div>
 									</td>
-									<td class="muted-cell">{order.items_count ?? 1}</td>
+									<td>
+										<div class="customer-name">{order.vendor_name || '—'}</div>
+										<div class="muted-sub">
+											{order.shipping_agent ? formatAgentLabel(order.shipping_agent) : 'No agent'}
+											{#if order.tracking_number}
+												· {order.tracking_number}
+											{/if}
+										</div>
+									</td>
 									<td class="amount-cell">
 										{formatCurrency(order.total_amount, order.currency)}
 									</td>
@@ -290,6 +436,14 @@
 									<td class="right actions-cell">
 										<button type="button" class="mini-btn" onclick={() => openDrawer(order)}>
 											Manage
+										</button>
+										<button
+											type="button"
+											class="mini-btn danger-mini"
+											disabled={deleting}
+											onclick={() => handleDeleteOrder(order)}
+										>
+											Delete
 										</button>
 									</td>
 								</tr>
@@ -339,62 +493,208 @@
 	</div>
 
 	{#if activeOrder}
-		<div class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Manage order">
-			<form class="modal-card" onsubmit={handleSaveOrder}>
+		<div
+			class="modal-backdrop"
+			role="dialog"
+			aria-modal="true"
+			aria-label="Manage order"
+			onclick={closeDrawer}
+		>
+			<form
+				class="modal-card"
+				onsubmit={handleSaveOrder}
+				onclick={(e) => {
+					e.stopPropagation();
+					vendorDropdownOpen = false;
+				}}
+			>
 				<div class="modal-head">
 					<div class="min-w-0">
 						<p class="eyebrow">Order Fulfillment</p>
 						<h2 class="modal-title">{activeOrder.order_number || activeOrder.id}</h2>
-						<p class="muted-sub">{activeOrder.customer_name} · {activeOrder.customer_email || ''}</p>
+						<p class="muted-sub">
+							{activeOrder.customer_name} · {activeOrder.customer_email || ''}
+						</p>
 					</div>
 					<button type="button" class="ghost-btn" onclick={closeDrawer}>Close</button>
 				</div>
 
-				<div class="form-grid">
-					<label class="field">
-						<span>Order Status</span>
-						<select class="pill-input" bind:value={editForm.status}>
-							{#each STATUS_OPTIONS as opt}
-								<option value={opt}>{opt.replaceAll('_', ' ')}</option>
-							{/each}
-						</select>
-					</label>
+				<div class="modal-section">
+					<div class="section-head">
+						<span class="section-kicker">Order & Payment</span>
+					</div>
+
+					<div class="form-grid">
+						<label class="field">
+							<span>Order Status</span>
+							<select class="pill-input" bind:value={editForm.status}>
+								{#each STATUS_OPTIONS as opt}
+									<option value={opt}>{opt.replaceAll('_', ' ')}</option>
+								{/each}
+							</select>
+						</label>
+
+						<label class="field">
+							<span>Payment Status</span>
+							<select class="pill-input" bind:value={editForm.paymentStatus}>
+								{#each PAYMENT_OPTIONS as opt}
+									<option value={opt}>{opt}</option>
+								{/each}
+							</select>
+						</label>
+					</div>
+				</div>
+
+				<div class="modal-section vendor-section">
+					<div class="section-head">
+						<span class="section-kicker">Vendor Details</span>
+						{#if selectedVendor}
+							<span class="vendor-chip">
+								{selectedVendor.mobile || selectedVendor.website || 'Linked'}
+							</span>
+						{/if}
+					</div>
+
+					<div class="field combo-wrap" onclick={(e) => e.stopPropagation()}>
+						<span>Vendor (Searchable)</span>
+						<div class="combo-row">
+							<input
+								class="pill-input"
+								type="text"
+								autocomplete="off"
+								placeholder="Search vendor name, mobile, or website..."
+								bind:value={vendorQuery}
+								onfocus={() => (vendorDropdownOpen = true)}
+								oninput={() => {
+									vendorDropdownOpen = true;
+									if (selectedVendor && vendorQuery !== selectedVendor.name) {
+										editForm.vendorId = '';
+									}
+								}}
+							/>
+							{#if editForm.vendorId || vendorQuery}
+								<button
+									type="button"
+									class="combo-clear"
+									aria-label="Clear vendor"
+									onclick={() => selectVendor(null)}
+								>
+									×
+								</button>
+							{/if}
+						</div>
+
+						{#if vendorDropdownOpen}
+							<div class="combo-menu" role="listbox">
+								<button
+									type="button"
+									class="combo-option combo-muted"
+									onclick={() => selectVendor(null)}
+								>
+									No vendor assigned
+								</button>
+								{#if filteredVendors.length === 0}
+									<div class="combo-empty">No matching vendors</div>
+								{:else}
+									{#each filteredVendors as vendor (vendor.id)}
+										<button
+											type="button"
+											class="combo-option"
+											class:selected={vendor.id === editForm.vendorId}
+											onclick={() => selectVendor(vendor)}
+										>
+											<span>{vendor.name}</span>
+											{#if vendor.mobile}
+												<span class="combo-meta">{vendor.mobile}</span>
+											{/if}
+										</button>
+									{/each}
+								{/if}
+							</div>
+						{/if}
+					</div>
+
+					<div class="form-grid">
+						<label class="field">
+							<span>Order Date</span>
+							<input class="pill-input" type="date" bind:value={editForm.orderDate} />
+						</label>
+
+						<label class="field">
+							<span>Vendor Order ID</span>
+							<input
+								class="pill-input"
+								type="text"
+								placeholder="e.g. AMZ-408 / FK-9921"
+								bind:value={editForm.externalOrderId}
+							/>
+						</label>
+					</div>
 
 					<label class="field">
-						<span>Payment Status</span>
-						<select class="pill-input" bind:value={editForm.paymentStatus}>
-							{#each PAYMENT_OPTIONS as opt}
-								<option value={opt}>{opt}</option>
-							{/each}
-						</select>
+						<span>Source URL</span>
+						<input
+							class="pill-input"
+							type="url"
+							placeholder="https://vendor-site.com/product/..."
+							bind:value={editForm.sourceUrl}
+						/>
 					</label>
 				</div>
 
-				<label class="field">
-					<span>Tracking Number / Courier</span>
-					<input
-						class="pill-input"
-						type="text"
-						placeholder="e.g. Delhivery / AWB code"
-						bind:value={editForm.trackingNumber}
-					/>
-				</label>
+				<div class="modal-section">
+					<div class="section-head">
+						<span class="section-kicker">Dispatch & Notes</span>
+					</div>
 
-				<label class="field">
-					<span>Internal / Print Notes</span>
-					<textarea
-						class="pill-input notes-area"
-						rows="3"
-						placeholder="Frame size, video link status, WhatsApp confirmation..."
-						bind:value={editForm.notes}
-					></textarea>
-				</label>
+					<div class="form-grid">
+						<label class="field">
+							<span>Shipping Agent</span>
+							<select class="pill-input" bind:value={editForm.shippingAgent}>
+								<option value="">Select shipping agent</option>
+								{#each SHIPPING_AGENTS as agent}
+									<option value={agent.value}>{agent.label}</option>
+								{/each}
+							</select>
+						</label>
 
-				<div class="panel-actions">
-					<button type="button" class="ghost-btn" onclick={closeDrawer}>Cancel</button>
-					<button type="submit" class="cta-btn" disabled={saving}>
-						{saving ? 'Saving...' : 'Save Order →'}
+						<label class="field">
+							<span>Tracking Number / AWB</span>
+							<input
+								class="pill-input"
+								type="text"
+								placeholder="e.g. AWB / tracking code"
+								bind:value={editForm.trackingNumber}
+							/>
+						</label>
+					</div>
+
+					<label class="field">
+						<span>Internal / Print Notes</span>
+						<textarea
+							class="pill-input notes-area"
+							rows="3"
+							placeholder="Frame size, video link status, WhatsApp confirmation..."
+							bind:value={editForm.notes}
+						></textarea>
+					</label>
+				</div>
+
+				<div class="panel-actions modal-footer">
+					<button
+						type="button"
+						class="danger-btn"
+						disabled={saving || deleting}
+						onclick={() => handleDeleteOrder(activeOrder)}
+					>
+						{deleting ? 'Deleting...' : 'Delete Order'}
 					</button>
+					<div class="footer-right">
+						<button type="button" class="ghost-btn" onclick={closeDrawer}>Cancel</button>
+						<button type="submit" class="cta-btn" disabled={saving || deleting}>
+							{saving ? 'Saving...' : 'Save Order →'}
+						</button>
+					</div>
 				</div>
 			</form>
 		</div>
@@ -535,6 +835,7 @@
 	.search-input,
 	.pill-input,
 	.filter-select {
+		width: 100%;
 		min-width: 0;
 		box-sizing: border-box;
 		padding: 11px 14px;
@@ -544,13 +845,23 @@
 		font-size: 13.5px;
 		color: #1c1e1b;
 		outline: none;
+		transition: border-color 0.15s ease, box-shadow 0.15s ease;
+	}
+
+	.search-input:focus,
+	.pill-input:focus,
+	.filter-select:focus {
+		border-color: #e12611;
+		box-shadow: 0 0 0 3px rgba(225, 38, 17, 0.12);
 	}
 
 	.search-input {
 		flex: 1 1 240px;
+		width: auto;
 	}
 
 	.filter-select {
+		width: auto;
 		text-transform: capitalize;
 		font-weight: 600;
 	}
@@ -589,6 +900,21 @@
 		font-size: 12.5px;
 		font-weight: 600;
 		text-decoration: none;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+
+	.danger-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		padding: 10px 14px;
+		border-radius: 999px;
+		border: 1px solid rgba(185, 28, 28, 0.3);
+		background: #fef2f2;
+		color: #b91c1c;
+		font-size: 12.5px;
+		font-weight: 700;
 		cursor: pointer;
 		white-space: nowrap;
 	}
@@ -646,14 +972,19 @@
 		text-align: right;
 	}
 
+	.actions-cell {
+		display: flex;
+		justify-content: flex-end;
+		gap: 6px;
+	}
+
 	.order-num,
 	.customer-name,
 	.amount-cell {
 		font-weight: 700;
 	}
 
-	.muted-sub,
-	.muted-cell {
+	.muted-sub {
 		font-size: 12px;
 		color: #5c5e58;
 		white-space: nowrap;
@@ -699,6 +1030,12 @@
 		cursor: pointer;
 	}
 
+	.danger-mini {
+		color: #b91c1c;
+		border-color: rgba(185, 28, 28, 0.28);
+		background: #fff5f5;
+	}
+
 	.pagination-bar {
 		display: flex;
 		flex-wrap: wrap;
@@ -740,7 +1077,8 @@
 	.modal-backdrop {
 		position: fixed;
 		inset: 0;
-		background: rgba(28, 30, 27, 0.45);
+		background: rgba(28, 30, 27, 0.5);
+		backdrop-filter: blur(4px);
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -750,14 +1088,16 @@
 
 	.modal-card {
 		width: 100%;
-		max-width: 500px;
+		max-width: 620px;
+		max-height: 90dvh;
+		overflow-y: auto;
 		background: #ffffff;
 		border-radius: 28px;
 		padding: 22px;
 		display: flex;
 		flex-direction: column;
-		gap: 12px;
-		box-shadow: 0 28px 64px rgba(28, 30, 27, 0.32);
+		gap: 14px;
+		box-shadow: 0 28px 64px rgba(28, 30, 27, 0.34);
 		box-sizing: border-box;
 	}
 
@@ -765,27 +1105,182 @@
 		display: flex;
 		align-items: flex-start;
 		justify-content: space-between;
-		gap: 10px;
+		gap: 12px;
+		padding-bottom: 10px;
+		border-bottom: 1px solid rgba(28, 30, 27, 0.08);
 	}
 
 	.modal-title {
 		margin: 4px 0 0;
-		font-size: 18px;
+		font-family: Georgia, 'Times New Roman', serif;
+		font-size: 20px;
 		color: #1c1e1b;
+	}
+
+	.modal-section {
+		background: #faf8f6;
+		border: 1px solid rgba(28, 30, 27, 0.08);
+		border-radius: 20px;
+		padding: 14px;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+
+	.vendor-section {
+		background: linear-gradient(180deg, #fff5f3 0%, #fcf9f7 100%);
+		border-color: rgba(225, 38, 17, 0.18);
+	}
+
+	.section-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+
+	.section-kicker {
+		font-size: 10.5px;
+		font-weight: 700;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: #5c5e58;
+	}
+
+	.vendor-section .section-kicker {
+		color: #c82514;
+	}
+
+	.vendor-chip {
+		font-size: 11px;
+		font-weight: 600;
+		padding: 3px 10px;
+		border-radius: 999px;
+		background: #ffffff;
+		border: 1px solid rgba(225, 38, 17, 0.22);
+		color: #1c1e1b;
+		max-width: 240px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.form-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 12px;
+	}
+
+	@media (max-width: 600px) {
+		.form-grid {
+			grid-template-columns: 1fr;
+		}
 	}
 
 	.field {
 		display: flex;
 		flex-direction: column;
 		gap: 5px;
+		min-width: 0;
 		font-size: 12px;
 		font-weight: 600;
 		color: #1c1e1b;
+	}
+
+	.combo-wrap {
+		position: relative;
+	}
+
+	.combo-row {
+		position: relative;
+		display: flex;
+		align-items: center;
+		width: 100%;
+	}
+
+	.combo-row .pill-input {
+		padding-right: 36px;
+	}
+
+	.combo-clear {
+		position: absolute;
+		right: 10px;
+		width: 24px;
+		height: 24px;
+		border: 0;
+		border-radius: 999px;
+		background: rgba(28, 30, 27, 0.08);
+		font-size: 16px;
+		line-height: 1;
+		color: #1c1e1b;
+		cursor: pointer;
+	}
+
+	.combo-menu {
+		position: absolute;
+		top: calc(100% + 6px);
+		left: 0;
+		right: 0;
+		max-height: 220px;
+		overflow-y: auto;
+		background: #ffffff;
+		border: 1px solid rgba(28, 30, 27, 0.14);
+		border-radius: 16px;
+		box-shadow: 0 16px 34px rgba(28, 30, 27, 0.18);
+		z-index: 70;
+		padding: 6px;
+	}
+
+	.combo-option {
+		width: 100%;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 9px 12px;
+		border: 0;
+		border-radius: 12px;
+		background: transparent;
+		text-align: left;
+		font-size: 13px;
+		color: #1c1e1b;
+		cursor: pointer;
+	}
+
+	.combo-option:hover,
+	.combo-option.selected {
+		background: #fce8e5;
+		color: #9f1b0d;
+		font-weight: 600;
+	}
+
+	.combo-muted {
+		color: #5c5e58;
+		font-style: italic;
+	}
+
+	.combo-meta {
+		font-size: 11.5px;
+		color: #5c5e58;
+		white-space: nowrap;
+	}
+
+	.combo-empty {
+		padding: 12px;
+		font-size: 12.5px;
+		color: #5c5e58;
+		text-align: center;
+	}
+
+	.modal-footer {
+		justify-content: space-between;
+		padding-top: 4px;
+	}
+
+	.footer-right {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		align-items: center;
 	}
 </style>

@@ -41,6 +41,7 @@ export async function load({ locals, url }) {
 						u.full_name,
 						u.email,
 						u.phone,
+						COALESCE(u.is_active, TRUE) AS is_active,
 						u.created_at,
 						u.updated_at,
 						COUNT(s.id) FILTER (WHERE s.expires_at > NOW())::int AS active_sessions
@@ -49,7 +50,7 @@ export async function load({ locals, url }) {
 					WHERE LOWER(COALESCE(u.full_name, '')) LIKE ${pattern}
 					   OR LOWER(COALESCE(u.email, '')) LIKE ${pattern}
 					   OR COALESCE(u.phone, '') LIKE ${pattern}
-					GROUP BY u.id, u.full_name, u.email, u.phone, u.created_at, u.updated_at
+					GROUP BY u.id, u.full_name, u.email, u.phone, u.is_active, u.created_at, u.updated_at
 					ORDER BY u.created_at DESC NULLS LAST, u.email ASC
 					LIMIT ${pageSize} OFFSET ${offset}
 				`
@@ -59,12 +60,13 @@ export async function load({ locals, url }) {
 						u.full_name,
 						u.email,
 						u.phone,
+						COALESCE(u.is_active, TRUE) AS is_active,
 						u.created_at,
 						u.updated_at,
 						COUNT(s.id) FILTER (WHERE s.expires_at > NOW())::int AS active_sessions
 					FROM users u
 					LEFT JOIN sessions s ON s.user_id = u.id
-					GROUP BY u.id, u.full_name, u.email, u.phone, u.created_at, u.updated_at
+					GROUP BY u.id, u.full_name, u.email, u.phone, u.is_active, u.created_at, u.updated_at
 					ORDER BY u.created_at DESC NULLS LAST, u.email ASC
 					LIMIT ${pageSize} OFFSET ${offset}
 				`;
@@ -72,6 +74,7 @@ export async function load({ locals, url }) {
 		return {
 			users: (users ?? []).map((u) => ({
 				...u,
+				is_active: Boolean(u.is_active ?? true),
 				created_at: u.created_at ? new Date(u.created_at).toISOString() : null,
 				updated_at: u.updated_at ? new Date(u.updated_at).toISOString() : null
 			})),

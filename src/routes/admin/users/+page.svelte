@@ -12,7 +12,13 @@
 	);
 
 	let showCreate = $state(false);
-	let createForm = $state({ fullName: '', email: '', phone: '', password: '' });
+	let createForm = $state({
+		fullName: '',
+		email: '',
+		phone: '',
+		password: '',
+		isActive: true
+	});
 	let creating = $state(false);
 
 	let editingUser = $state(null);
@@ -21,9 +27,11 @@
 		email: '',
 		phone: '',
 		password: '',
+		isActive: true,
 		revokeSessions: false
 	});
 	let savingEdit = $state(false);
+	let togglingId = $state('');
 	let deletingId = $state('');
 
 	$effect(() => {
@@ -55,7 +63,7 @@
 			});
 			if (search.trim()) params.set('q', search.trim());
 
-			const res = await fetch(`/api/admin/users?${params.toString()}`);
+			const res = await fetch(`/api/admin/users?${params.toString()}`, { cache: 'no-store' });
 			const payload = await parseJsonSafe(res);
 			if (!res.ok) {
 				setBanner('err', payload?.message || 'Failed to load users.');
@@ -93,7 +101,7 @@
 				setBanner('err', payload?.message || 'Could not create user.');
 				return;
 			}
-			createForm = { fullName: '', email: '', phone: '', password: '' };
+			createForm = { fullName: '', email: '', phone: '', password: '', isActive: true };
 			showCreate = false;
 			setBanner('ok', `Created account for ${payload.user.email}.`);
 			await fetchPage(1, pagination.pageSize);
@@ -111,6 +119,7 @@
 			email: user.email || '',
 			phone: user.phone || '',
 			password: '',
+			isActive: Boolean(user.is_active ?? true),
 			revokeSessions: false
 		};
 	}
@@ -135,13 +144,55 @@
 				setBanner('err', payload?.message || 'Could not update user.');
 				return;
 			}
-			users = users.map((u) => (u.id === editingUser.id ? payload.user : u));
+			users = users.map((u) => (u.id === editingUser.id ? { ...u, ...payload.user } : u));
 			setBanner('ok', `Updated ${payload.user.email}.`);
 			closeEdit();
 		} catch {
 			setBanner('err', 'Network error while updating user.');
 		} finally {
 			savingEdit = false;
+		}
+	}
+
+	async function handleToggleActive(user) {
+		const nextActive = !Boolean(user.is_active ?? true);
+		togglingId = user.id;
+		setBanner('', '');
+		try {
+			const res = await fetch(`/api/admin/users/${encodeURIComponent(user.id)}`, {
+				method: 'PATCH',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({
+					fullName: user.full_name || '',
+					email: user.email || '',
+					phone: user.phone || '',
+					isActive: nextActive,
+					revokeSessions: !nextActive
+				})
+			});
+			const payload = await parseJsonSafe(res);
+			if (!res.ok) {
+				setBanner('err', payload?.message || 'Could not update user status.');
+				return;
+			}
+			users = users.map((u) =>
+				u.id === user.id
+					? {
+							...u,
+							...(payload.user ?? {}),
+							is_active: payload.user?.is_active ?? nextActive,
+							active_sessions: !nextActive ? 0 : u.active_sessions
+						}
+					: u
+			);
+			setBanner(
+				'ok',
+				`${nextActive ? 'Activated' : 'Deactivated'} ${user.email}.`
+			);
+		} catch {
+			setBanner('err', 'Network error while updating user status.');
+		} finally {
+			togglingId = '';
 		}
 	}
 
@@ -188,7 +239,7 @@
 					<p class="eyebrow">Treasure Of Memories · Admin</p>
 					<h1>User <span class="accent">Management</span></h1>
 					<p class="subtitle">
-						Create, inspect, edit, reset passwords, and remove customer accounts.
+						Create, inspect, edit, activate/deactivate, reset passwords, and remove customer accounts.
 					</p>
 				</div>
 				<div class="hero-actions">
@@ -258,6 +309,10 @@
 						/>
 					</label>
 				</div>
+				<label class="check-row">
+					<input type="checkbox" bind:checked={createForm.isActive} />
+					<span>Account active (can sign in)</span>
+				</label>
 				<div class="panel-actions">
 					<button type="button" class="ghost-btn" onclick={() => (showCreate = false)}>
 						Cancel
@@ -276,6 +331,7 @@
 						<tr>
 							<th>User</th>
 							<th>Phone</th>
+							<th>Status</th>
 							<th>Sessions</th>
 							<th>Joined</th>
 							<th class="right">Actions</th>
@@ -284,16 +340,22 @@
 					<tbody>
 						{#if users.length === 0}
 							<tr>
-								<td colspan="5" class="empty-cell">No matching users found.</td>
+								<td colspan="6" class="empty-cell">No matching users found.</td>
 							</tr>
 						{:else}
 							{#each users as user (user.id)}
+								{@const isActive = Boolean(user.is_active ?? true)}
 								<tr>
 									<td>
 										<div class="user-name">{user.full_name || '—'}</div>
 										<div class="user-email">{user.email}</div>
 									</td>
 									<td>{user.phone || '—'}</td>
+									<td>
+										<span class="status-badge" class:inactive={!isActive}>
+											{isActive ? 'Active' : 'Inactive'}
+										</span>
+									</td>
 									<td>
 										<span class="session-badge" class:active={user.active_sessions > 0}>
 											{user.active_sessions ?? 0} active
@@ -305,6 +367,18 @@
 											: '—'}
 									</td>
 									<td class="right actions-cell">
+										<button
+											type="button"
+											class="mini-btn"
+											disabled={togglingId === user.id}
+											onclick={() => handleToggleActive(user)}
+										>
+											{togglingId === user.id
+												? '...'
+												: isActive
+													? 'Deactivate'
+													: 'Activate'}
+										</button>
 										<button type="button" class="mini-btn" onclick={() => openEdit(user)}>
 											Edit
 										</button>
@@ -390,6 +464,14 @@
 				</label>
 
 				<label class="field">
+					<span>Account Status</span>
+					<select class="pill-input" bind:value={editForm.isActive}>
+						<option value={true}>Active</option>
+						<option value={false}>Inactive (Deactivated)</option>
+					</select>
+				</label>
+
+				<label class="field">
 					<span>Reset Password (optional)</span>
 					<input
 						class="pill-input"
@@ -414,6 +496,7 @@
 		</div>
 	{/if}
 </section>
+
 
 <style>
 	.admin-users-page {

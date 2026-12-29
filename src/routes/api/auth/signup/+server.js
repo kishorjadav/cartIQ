@@ -1,22 +1,22 @@
 import { json } from '@sveltejs/kit';
 import { getSql } from '$lib/server/db.js';
+import { hashPassword } from '$lib/server/password.js';
 import {
 	createUserSession,
-	hashPassword,
 	normalizeEmail,
 	normalizePhone
 } from '$lib/server/auth.js';
 
 export async function POST({ request, cookies }) {
 	const body = await request.json().catch(() => null);
-	if (!body) {
+	if (!body || typeof body !== 'object') {
 		return json({ message: 'Invalid request payload.' }, { status: 400 });
 	}
 
 	const fullName = String(body.fullName ?? '').trim();
 	const email = normalizeEmail(body.email);
 	const phone = normalizePhone(body.phone);
-	const password = String(body.password ?? '');
+	const password = typeof body.password === 'string' ? body.password : '';
 
 	if (fullName.length < 2) {
 		return json({ message: 'Full name must be at least 2 characters.' }, { status: 400 });
@@ -34,25 +34,45 @@ export async function POST({ request, cookies }) {
 		);
 	}
 
-	const sql = getSql();
+	try {
+		const sql = getSql();
 
-	const existing = await sql`
-		SELECT id FROM users WHERE LOWER(email) = ${email} LIMIT 1
-	`;
-	if (existing?.[0]) {
-		return json({ message: 'An account with this email already exists.' }, { status: 409 });
+		const existingEmail = await sql`
+			SELECT id FROM users WHERE LOWER(TRIM(email)) = ${email} LIMIT 1
+		`;
+		if (existingEmail?.[0]) {
+			return json({ message: 'An account with this email already exists.' }, { status: 409 });
+		}
+
+		if (phone) {
+			const phoneLast10 = phone.slice(-10);
+			const existingPhone = await sql`
+				SELECT id FROM users
+				WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 10) = ${phoneLast10}
+				LIMIT 1
+			`;
+			if (existingPhone?.[0]) {
+				return json({ message: 'An account with this phone number already exists.' }, { status: 409 });
+			}
+		}
+
+		const passwordHash = hashPassword(password);
+
+		const created = await sql`
+			INSERT INTO users (full_name, email, phone, password_hash)
+			VALUES (${fullName}, ${email}, ${phone || null}, ${passwordHash})
+			RETURNING id, full_name, email, phone
+		`;
+
+		const user = created[0];
+		await createUserSession(user.id, cookies);
+
+		return json({ ok: true, user }, { status: 201 });
+	} catch (err) {
+		if (err?.code === '23505') {
+			return json({ message: 'An account with these details already exists.' }, { status: 409 });
+		}
+		console.error('[api/auth/signup POST]', err);
+		return json({ message: 'Unable to create account right now.' }, { status: 500 });
 	}
-
-	const passwordHash = hashPassword(password);
-
-	const created = await sql`
-		INSERT INTO users (full_name, email, phone, password_hash)
-		VALUES (${fullName}, ${email}, ${phone}, ${passwordHash})
-		RETURNING id, full_name, email, phone
-	`;
-
-	const user = created[0];
-	await createUserSession(user.id, cookies);
-
-	return json({ ok: true, user }, { status: 201 });
 }

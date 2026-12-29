@@ -26,7 +26,7 @@
 		},
 		{ id: 'user', label: 'Users', href: '/admin/users' },
 		{ id: 'orders', label: 'Order Mang.', href: '/admin/order-management' },
-		{ id: 'history', label: 'History', href: '/admin/history' }
+		{ id: 'vendor', label: 'Vendors', href: '/admin/vendor' }
 	];
 
 	let {

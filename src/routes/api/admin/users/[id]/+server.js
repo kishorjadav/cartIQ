@@ -36,13 +36,14 @@ export async function GET({ params, locals }) {
 				u.full_name,
 				u.email,
 				u.phone,
+				COALESCE(u.is_active, TRUE) AS is_active,
 				u.created_at,
 				u.updated_at,
 				COUNT(s.id) FILTER (WHERE s.expires_at > NOW())::int AS active_sessions
 			FROM users u
 			LEFT JOIN sessions s ON s.user_id = u.id
 			WHERE u.id = ${id}
-			GROUP BY u.id, u.full_name, u.email, u.phone, u.created_at, u.updated_at
+			GROUP BY u.id, u.full_name, u.email, u.phone, u.is_active, u.created_at, u.updated_at
 		`;
 
 		if (!rows?.length) {
@@ -54,6 +55,7 @@ export async function GET({ params, locals }) {
 			ok: true,
 			user: {
 				...user,
+				is_active: Boolean(user.is_active),
 				created_at: toIso(user.created_at),
 				updated_at: toIso(user.updated_at)
 			}
@@ -88,8 +90,11 @@ export async function PATCH({ params, request, locals }) {
 	const hasFullName = Object.prototype.hasOwnProperty.call(body, 'fullName');
 	const hasEmail = Object.prototype.hasOwnProperty.call(body, 'email');
 	const hasPhone = Object.prototype.hasOwnProperty.call(body, 'phone');
+	const hasIsActive =
+		Object.prototype.hasOwnProperty.call(body, 'isActive') ||
+		Object.prototype.hasOwnProperty.call(body, 'is_active');
 	const password = typeof body.password === 'string' ? body.password : '';
-	const revokeSessions = Boolean(body.revokeSessions);
+	const revokeSessions = Boolean(body.revokeSessions ?? body.revoke_sessions);
 
 	if (password && password.length < 8) {
 		return json(
@@ -102,7 +107,7 @@ export async function PATCH({ params, request, locals }) {
 		const sql = getSql();
 
 		const existingRows = await sql`
-			SELECT id, full_name, email, phone
+			SELECT id, full_name, email, phone, COALESCE(is_active, TRUE) AS is_active
 			FROM users
 			WHERE id = ${id}
 		`;
@@ -116,6 +121,10 @@ export async function PATCH({ params, request, locals }) {
 			? String(body.email ?? '').trim().toLowerCase()
 			: String(existing.email ?? '').trim().toLowerCase();
 		const phone = hasPhone ? String(body.phone ?? '').trim() || null : existing.phone;
+		const rawActive = Object.prototype.hasOwnProperty.call(body, 'isActive')
+			? body.isActive
+			: body.is_active;
+		const isActive = hasIsActive ? Boolean(rawActive) : Boolean(existing.is_active);
 
 		if (!fullName || !email) {
 			return json({ ok: false, message: 'Full name and email are required.' }, { status: 400 });
@@ -130,10 +139,11 @@ export async function PATCH({ params, request, locals }) {
 						full_name = ${fullName},
 						email = ${email},
 						phone = ${phone},
+						is_active = ${isActive},
 						password_hash = ${nextPasswordHash},
 						updated_at = NOW()
 					WHERE id = ${id}
-					RETURNING id, full_name, email, phone, created_at, updated_at
+					RETURNING id, full_name, email, phone, is_active, created_at, updated_at
 				`
 			: await sql`
 					UPDATE users
@@ -141,13 +151,14 @@ export async function PATCH({ params, request, locals }) {
 						full_name = ${fullName},
 						email = ${email},
 						phone = ${phone},
+						is_active = ${isActive},
 						updated_at = NOW()
 					WHERE id = ${id}
-					RETURNING id, full_name, email, phone, created_at, updated_at
+					RETURNING id, full_name, email, phone, is_active, created_at, updated_at
 				`;
 
-		if (revokeSessions || nextPasswordHash) {
-			if (revokeSessions) {
+		if (!isActive || revokeSessions || nextPasswordHash) {
+			if (!isActive || revokeSessions) {
 				await sql`DELETE FROM sessions WHERE user_id = ${id}`;
 			}
 			if (nextPasswordHash) {
@@ -167,6 +178,7 @@ export async function PATCH({ params, request, locals }) {
 			passwordReset: Boolean(nextPasswordHash),
 			user: {
 				...updated,
+				is_active: Boolean(updated.is_active),
 				active_sessions: sessionRows?.[0]?.active_sessions ?? 0,
 				created_at: toIso(updated.created_at),
 				updated_at: toIso(updated.updated_at)
