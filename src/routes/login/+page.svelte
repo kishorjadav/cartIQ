@@ -1,6 +1,6 @@
 <script>
 	import { page } from '$app/stores';
-	import { goto } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import AuthCard from '$lib/components/AuthCard.svelte';
 
 	let identifier = $state('');
@@ -10,8 +10,63 @@
 	let serverError = $state('');
 	let loading = $state(false);
 
-	const nextPath = $derived($page.url.searchParams.get('next') || '/checkout');
+	const explicitNext = $derived(
+		$page.url.searchParams.get('next') || $page.url.searchParams.get('redirectTo') || ''
+	);
 	const resetSuccess = $derived($page.url.searchParams.get('reset') === '1');
+
+	function isSafeRelativePath(path) {
+		return typeof path === 'string' && path.startsWith('/') && !path.startsWith('//');
+	}
+
+	function hasCartItems() {
+		if (typeof window === 'undefined') return false;
+
+		const keys = [
+			'tol_cart',
+			'order_loft_cart',
+			'theorderloft_cart',
+			'cart',
+			'cart_items',
+			'cartState',
+			'shopping_cart'
+		];
+
+		const stores = [window.localStorage, window.sessionStorage];
+		for (const storage of stores) {
+			if (!storage) continue;
+			for (const key of keys) {
+				try {
+					const raw = storage.getItem(key);
+					if (!raw) continue;
+					const parsed = JSON.parse(raw);
+					if (Array.isArray(parsed) && parsed.length > 0) return true;
+					if (Array.isArray(parsed?.items) && parsed.items.length > 0) return true;
+					if (Number(parsed?.count ?? parsed?.totalQty ?? parsed?.total_items ?? 0) > 0) {
+						return true;
+					}
+				} catch {
+					// Ignore non-JSON or storage errors
+				}
+			}
+		}
+
+		// Fallback: check the rendered header Cart badge count if present
+		const badgeMatch = document.body?.innerText?.match(/\bCart\s+(\d+)\b/i);
+		if (badgeMatch && Number(badgeMatch[1]) > 0) return true;
+
+		return false;
+	}
+
+	function resolveDestination() {
+		if (hasCartItems()) {
+			return '/cart';
+		}
+		if (isSafeRelativePath(explicitNext) && explicitNext !== '/account') {
+			return explicitNext;
+		}
+		return '/home';
+	}
 
 	function validateIdentifier(val) {
 		const v = val.trim();
@@ -45,6 +100,7 @@
 			const res = await fetch('/login', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
+				credentials: 'include',
 				body: JSON.stringify({ identifier: identifier.trim(), password })
 			});
 			const data = await res.json().catch(() => ({}));
@@ -52,9 +108,9 @@
 				serverError = data?.message || 'Invalid credentials.';
 				return;
 			}
-			const safeNext =
-				nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/checkout';
-			await goto(safeNext);
+
+			await invalidateAll();
+			await goto(resolveDestination(), { replaceState: true, invalidateAll: true });
 		} catch {
 			serverError = 'Network error. Please retry.';
 		} finally {
@@ -126,7 +182,14 @@
 
 	{#snippet footer()}
 		Do you have an account ?
-		<a href={`/signup?next=${encodeURIComponent(nextPath)}`} class="accent-link">Register</a>
+		<a
+			href={isSafeRelativePath(explicitNext)
+				? `/signup?next=${encodeURIComponent(explicitNext)}`
+				: '/signup'}
+			class="accent-link"
+		>
+			Register
+		</a>
 	{/snippet}
 </AuthCard>
 

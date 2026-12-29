@@ -26,7 +26,7 @@ export const actions = {
 		const formData = await request.formData();
 
 		const customerName = String(
-			formData.get('customer_name') ?? locals.user?.name ?? ''
+			formData.get('customer_name') ?? locals.user?.full_name ?? locals.user?.name ?? ''
 		).trim();
 		const customerEmail = String(
 			formData.get('customer_email') ?? locals.user?.email ?? ''

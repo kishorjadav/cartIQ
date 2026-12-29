@@ -14,15 +14,9 @@ export async function handle({ event, resolve }) {
 
 	const adminPayload = rawAdminToken ? verifyAdminToken(rawAdminToken) : null;
 
-	if (adminPayload) {
-		event.locals.adminUser = adminPayload;
-		event.locals.admin = adminPayload;
-		event.locals.isAdmin = true;
-	} else {
-		event.locals.adminUser = null;
-		event.locals.admin = null;
-		event.locals.isAdmin = false;
-	}
+	event.locals.adminUser = adminPayload ?? null;
+	event.locals.admin = adminPayload ?? null;
+	event.locals.isAdmin = Boolean(adminPayload);
 
 	event.locals.user = null;
 	const rawUserToken = event.cookies.get(USER_SESSION_COOKIE);
@@ -32,19 +26,37 @@ export async function handle({ event, resolve }) {
 			const sql = getSql();
 			const tokenHash = crypto.createHash('sha256').update(rawUserToken).digest('hex');
 			const rows = await sql`
-				SELECT u.id, u.full_name, u.email, u.phone
+				SELECT
+					u.id,
+					u.full_name,
+					u.email,
+					u.phone,
+					COALESCE(u.is_active, TRUE) AS is_active
 				FROM sessions s
 				JOIN users u ON u.id = s.user_id
 				WHERE s.token_hash = ${tokenHash}
 				  AND s.expires_at > NOW()
 				LIMIT 1
 			`;
-			if (rows?.[0]) {
-				event.locals.user = rows[0];
+
+			const sessionUser = rows?.[0];
+			if (sessionUser && sessionUser.is_active !== false) {
+				event.locals.user = sessionUser;
+			} else {
+				event.cookies.delete(USER_SESSION_COOKIE, { path: '/' });
 			}
-		} catch {
+		} catch (err) {
+			console.error('[hooks session lookup]', err);
 			event.locals.user = null;
 		}
+	}
+
+	if (pathname === '/checkout' || pathname.startsWith('/checkout/')) {
+		console.log('[hooks checkout]', {
+			hasCookie: Boolean(rawUserToken),
+			userFound: Boolean(event.locals.user),
+			userId: event.locals.user?.id ?? null
+		});
 	}
 
 	const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/');

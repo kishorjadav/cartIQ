@@ -44,13 +44,13 @@ export async function POST({ request, cookies }) {
 		const sql = getSql();
 		const rows = isEmail
 			? await sql`
-					SELECT id, email, full_name, phone, password_hash
+					SELECT id, email, full_name, phone, password_hash, COALESCE(is_active, TRUE) AS is_active
 					FROM users
 					WHERE LOWER(TRIM(email)) = ${email}
 					LIMIT 1
 				`
 			: await sql`
-					SELECT id, email, full_name, phone, password_hash
+					SELECT id, email, full_name, phone, password_hash, COALESCE(is_active, TRUE) AS is_active
 					FROM users
 					WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 10) = ${phoneDigits.slice(-10)}
 					LIMIT 1
@@ -59,6 +59,13 @@ export async function POST({ request, cookies }) {
 		const user = rows?.[0];
 		if (!user || !safeVerify(password, user.password_hash)) {
 			return json({ ok: false, message: 'Invalid credentials.' }, { status: 401 });
+		}
+
+		if (user.is_active === false) {
+			return json(
+				{ ok: false, message: 'Your account has been deactivated. Contact support.' },
+				{ status: 403 }
+			);
 		}
 
 		const sessionId = crypto.randomUUID();
@@ -92,7 +99,8 @@ export async function POST({ request, cookies }) {
 				id: user.id,
 				email: user.email,
 				full_name: user.full_name,
-				phone: user.phone
+				phone: user.phone,
+				is_active: true
 			}
 		});
 	} catch (err) {

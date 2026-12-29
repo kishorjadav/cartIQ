@@ -1,6 +1,6 @@
 <script>
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 
 	let { data } = $props();
 
@@ -20,6 +20,16 @@
 		pincode: ''
 	});
 
+	const CART_KEYS = [
+		'tol_cart',
+		'order_loft_cart',
+		'theorderloft_cart',
+		'cart',
+		'cart_items',
+		'cartState',
+		'shopping_cart'
+	];
+
 	function readDraft() {
 		try {
 			const raw =
@@ -37,6 +47,18 @@
 		try {
 			sessionStorage.removeItem('tol_checkout_draft');
 			localStorage.removeItem('tol_checkout_draft');
+
+			for (const storage of [sessionStorage, localStorage]) {
+				if (!storage) continue;
+				for (const key of CART_KEYS) {
+					storage.removeItem(key);
+				}
+			}
+
+			window.dispatchEvent(
+				new CustomEvent('tol:cart-updated', { detail: { items: [], count: 0 } })
+			);
+			window.dispatchEvent(new Event('storage'));
 		} catch {
 			// Ignore storage errors
 		}
@@ -121,7 +143,7 @@
 					notes: [
 						`Address: ${addressSummary}`,
 						itemsSummary ? `Items: ${itemsSummary}` : '',
-						`WhatsApp 9008527266 video link pending`
+						'WhatsApp 9008527266 video link pending'
 					]
 						.filter(Boolean)
 						.join(' | ')
@@ -136,6 +158,7 @@
 
 			orderRef = payload?.order?.order_number || generatedRef;
 			clearDraft();
+			await invalidateAll();
 		} catch {
 			errorMsg = 'Network error while saving order. Please try again.';
 		} finally {
@@ -146,23 +169,30 @@
 
 <section class="checkout-page">
 	<div class="checkout-frame">
-		<div class="hero-band">
-			<div class="top-row">
-				<p class="eyebrow">Treasure Of Memories</p>
-				<a href="/cart" class="back-link">← Cart</a>
+		<header class="hero-band">
+			<div class="hero-copy">
+				<div class="eyebrow-row">
+					<a href="/cart" class="back-link">
+						<span aria-hidden="true">←</span>
+						<span>Cart</span>
+					</a>
+					<p class="eyebrow">Treasure Of Memories</p>
+				</div>
+				<h1>Complete Your <span class="accent">Order</span></h1>
+				<p class="subtitle">Confirm delivery details and review your custom frame.</p>
 			</div>
-			<h1>Complete Your <span class="accent">Order</span></h1>
-			<p class="subtitle">Confirm delivery details and review your custom frame.</p>
 
 			{#if data?.user}
-				<div class="account-pill">
-					<span class="account-name">
-						Signed in: <strong>{data.user.full_name || data.user.email}</strong>
-					</span>
-					<span class="account-email">{data.user.email}</span>
+				<div class="hero-actions">
+					<div class="account-pill">
+						<span class="account-name">
+							Signed in: <strong>{data.user.full_name || data.user.email}</strong>
+						</span>
+						<span class="account-email">{data.user.email}</span>
+					</div>
 				</div>
 			{/if}
-		</div>
+		</header>
 
 		<div class="body-band">
 			{#if orderRef}
@@ -172,7 +202,7 @@
 					<p class="muted">
 						Send your reference ID and video on WhatsApp (9008527266) to link playback.
 					</p>
-					<button type="button" class="cta-btn" onclick={() => goto('/')}>
+					<button type="button" class="cta-btn status-cta" onclick={() => goto('/')}>
 						Continue Shopping →
 					</button>
 				</div>
@@ -182,22 +212,24 @@
 				<div class="status-card">
 					<h2>No checkout draft found</h2>
 					<p class="muted">Add a custom frame to your cart before checking out.</p>
-					<a href="/cart" class="cta-btn link-btn">Return to Cart →</a>
+					<a href="/cart" class="cta-btn link-btn status-cta">Return to Cart →</a>
 				</div>
 			{:else}
 				<form class="checkout-stack" novalidate onsubmit={handlePlaceOrder}>
 					<div class="panel">
 						<h2 class="panel-title">Delivery Details</h2>
 
-						<label class="field">
-							<span class="field-label">Full Name</span>
-							<input type="text" class="pill-input" bind:value={shipping.fullName} required />
-						</label>
+						<div class="contact-grid">
+							<label class="field">
+								<span class="field-label">Full Name</span>
+								<input type="text" class="pill-input" bind:value={shipping.fullName} required />
+							</label>
 
-						<label class="field">
-							<span class="field-label">Phone Number</span>
-							<input type="tel" class="pill-input" bind:value={shipping.phone} required />
-						</label>
+							<label class="field">
+								<span class="field-label">Phone Number</span>
+								<input type="tel" class="pill-input" bind:value={shipping.phone} required />
+							</label>
+						</div>
 
 						<label class="field">
 							<span class="field-label">Email</span>
@@ -215,10 +247,14 @@
 							/>
 						</label>
 
-						<div class="two-col">
+						<div class="address-grid">
 							<label class="field">
 								<span class="field-label">City</span>
 								<input type="text" class="pill-input" bind:value={shipping.city} required />
+							</label>
+							<label class="field">
+								<span class="field-label">State</span>
+								<input type="text" class="pill-input" bind:value={shipping.state} required />
 							</label>
 							<label class="field">
 								<span class="field-label">PIN Code</span>
@@ -235,8 +271,11 @@
 						</div>
 					</div>
 
-					<div class="panel">
-						<h2 class="panel-title">Order Summary</h2>
+					<aside class="panel summary-panel">
+						<div class="summary-head">
+							<h2 class="panel-title">Order Summary</h2>
+							<span class="count-pill">{itemsCount} {itemsCount === 1 ? 'item' : 'items'}</span>
+						</div>
 
 						<ul class="item-list">
 							{#each items as item, idx (item?.id ?? idx)}
@@ -266,6 +305,11 @@
 
 						<div class="summary-divider"></div>
 
+						<div class="meta-line">
+							<span>Delivery</span>
+							<span class="free-tag">Free</span>
+						</div>
+
 						<div class="total-row">
 							<span class="total-label">Subtotal</span>
 							<strong class="total-value">₹{subtotal.toLocaleString('en-IN')}</strong>
@@ -279,7 +323,7 @@
 							<span>{submitting ? 'Processing...' : 'Complete Order'}</span>
 							<span aria-hidden="true">→</span>
 						</button>
-					</div>
+					</aside>
 				</form>
 			{/if}
 		</div>
@@ -289,10 +333,10 @@
 <style>
 	.checkout-page {
 		min-height: calc(100vh - 64px);
-		padding: 20px 14px 96px;
+		padding: 88px 14px 64px;
 		background:
-			radial-gradient(circle at 20% 8%, rgba(247, 206, 202, 0.75), transparent 45%),
-			radial-gradient(circle at 85% 90%, rgba(244, 214, 208, 0.65), transparent 45%),
+			radial-gradient(circle at 12% 6%, rgba(252, 232, 229, 0.9), transparent 38%),
+			radial-gradient(circle at 90% 14%, rgba(244, 214, 208, 0.45), transparent 40%),
 			#f7f3ee;
 		display: flex;
 		justify-content: center;
@@ -302,50 +346,79 @@
 
 	.checkout-frame {
 		width: 100%;
-		max-width: 440px;
-		border-radius: 36px;
+		max-width: 480px;
+		border-radius: 28px;
 		background: #ffffff;
-		border: 5px solid #ffffff;
-		box-shadow:
-			0 24px 56px -22px rgba(28, 30, 27, 0.24),
-			0 0 0 1px rgba(28, 30, 27, 0.08);
+		border: 1px solid rgba(28, 30, 27, 0.08);
+		box-shadow: 0 20px 48px -24px rgba(28, 30, 27, 0.2);
 		overflow: hidden;
 		box-sizing: border-box;
+		scroll-margin-top: 96px;
 	}
 
 	.hero-band {
-		padding: 20px 20px 16px;
-		background: linear-gradient(180deg, #fce8e5 0%, #fff6f4 100%);
+		padding: 20px 20px 18px;
+		background: linear-gradient(180deg, #fce8e5 0%, #fff7f5 100%);
 		border-bottom: 1px solid rgba(225, 38, 17, 0.08);
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
 	}
 
-	.top-row {
+	.hero-copy {
+		flex: 1 1 auto;
+		min-width: 0;
+	}
+
+	.eyebrow-row {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
+		gap: 10px;
+		flex-wrap: wrap;
+	}
+
+	.hero-actions {
+		display: flex;
+		align-items: center;
+		justify-content: flex-start;
 	}
 
 	.eyebrow {
 		margin: 0;
-		font-size: 10px;
+		font-size: 10.5px;
 		font-weight: 700;
-		letter-spacing: 0.18em;
+		letter-spacing: 0.16em;
 		text-transform: uppercase;
 		color: #c82514;
 	}
 
 	.back-link {
-		font-size: 12px;
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		padding: 5px 11px;
+		border-radius: 999px;
+		background: #ffffff;
+		border: 1px solid rgba(225, 38, 17, 0.18);
+		font-size: 11.5px;
 		font-weight: 700;
+		line-height: 1;
 		color: #c82514;
 		text-decoration: none;
+		white-space: nowrap;
+		flex-shrink: 0;
+		transition: background-color 0.15s ease, border-color 0.15s ease;
+	}
+
+	.back-link:hover {
+		background: #fff3f1;
+		border-color: rgba(225, 38, 17, 0.35);
 	}
 
 	h1 {
-		margin: 6px 0 0;
+		margin: 8px 0 0;
 		font-family: Georgia, 'Times New Roman', serif;
-		font-size: 28px;
+		font-size: 30px;
 		line-height: 1.15;
 		color: #1c1e1b;
 	}
@@ -356,22 +429,19 @@
 
 	.subtitle {
 		margin: 6px 0 0;
-		font-size: 12.5px;
+		font-size: 13px;
 		color: #4b4d48;
 	}
 
 	.account-pill {
-		margin-top: 12px;
 		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 6px;
-		padding: 9px 12px;
-		border-radius: 14px;
+		flex-direction: column;
+		gap: 2px;
+		padding: 10px 14px;
+		border-radius: 16px;
 		background: #ffffff;
 		border: 1px solid rgba(225, 38, 17, 0.14);
-		font-size: 12px;
+		font-size: 12.5px;
 	}
 
 	.account-name,
@@ -381,11 +451,11 @@
 
 	.account-email {
 		color: #5c5e58;
-		font-size: 11.5px;
+		font-size: 12px;
 	}
 
 	.body-band {
-		padding: 16px;
+		padding: 18px;
 	}
 
 	.checkout-stack {
@@ -395,21 +465,44 @@
 	}
 
 	.panel {
-		padding: 16px;
-		border-radius: 22px;
+		padding: 18px;
+		border-radius: 20px;
 		background: #faf8f6;
 		border: 1px solid rgba(28, 30, 27, 0.08);
 		display: flex;
 		flex-direction: column;
-		gap: 11px;
+		gap: 12px;
 		min-width: 0;
 	}
 
+	.summary-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+
 	.panel-title {
-		margin: 0 0 2px;
-		font-size: 14px;
+		margin: 0;
+		font-size: 15px;
 		font-weight: 700;
 		color: #1c1e1b;
+	}
+
+	.count-pill {
+		font-size: 11.5px;
+		font-weight: 700;
+		color: #c82514;
+		background: #fce8e5;
+		padding: 4px 10px;
+		border-radius: 999px;
+	}
+
+	.contact-grid,
+	.address-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 12px;
 	}
 
 	.field {
@@ -420,7 +513,7 @@
 	}
 
 	.field-label {
-		font-size: 12px;
+		font-size: 12.5px;
 		font-weight: 600;
 		color: #1c1e1b;
 	}
@@ -428,10 +521,9 @@
 	.pill-input {
 		width: 100%;
 		min-width: 0;
-		max-width: 100%;
 		box-sizing: border-box;
 		padding: 11px 14px;
-		border-radius: 15px;
+		border-radius: 14px;
 		border: 1px solid rgba(28, 30, 27, 0.14);
 		background: #ffffff;
 		font-size: 13.5px;
@@ -442,13 +534,6 @@
 	.pill-input:focus {
 		border-color: #e12611;
 		box-shadow: 0 0 0 3px rgba(225, 38, 17, 0.1);
-	}
-
-	.two-col {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		gap: 10px;
-		min-width: 0;
 	}
 
 	.item-list {
@@ -463,8 +548,8 @@
 	.item-row {
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		padding: 10px;
+		gap: 12px;
+		padding: 12px;
 		border-radius: 16px;
 		background: #ffffff;
 		border: 1px solid rgba(28, 30, 27, 0.06);
@@ -472,8 +557,8 @@
 	}
 
 	.thumb {
-		width: 50px;
-		height: 50px;
+		width: 56px;
+		height: 56px;
 		flex-shrink: 0;
 		object-fit: cover;
 		border-radius: 12px;
@@ -485,7 +570,7 @@
 	}
 
 	.item-title {
-		font-size: 13.5px;
+		font-size: 14px;
 		font-weight: 700;
 		color: #1c1e1b;
 	}
@@ -497,7 +582,7 @@
 	}
 
 	.item-price {
-		font-size: 13.5px;
+		font-size: 14px;
 		font-weight: 700;
 		color: #1c1e1b;
 		white-space: nowrap;
@@ -509,21 +594,32 @@
 		margin: 2px 0;
 	}
 
+	.meta-line,
 	.total-row {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding: 2px 2px;
+		padding: 0 2px;
+	}
+
+	.meta-line {
+		font-size: 13px;
+		color: #5c5e58;
+	}
+
+	.free-tag {
+		font-weight: 700;
+		color: #15803d;
 	}
 
 	.total-label {
-		font-size: 14px;
+		font-size: 14.5px;
 		font-weight: 600;
 		color: #1c1e1b;
 	}
 
 	.total-value {
-		font-size: 17px;
+		font-size: 19px;
 		font-weight: 800;
 		color: #1c1e1b;
 	}
@@ -534,12 +630,12 @@
 		background: #fef2f2;
 		border: 1px solid rgba(220, 38, 38, 0.25);
 		color: #b91c1c;
-		font-size: 12px;
+		font-size: 12.5px;
 		font-weight: 600;
 	}
 
 	.cta-btn {
-		margin-top: 2px;
+		margin-top: 4px;
 		width: 100%;
 		display: inline-flex;
 		align-items: center;
@@ -550,10 +646,10 @@
 		border-radius: 999px;
 		background: linear-gradient(90deg, #ef2b12 0%, #c81b09 100%);
 		color: #ffffff;
-		font-size: 14px;
+		font-size: 14.5px;
 		font-weight: 700;
 		cursor: pointer;
-		box-shadow: 0 12px 24px -8px rgba(225, 38, 17, 0.6);
+		box-shadow: 0 12px 24px -8px rgba(225, 38, 17, 0.55);
 		box-sizing: border-box;
 	}
 
@@ -561,32 +657,103 @@
 		opacity: 0.65;
 	}
 
+	.status-cta {
+		max-width: 280px;
+		margin: 16px auto 0;
+	}
+
 	.link-btn {
 		text-decoration: none;
-		margin-top: 12px;
 	}
 
 	.status-card {
 		text-align: center;
-		padding: 24px 14px;
+		padding: 36px 20px;
 		border-radius: 20px;
 		background: #faf8f6;
 	}
 
 	.status-card h2 {
-		margin: 6px 0;
-		font-size: 18px;
+		margin: 8px 0;
+		font-size: 20px;
 		color: #1c1e1b;
 	}
 
 	.muted {
 		color: #5c5e58;
-		font-size: 12.5px;
+		font-size: 13px;
 		margin: 0;
 	}
 
 	.center {
 		text-align: center;
-		padding: 24px 0;
+		padding: 32px 0;
+	}
+
+	@media (min-width: 860px) {
+		.checkout-page {
+			padding: 104px 24px 56px;
+		}
+
+		.checkout-frame {
+			max-width: 1140px;
+			border-radius: 28px;
+		}
+
+		.hero-band {
+			flex-direction: row;
+			align-items: center;
+			justify-content: space-between;
+			gap: 24px;
+			padding: 22px 28px;
+		}
+
+		.hero-actions {
+			align-items: center;
+			justify-content: flex-end;
+			flex-shrink: 0;
+		}
+
+		h1 {
+			font-size: 34px;
+		}
+
+		.account-pill {
+			align-items: flex-end;
+			padding: 11px 16px;
+			flex-shrink: 0;
+		}
+
+		.body-band {
+			padding: 24px 28px 28px;
+		}
+
+		.checkout-stack {
+			display: grid;
+			grid-template-columns: minmax(0, 1.45fr) minmax(350px, 0.9fr);
+			gap: 20px;
+			align-items: start;
+		}
+
+		.panel {
+			padding: 22px;
+			gap: 14px;
+			border-radius: 22px;
+		}
+
+		.summary-panel {
+			position: sticky;
+			top: 96px;
+		}
+
+		.contact-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 14px;
+		}
+
+		.address-grid {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: 14px;
+		}
 	}
 </style>

@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import { fail, redirect } from '@sveltejs/kit';
 import { getSql } from '$lib/server/db.js';
 import { validateProfileInput } from '$lib/validation/profile.js';
@@ -25,16 +24,17 @@ function extractImageFromNotes(notes) {
 	return match ? match[0] : '';
 }
 
-export async function load({ locals }) {
+function buildLoginRedirect(url) {
+	const target = `${url.pathname}${url.search}`;
+	if (!target.startsWith('/') || target.startsWith('//')) return '/login';
+	return `/login?redirectTo=${encodeURIComponent(target)}`;
+}
+
+export async function load({ locals, url }) {
 	const sessionUser = locals?.user ?? null;
 
 	if (!sessionUser) {
-		return {
-			user: null,
-			orders: [],
-			catalogImages: {},
-			loadError: ''
-		};
+		throw redirect(303, buildLoginRedirect(url));
 	}
 
 	const sql = getSql();
@@ -286,6 +286,6 @@ export const actions = {
 	logout: async ({ cookies }) => {
 		cookies.delete('session', { path: '/' });
 		cookies.delete('sid', { path: '/' });
-		throw redirect(303, '/account');
+		throw redirect(303, '/login');
 	}
 };
