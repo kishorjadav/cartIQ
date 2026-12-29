@@ -1,14 +1,17 @@
 <script>
 	import { onMount } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
+	import { payWithRazorpay } from '$lib/client/razorpay.js';
 
 	let { data } = $props();
 
 	let draft = $state(null);
 	let loaded = $state(false);
 	let submitting = $state(false);
+	let paying = $state(false);
 	let errorMsg = $state('');
 	let orderRef = $state('');
+	let paymentDone = $state(false);
 
 	const u = data?.user ?? {};
 
@@ -129,6 +132,25 @@
 		loaded = true;
 	});
 
+	async function launchPayment(ref) {
+		paying = true;
+		errorMsg = '';
+		try {
+			await payWithRazorpay(ref, async () => {
+				paymentDone = true;
+				clearDraft();
+				await invalidateAll();
+			});
+		} catch (err) {
+			errorMsg =
+				err instanceof Error
+					? err.message
+					: 'Payment could not be completed. You can retry from My Orders.';
+		} finally {
+			paying = false;
+		}
+	}
+
 	async function handlePlaceOrder(e) {
 		e.preventDefault();
 		errorMsg = '';
@@ -223,8 +245,15 @@
 			}
 
 			orderRef = payload?.order?.order_number || generatedRef;
-			clearDraft();
-			await invalidateAll();
+			submitting = false;
+
+			if (subtotal > 0) {
+				await launchPayment(orderRef);
+			} else {
+				paymentDone = true;
+				clearDraft();
+				await invalidateAll();
+			}
 		} catch {
 			errorMsg = 'Network error while saving order. Please try again.';
 		} finally {
@@ -263,14 +292,34 @@
 		<div class="body-band">
 			{#if orderRef}
 				<div class="status-card ok">
-					<p class="eyebrow">Order Confirmed</p>
+					<p class="eyebrow">{paymentDone ? 'Order Paid & Confirmed' : 'Order Saved · Payment Pending'}</p>
 					<h2>Reference #{orderRef}</h2>
 					<p class="muted">
 						Send your reference ID and video on WhatsApp (9008527266) to link playback.
 					</p>
-					<button type="button" class="cta-btn status-cta" onclick={() => goto('/')}>
-						Continue Shopping →
-					</button>
+
+					{#if errorMsg}
+						<div class="err-banner status-err">{errorMsg}</div>
+					{/if}
+
+					<div class="status-actions">
+						{#if !paymentDone && subtotal > 0}
+							<button
+								type="button"
+								class="cta-btn status-cta"
+								disabled={paying}
+								onclick={() => launchPayment(orderRef)}
+							>
+								{paying ? 'Opening Razorpay...' : `Pay ₹${subtotal.toLocaleString('en-IN')} with Razorpay`}
+							</button>
+						{/if}
+						<button type="button" class="secondary-btn" onclick={() => goto('/account')}>
+							View My Orders
+						</button>
+						<button type="button" class="ghost-btn" onclick={() => goto('/')}>
+							Continue Shopping →
+						</button>
+					</div>
 				</div>
 			{:else if !loaded}
 				<p class="muted center">Loading your checkout draft...</p>
@@ -381,8 +430,14 @@
 							<div class="err-banner">{errorMsg}</div>
 						{/if}
 
-						<button type="submit" class="cta-btn" disabled={submitting}>
-							<span>{submitting ? 'Processing...' : 'Complete Order'}</span>
+						<button type="submit" class="cta-btn" disabled={submitting || paying}>
+							<span>
+								{submitting
+									? 'Saving Order...'
+									: paying
+										? 'Opening Razorpay...'
+										: 'Pay & Complete Order'}
+							</span>
 							<span aria-hidden="true">→</span>
 						</button>
 					</aside>
@@ -696,6 +751,40 @@
 		font-weight: 600;
 	}
 
+	.status-err {
+		max-width: 420px;
+		margin: 14px auto 0;
+	}
+
+	.status-actions {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 10px;
+		margin-top: 16px;
+	}
+
+	.secondary-btn,
+	.ghost-btn {
+		padding: 10px 18px;
+		border-radius: 999px;
+		font-size: 13.5px;
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	.secondary-btn {
+		background: #ffffff;
+		border: 1px solid rgba(28, 30, 27, 0.18);
+		color: #1c1e1b;
+	}
+
+	.ghost-btn {
+		background: transparent;
+		border: 0;
+		color: #5c5e58;
+	}
+
 	.cta-btn {
 		margin-top: 4px;
 		width: 100%;
@@ -720,8 +809,8 @@
 	}
 
 	.status-cta {
-		max-width: 280px;
-		margin: 16px auto 0;
+		max-width: 300px;
+		margin: 0 auto;
 	}
 
 	.link-btn {
