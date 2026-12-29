@@ -30,6 +30,9 @@
 	});
 	let saving = $state(false);
 	let deleting = $state(false);
+	let syncingPayment = $state(false);
+	let refundingPayment = $state(false);
+	let paymentNotice = $state('');
 
 	// Searchable vendor dropdown state
 	let vendorDropdownOpen = $state(false);
@@ -112,7 +115,11 @@
 			source_url: next.source_url ?? prev.source_url ?? null,
 			order_date: next.order_date ?? prev.order_date ?? null,
 			shipping_agent: next.shipping_agent ?? prev.shipping_agent ?? null,
-			tracking_number: next.tracking_number ?? prev.tracking_number ?? null
+			tracking_number: next.tracking_number ?? prev.tracking_number ?? null,
+			payment_provider: next.payment_provider ?? prev.payment_provider ?? null,
+			gateway_order_id: next.gateway_order_id ?? prev.gateway_order_id ?? null,
+			gateway_payment_id: next.gateway_payment_id ?? prev.gateway_payment_id ?? null,
+			paid_at: next.paid_at ?? prev.paid_at ?? null
 		};
 	}
 
@@ -171,6 +178,7 @@
 
 	function openDrawer(order) {
 		activeOrder = order;
+		paymentNotice = '';
 		editForm = {
 			status: (order.status || 'pending').toLowerCase(),
 			paymentStatus: (order.payment_status || 'pending').toLowerCase(),
@@ -189,6 +197,7 @@
 	function closeDrawer() {
 		activeOrder = null;
 		vendorDropdownOpen = false;
+		paymentNotice = '';
 	}
 
 	function selectVendor(vendor) {
@@ -200,6 +209,65 @@
 			vendorQuery = vendor.name;
 		}
 		vendorDropdownOpen = false;
+	}
+
+	async function syncOrderPayment(orderId) {
+		if (!orderId || syncingPayment) return;
+		syncingPayment = true;
+		paymentNotice = '';
+		try {
+			const res = await fetch(`/api/admin/orders/${encodeURIComponent(orderId)}/sync-payment`, {
+				method: 'POST'
+			});
+			const payload = await parseJsonSafe(res);
+			if (!res.ok || !payload?.ok) {
+				paymentNotice = payload?.message || 'Unable to sync payment status.';
+				return;
+			}
+			const updated = payload.order;
+			activeOrder = mergeOrderRow(activeOrder, updated);
+			editForm.paymentStatus = (updated.payment_status || editForm.paymentStatus).toLowerCase();
+			editForm.status = (updated.status || editForm.status).toLowerCase();
+			orders = orders.map((o) => (o.id === updated.id ? mergeOrderRow(o, updated) : o));
+			paymentNotice = `Synced: ${updated.payment_status}`;
+			await fetchOrders(pagination.page, pagination.pageSize, statusFilter);
+		} catch {
+			paymentNotice = 'Network error while syncing payment.';
+		} finally {
+			syncingPayment = false;
+		}
+	}
+
+	async function refundOrderPayment(orderId) {
+		if (!orderId || refundingPayment) return;
+		const confirmed = window.confirm('Initiate a full Razorpay refund for this order?');
+		if (!confirmed) return;
+
+		refundingPayment = true;
+		paymentNotice = '';
+		try {
+			const res = await fetch(`/api/admin/orders/${encodeURIComponent(orderId)}/refund`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({})
+			});
+			const payload = await parseJsonSafe(res);
+			if (!res.ok || !payload?.ok) {
+				paymentNotice = payload?.message || 'Unable to process refund.';
+				return;
+			}
+			const updated = payload.order;
+			activeOrder = mergeOrderRow(activeOrder, updated);
+			editForm.paymentStatus = (updated.payment_status || editForm.paymentStatus).toLowerCase();
+			editForm.status = (updated.status || editForm.status).toLowerCase();
+			orders = orders.map((o) => (o.id === updated.id ? mergeOrderRow(o, updated) : o));
+			paymentNotice = `Refund initiated (${payload.refund?.id || 'ok'})`;
+			await fetchOrders(pagination.page, pagination.pageSize, statusFilter);
+		} catch {
+			paymentNotice = 'Network error while initiating refund.';
+		} finally {
+			refundingPayment = false;
+		}
 	}
 
 	async function handleSaveOrder(e) {
@@ -337,7 +405,7 @@
 				<input
 					type="search"
 					class="search-input"
-					placeholder="Search order #, vendor order ID, vendor, customer, email, or phone..."
+					placeholder="Search order #, gateway ID, vendor, customer, email, or phone..."
 					bind:value={search}
 				/>
 				<select
@@ -450,6 +518,9 @@
 										>
 											{order.payment_status || 'pending'}
 										</span>
+										{#if order.payment_provider}
+											<div class="muted-sub">{order.payment_provider}</div>
+										{/if}
 									</td>
 									<td>
 										<span
@@ -573,6 +644,58 @@
 								{/each}
 							</select>
 						</label>
+					</div>
+				</div>
+
+				<div class="modal-section gateway-section">
+					<div class="section-head">
+						<span class="section-kicker">Gateway & Reconciliation</span>
+						<span class="vendor-chip">{activeOrder.payment_provider || 'manual'}</span>
+					</div>
+
+					<div class="gateway-grid">
+						<div class="gateway-cell">
+							<span class="gateway-label">Gateway Order</span>
+							<span class="gateway-mono">{activeOrder.gateway_order_id || '—'}</span>
+						</div>
+						<div class="gateway-cell">
+							<span class="gateway-label">Payment ID</span>
+							<span class="gateway-mono">{activeOrder.gateway_payment_id || '—'}</span>
+						</div>
+						<div class="gateway-cell">
+							<span class="gateway-label">Paid At</span>
+							<span class="gateway-val">
+								{activeOrder.paid_at
+									? new Date(activeOrder.paid_at).toLocaleString('en-IN')
+									: '—'}
+							</span>
+						</div>
+					</div>
+
+					{#if paymentNotice}
+						<div class="gateway-notice">{paymentNotice}</div>
+					{/if}
+
+					<div class="gateway-actions">
+						<button
+							type="button"
+							class="ghost-btn"
+							disabled={!activeOrder.gateway_order_id || syncingPayment || refundingPayment}
+							onclick={() => syncOrderPayment(activeOrder.id)}
+						>
+							{syncingPayment ? 'Syncing...' : 'Sync from Razorpay'}
+						</button>
+
+						{#if editForm.paymentStatus === 'paid' && activeOrder.gateway_payment_id}
+							<button
+								type="button"
+								class="danger-btn"
+								disabled={refundingPayment || syncingPayment}
+								onclick={() => refundOrderPayment(activeOrder.id)}
+							>
+								{refundingPayment ? 'Refunding...' : 'Refund Payment'}
+							</button>
+						{/if}
 					</div>
 				</div>
 

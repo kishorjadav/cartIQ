@@ -84,7 +84,7 @@
 <section
 	class={embedded
 		? 'rounded-2xl border border-[#ebe5db] bg-[#fcfbf8] p-6'
-		: 'mx-auto max-w-[420px] rounded-[28px] border border-[#ebe5db] bg-white px-5 pt-5 pb-6 shadow-[0_14px_38px_-22px_rgba(43,39,32,0.22)]'}
+		: ' rounded-[28px] border border-[#ebe5db] bg-white px-5 pt-5 pb-6 shadow-[0_14px_38px_-22px_rgba(43,39,32,0.22)]'}
 >
 	<header class="flex items-center justify-between">
 		<button

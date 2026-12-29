@@ -35,7 +35,7 @@ function extractFirstUrlFromMedia(primary, gallery) {
 
 function parsePipeNotesItems(notes) {
 	if (!notes || typeof notes !== 'string') return [];
-	const match = notes.match(/(?:^|\|)\s*Items:\s*(.+?)(?=\s*\|\s*|$)/i);
+	const match = notes.match(/(?:^|\|)\s*Items:\s*([\s\S]+?)(?=\s*\|\s*|$)/i);
 	if (!match?.[1]) return [];
 
 	return match[1]
@@ -43,7 +43,7 @@ function parsePipeNotesItems(notes) {
 		.map((chunk) => chunk.trim())
 		.filter(Boolean)
 		.map((chunk) => {
-			const qtyMatch = chunk.match(/\s+x(\d+)\s*$/i);
+			const qtyMatch = chunk.match(/\s+[x×](\d+)\s*$/i);
 			const quantity = qtyMatch ? Number(qtyMatch[1]) || 1 : 1;
 			const withoutQty = qtyMatch ? chunk.slice(0, qtyMatch.index).trim() : chunk;
 			const sizeMatch = withoutQty.match(/\(([^)]+)\)\s*$/);
@@ -65,7 +65,7 @@ function parsePipeNotesItems(notes) {
 
 function parsePipeNotesAddress(notes) {
 	if (!notes || typeof notes !== 'string') return '';
-	const match = notes.match(/(?:^|\|)\s*Address:\s*(.+?)(?=\s*\|\s*|$)/i);
+	const match = notes.match(/(?:^|\|)\s*Address:\s*([\s\S]+?)(?=\s*\|\s*|$)/i);
 	return match?.[1]?.trim() || '';
 }
 
@@ -169,6 +169,9 @@ export async function load({ locals, url }) {
 			WHERE (${q === ''} OR (
 				LOWER(COALESCE(o.order_number, o.id::text, '')) LIKE ${pattern}
 				OR LOWER(COALESCE(o.external_order_id, '')) LIKE ${pattern}
+				OR LOWER(COALESCE(o.gateway_order_id, '')) LIKE ${pattern}
+				OR LOWER(COALESCE(o.gateway_payment_id, '')) LIKE ${pattern}
+				OR LOWER(COALESCE(o.payment_provider, '')) LIKE ${pattern}
 				OR LOWER(COALESCE(o.customer_name, '')) LIKE ${pattern}
 				OR LOWER(COALESCE(o.customer_email, '')) LIKE ${pattern}
 				OR COALESCE(o.customer_phone, '') LIKE ${pattern}
@@ -195,6 +198,10 @@ export async function load({ locals, url }) {
 					o.customer_phone,
 					o.status,
 					o.payment_status,
+					o.payment_provider,
+					o.gateway_order_id,
+					o.gateway_payment_id,
+					o.paid_at,
 					o.total_amount,
 					o.currency,
 					o.items_count,
@@ -208,6 +215,9 @@ export async function load({ locals, url }) {
 				WHERE (${q === ''} OR (
 					LOWER(COALESCE(o.order_number, o.id::text, '')) LIKE ${pattern}
 					OR LOWER(COALESCE(o.external_order_id, '')) LIKE ${pattern}
+					OR LOWER(COALESCE(o.gateway_order_id, '')) LIKE ${pattern}
+					OR LOWER(COALESCE(o.gateway_payment_id, '')) LIKE ${pattern}
+					OR LOWER(COALESCE(o.payment_provider, '')) LIKE ${pattern}
 					OR LOWER(COALESCE(o.customer_name, '')) LIKE ${pattern}
 					OR LOWER(COALESCE(o.customer_email, '')) LIKE ${pattern}
 					OR COALESCE(o.customer_phone, '') LIKE ${pattern}
@@ -304,6 +314,7 @@ export async function load({ locals, url }) {
 				shipping: parsed.shipping,
 				items_count: parsed.itemsCount,
 				total_amount: Number(o.total_amount ?? 0),
+				paid_at: o.paid_at ? new Date(o.paid_at).toISOString() : null,
 				order_date: o.order_date ? new Date(o.order_date).toISOString() : null,
 				created_at: o.created_at ? new Date(o.created_at).toISOString() : null,
 				updated_at: o.updated_at ? new Date(o.updated_at).toISOString() : null

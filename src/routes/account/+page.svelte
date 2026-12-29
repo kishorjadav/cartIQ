@@ -250,7 +250,7 @@
 			{:else if view === 'password'}
 				<ChangePasswordPage email={user?.email || ''} {form} onBack={() => (view = 'menu')} />
 			{:else}
-				<div class="max-w-[420px] rounded-[28px] border border-[#ebe5db] bg-white px-5 pt-5 pb-6 shadow-[0_14px_38px_-22px_rgba(43,39,32,0.22)]">
+				<div class=" rounded-[28px] border border-[#ebe5db] bg-white px-5 pt-5 pb-6 shadow-[0_14px_38px_-22px_rgba(43,39,32,0.22)]">
 					<div class="flex items-center justify-between">
 						<a
 							href="/"

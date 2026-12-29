@@ -63,3 +63,51 @@ export function verifyWebhookSignature(rawBody, signature) {
 	const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
 	return timingSafeEqualHex(expected, String(signature).trim());
 }
+
+function getRazorpayAuthHeader() {
+	const keyId = getRazorpayKeyId();
+	const keySecret = getRazorpayKeySecret();
+	if (!keyId || !keySecret) {
+		throw new Error('Razorpay credentials are not configured.');
+	}
+	return `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`;
+}
+
+export async function fetchRazorpayOrderPayments(razorpayOrderId) {
+	const res = await fetch(
+		`https://api.razorpay.com/v1/orders/${encodeURIComponent(razorpayOrderId)}/payments`,
+		{
+			method: 'GET',
+			headers: { Authorization: getRazorpayAuthHeader() }
+		}
+	);
+	const data = await res.json().catch(() => ({}));
+	if (!res.ok) {
+		throw new Error(data?.error?.description || `Razorpay status lookup failed (${res.status}).`);
+	}
+	return Array.isArray(data?.items) ? data.items : [];
+}
+
+export async function refundRazorpayPayment({ paymentId, amountPaise = null, notes = {} }) {
+	const payload = { notes };
+	if (Number.isInteger(amountPaise) && amountPaise > 0) {
+		payload.amount = amountPaise;
+	}
+
+	const res = await fetch(
+		`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/refund`,
+		{
+			method: 'POST',
+			headers: {
+				Authorization: getRazorpayAuthHeader(),
+				'Content-Type': 'application/json'
+			},
+			body: JSON.stringify(payload)
+		}
+	);
+	const data = await res.json().catch(() => ({}));
+	if (!res.ok) {
+		throw new Error(data?.error?.description || `Razorpay refund failed (${res.status}).`);
+	}
+	return data;
+}

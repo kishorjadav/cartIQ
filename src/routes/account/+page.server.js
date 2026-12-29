@@ -49,7 +49,7 @@ function parsePipeNotesItems(notes) {
 		.map((chunk) => chunk.trim())
 		.filter(Boolean)
 		.map((chunk) => {
-			const qtyMatch = chunk.match(/\s+x(\d+)\s*$/i);
+			const qtyMatch = chunk.match(/\s+[x×](\d+)\s*$/i);
 			const quantity = qtyMatch ? Number(qtyMatch[1]) || 1 : 1;
 			const withoutQty = qtyMatch ? chunk.slice(0, qtyMatch.index).trim() : chunk;
 
@@ -253,6 +253,10 @@ export async function load({ locals, url }) {
 				order_number,
 				status,
 				payment_status,
+				payment_provider,
+				gateway_order_id,
+				gateway_payment_id,
+				paid_at,
 				total_amount,
 				currency,
 				items_count,
@@ -441,6 +445,7 @@ export async function load({ locals, url }) {
 				items,
 				image_url: items[0]?.image_url || '',
 				total_amount: Number(order.total_amount ?? 0),
+				paid_at: order.paid_at ? new Date(order.paid_at).toISOString() : null,
 				created_at: order.created_at ? new Date(order.created_at).toISOString() : null
 			};
 		});

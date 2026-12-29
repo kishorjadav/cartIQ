@@ -1,8 +1,27 @@
 <script>
-	let { orders = [], defaultAddress = '', embedded = false, onBack = () => {} } = $props();
+	import { invalidateAll } from '$app/navigation';
+	import { payWithRazorpay } from '$lib/client/razorpay.js';
+
+	let {
+		orders = [],
+		defaultAddress = '',
+		embedded = false,
+		onBack = () => {},
+		onOrderUpdated = null
+	} = $props();
 
 	let openId = $state(null);
 	let brokenImgs = $state({});
+	let payingOrderKey = $state(null);
+	let paymentErrors = $state({});
+	let localOverrides = $state({});
+	let copiedKey = $state('');
+
+	function mergedOrder(order) {
+		const key = String(order?.id ?? order?.order_number ?? '');
+		const patch = localOverrides[key];
+		return patch ? { ...order, ...patch } : order;
+	}
 
 	function money(amount, currency = 'INR') {
 		return new Intl.NumberFormat('en-IN', {
@@ -18,6 +37,20 @@
 		return Number.isNaN(d.getTime())
 			? String(val)
 			: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+	}
+
+	function dateTimeText(val) {
+		if (!val) return '';
+		const d = new Date(val);
+		return Number.isNaN(d.getTime())
+			? String(val)
+			: d.toLocaleString('en-IN', {
+					day: 'numeric',
+					month: 'short',
+					year: 'numeric',
+					hour: '2-digit',
+					minute: '2-digit'
+				});
 	}
 
 	function parseMaybeJson(raw) {
@@ -52,19 +85,120 @@
 		brokenImgs = { ...brokenImgs, [key]: true };
 	}
 
+	function paymentBadgeClass(status) {
+		const s = String(status || 'pending').toLowerCase();
+		if (s === 'paid') return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+		if (s === 'refunded') return 'bg-amber-50 text-amber-800 border-amber-200';
+		if (s === 'failed') return 'bg-red-50 text-red-700 border-red-200';
+		return 'bg-[#faf7f2] text-[#5a4d24] border-[#ebe5db]';
+	}
+
+	function canRetryPayment(order) {
+		const p = String(order?.payment_status || 'pending').toLowerCase();
+		const s = String(order?.status || 'pending').toLowerCase();
+		return (p === 'pending' || p === 'failed') && s !== 'cancelled' && s !== 'refunded';
+	}
+
+	function gatewayOrderIdOf(order) {
+		return String(
+			order?.gateway_order_id ||
+				order?.razorpay_order_id ||
+				order?.payment?.gateway_order_id ||
+				''
+		).trim();
+	}
+
+	function gatewayPaymentIdOf(order) {
+		return String(
+			order?.gateway_payment_id ||
+				order?.razorpay_payment_id ||
+				order?.payment_id ||
+				order?.payment?.gateway_payment_id ||
+				''
+		).trim();
+	}
+
+	function refIdOf(order) {
+		return gatewayPaymentIdOf(order) || gatewayOrderIdOf(order) || '';
+	}
+
+	function providerOf(order) {
+		return String(order?.payment_provider || order?.payment?.provider || '').trim();
+	}
+
+	async function copyText(value, key) {
+		if (!value) return;
+		try {
+			await navigator.clipboard.writeText(value);
+			copiedKey = key;
+			setTimeout(() => {
+				if (copiedKey === key) copiedKey = '';
+			}, 1800);
+		} catch {
+			// Ignore clipboard permission errors
+		}
+	}
+
+	async function handlePayNow(order) {
+		const key = String(order?.id ?? order?.order_number ?? '');
+		if (!order?.order_number || payingOrderKey) return;
+
+		payingOrderKey = key;
+		paymentErrors = { ...paymentErrors, [key]: '' };
+
+		try {
+			await payWithRazorpay(order.order_number, async (verifiedOrder) => {
+				localOverrides = {
+					...localOverrides,
+					[key]: {
+						payment_status: verifiedOrder?.payment_status || 'paid',
+						status:
+							verifiedOrder?.status ||
+							(String(order.status || '').toLowerCase() === 'pending'
+								? 'confirmed'
+								: order.status),
+						payment_provider:
+							verifiedOrder?.payment_provider || providerOf(order) || 'razorpay',
+						gateway_order_id:
+							verifiedOrder?.gateway_order_id || gatewayOrderIdOf(order) || null,
+						gateway_payment_id:
+							verifiedOrder?.gateway_payment_id || gatewayPaymentIdOf(order) || null,
+						paid_at: verifiedOrder?.paid_at || new Date().toISOString()
+					}
+				};
+				if (typeof onOrderUpdated === 'function') {
+					await onOrderUpdated(verifiedOrder);
+				} else {
+					await invalidateAll();
+				}
+			});
+		} catch (err) {
+			paymentErrors = {
+				...paymentErrors,
+				[key]:
+					err instanceof Error
+						? err.message
+						: 'Payment could not be completed. Please try again.'
+			};
+		} finally {
+			payingOrderKey = null;
+		}
+	}
+
 	function supportHref(order, items) {
+		const refId = refIdOf(order);
 		const summary = items.map((i) => `${itemTitle(i)} x${itemQty(i)}`).join(', ');
-		const text = summary
-			? `Help with order ${order.order_number} (${summary})`
-			: `Help with order ${order.order_number}`;
-		return `https://wa.me/919008527266?text=${encodeURIComponent(text)}`;
+		const parts = [`Help with order ${order.order_number}`];
+		if (refId) parts.push(`Ref ID: ${refId}`);
+		if (summary) parts.push(`(${summary})`);
+		return `https://wa.me/919008527266?text=${encodeURIComponent(parts.join(' · '))}`;
 	}
 </script>
 
 <section
 	class={embedded
 		? 'rounded-2xl border border-[#ebe5db] bg-[#fcfbf8] p-6'
-		: 'mx-auto max-w-[420px] rounded-[28px] border border-[#ebe5db] bg-white px-5 pt-5 pb-6 shadow-[0_14px_38px_-22px_rgba(43,39,32,0.22)]'}
+		: ' rounded-[28px] border border-[#ebe5db] bg-white px-5 pt-5 pb-6 shadow-[0_14px_38px_-22px_rgba(43,39,32,0.22)]'}
 >
 	<header class="flex items-center justify-between">
 		<button
@@ -89,10 +223,15 @@
 		</p>
 	{:else}
 		<div class={embedded ? 'mt-5 grid grid-cols-1 gap-4 xl:grid-cols-2' : 'mt-5 space-y-3'}>
-			{#each orders as order (order.id ?? order.order_number)}
-				{@const orderKey = order.id ?? order.order_number}
+			{#each orders as rawOrder (rawOrder.id ?? rawOrder.order_number)}
+				{@const order = mergedOrder(rawOrder)}
+				{@const orderKey = String(order.id ?? order.order_number)}
 				{@const items = itemsOf(order)}
 				{@const expanded = openId === orderKey}
+				{@const payStatus = String(order.payment_status || 'pending').toLowerCase()}
+				{@const provider = providerOf(order)}
+				{@const gatewayOrderId = gatewayOrderIdOf(order)}
+				{@const refId = refIdOf(order)}
 				<article class="rounded-2xl border border-[#ebe5db] bg-white p-4">
 					<div class="flex items-start justify-between gap-2">
 						<div>
@@ -101,11 +240,18 @@
 								{dateText(order.created_at)} · {money(order.total_amount, order.currency)}
 							</p>
 						</div>
-						<span
-							class="rounded-full bg-[#faf7f2] px-2.5 py-1 text-[11px] font-semibold text-[#5a4d24] capitalize"
-						>
-							{order.status || 'pending'}
-						</span>
+						<div class="flex flex-wrap items-center justify-end gap-1.5">
+							<span
+								class={`rounded-full border px-2 py-0.5 text-[10.5px] font-semibold capitalize ${paymentBadgeClass(payStatus)}`}
+							>
+								{payStatus}
+							</span>
+							<span
+								class="rounded-full bg-[#faf7f2] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#5a4d24] capitalize"
+							>
+								{order.status || 'pending'}
+							</span>
+						</div>
 					</div>
 
 					<div class="mt-3 space-y-2">
@@ -154,7 +300,27 @@
 						{/if}
 					</div>
 
+					{#if paymentErrors[orderKey]}
+						<p class="mt-2.5 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-[11px] font-medium text-red-700">
+							{paymentErrors[orderKey]}
+						</p>
+					{/if}
+
 					<div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
+						{#if canRetryPayment(order)}
+							<button
+								type="button"
+								disabled={payingOrderKey === orderKey}
+								onclick={() => handlePayNow(order)}
+								class="rounded-full bg-[#5a4d24] px-3.5 py-1.5 font-semibold text-white disabled:opacity-60"
+							>
+								{payingOrderKey === orderKey
+									? 'Opening Razorpay...'
+									: payStatus === 'failed'
+										? 'Retry Payment'
+										: `Pay ${money(order.total_amount, order.currency)}`}
+							</button>
+						{/if}
 						<button
 							type="button"
 							onclick={() => (openId = expanded ? null : orderKey)}
@@ -173,26 +339,54 @@
 					</div>
 
 					{#if expanded}
-						<div class="mt-3 space-y-1 border-t border-[#ebe5db] pt-2.5 text-xs text-[#6f675b]">
-							<p>
-								Payment: <span class="font-medium text-[#2b2720]">{order.payment_status || 'pending'}</span>
-							</p>
+						<div class="mt-3 space-y-1.5 border-t border-[#ebe5db] pt-2.5 text-xs text-[#6f675b]">
+							<div class="flex flex-wrap items-center justify-between gap-2">
+								<p>
+									Payment: <span class="font-medium text-[#2b2720] capitalize">{payStatus}</span>
+									{#if provider}
+										<span class="text-[#8a8275]">({provider})</span>
+									{/if}
+								</p>
+								{#if order.paid_at}
+									<span class="text-[11px] text-[#6f675b]">Paid {dateTimeText(order.paid_at)}</span>
+								{/if}
+							</div>
+
+							<div class="flex flex-wrap items-center gap-1.5">
+								<span>Ref ID:</span>
+								{#if refId}
+									<span class="font-mono text-[11px] text-[#2b2720] break-all">{refId}</span>
+									<button
+										type="button"
+										onclick={() => copyText(refId, `ref-${orderKey}`)}
+										class="rounded-full border border-[#ebe5db] bg-[#faf7f2] px-2 py-0.5 text-[10px] font-medium text-[#5a4d24]"
+									>
+										{copiedKey === `ref-${orderKey}` ? 'Copied' : 'Copy'}
+									</button>
+								{:else}
+									<span class="text-[11px] text-[#8a8275]">Not recorded</span>
+								{/if}
+							</div>
+
+							{#if gatewayOrderId && gatewayOrderId !== refId}
+								<p class="break-all">
+									Gateway Order:
+									<span class="font-mono text-[11px] text-[#2b2720]">{gatewayOrderId}</span>
+								</p>
+							{/if}
+
 							{#if order.tracking_number}
 								<p>
 									Tracking: <span class="font-medium text-[#2b2720]">{order.tracking_number}</span>
 								</p>
 							{/if}
+
 							<p>
 								Address:
 								<span class="font-medium text-[#2b2720]">
 									{order.shipping_address || defaultAddress || 'Saved profile'}
 								</span>
 							</p>
-							<!-- {#if order.notes}
-								<p class="break-words">
-									Notes: <span class="font-medium text-[#2b2720]">{order.notes}</span>
-								</p>
-							{/if} -->
 						</div>
 					{/if}
 				</article>

@@ -5,6 +5,9 @@
 
 	let { data } = $props();
 
+	const FREE_SHIPPING_THRESHOLD = 600;
+	const STANDARD_SHIPPING_FEE = 99;
+
 	let draft = $state(null);
 	let loaded = $state(false);
 	let submitting = $state(false);
@@ -101,6 +104,10 @@
 	const normalizedItems = $derived(items.map(normalizeItem));
 	const itemsCount = $derived(normalizedItems.reduce((sum, item) => sum + item.qty, 0));
 	const subtotal = $derived(normalizedItems.reduce((sum, item) => sum + item.price * item.qty, 0));
+	const shippingFee = $derived(
+		subtotal <= 0 || subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE
+	);
+	const payableTotal = $derived(subtotal + shippingFee);
 
 	onMount(() => {
 		draft = readDraft();
@@ -196,6 +203,11 @@
 		const notesSnapshot = JSON.stringify({
 			address: addressSummary,
 			shipping: cleanShipping,
+			pricing: {
+				subtotal,
+				shipping_fee: shippingFee,
+				total_amount: payableTotal
+			},
 			whatsapp: '9008527266 video link pending',
 			items: normalizedItems.map((it) => ({
 				id: it.id,
@@ -223,7 +235,9 @@
 					customer_phone: cleanShipping.phone || null,
 					shipping_address: addressSummary,
 					shipping: cleanShipping,
-					total_amount: subtotal,
+					subtotal_amount: subtotal,
+					shipping_fee: shippingFee,
+					total_amount: payableTotal,
 					currency: 'INR',
 					items_count: Math.max(itemsCount, 1),
 					items: normalizedItems,
@@ -231,6 +245,7 @@
 					notes_summary: [
 						`Address: ${addressSummary}`,
 						itemsSummary ? `Items: ${itemsSummary}` : '',
+						`Subtotal: ₹${subtotal}, Shipping: ₹${shippingFee}, Total: ₹${payableTotal}`,
 						'WhatsApp 9008527266 video link pending'
 					]
 						.filter(Boolean)
@@ -247,7 +262,7 @@
 			orderRef = payload?.order?.order_number || generatedRef;
 			submitting = false;
 
-			if (subtotal > 0) {
+			if (payableTotal > 0) {
 				await launchPayment(orderRef);
 			} else {
 				paymentDone = true;
@@ -303,14 +318,16 @@
 					{/if}
 
 					<div class="status-actions">
-						{#if !paymentDone && subtotal > 0}
+						{#if !paymentDone && payableTotal > 0}
 							<button
 								type="button"
 								class="cta-btn status-cta"
 								disabled={paying}
 								onclick={() => launchPayment(orderRef)}
 							>
-								{paying ? 'Opening Razorpay...' : `Pay ₹${subtotal.toLocaleString('en-IN')} with Razorpay`}
+								{paying
+									? 'Opening Razorpay...'
+									: `Pay ₹${payableTotal.toLocaleString('en-IN')} with Razorpay`}
 							</button>
 						{/if}
 						<button type="button" class="secondary-btn" onclick={() => goto('/account')}>
@@ -417,13 +434,22 @@
 						<div class="summary-divider"></div>
 
 						<div class="meta-line">
+							<span>Subtotal</span>
+							<span>₹{subtotal.toLocaleString('en-IN')}</span>
+						</div>
+
+						<div class="meta-line">
 							<span>Delivery</span>
-							<span class="free-tag">Free</span>
+							{#if shippingFee === 0}
+								<span class="free-tag">Free</span>
+							{:else}
+								<span>₹{shippingFee.toLocaleString('en-IN')}</span>
+							{/if}
 						</div>
 
 						<div class="total-row">
-							<span class="total-label">Subtotal</span>
-							<strong class="total-value">₹{subtotal.toLocaleString('en-IN')}</strong>
+							<span class="total-label">Total</span>
+							<strong class="total-value">₹{payableTotal.toLocaleString('en-IN')}</strong>
 						</div>
 
 						{#if errorMsg}
@@ -436,7 +462,7 @@
 									? 'Saving Order...'
 									: paying
 										? 'Opening Razorpay...'
-										: 'Pay & Complete Order'}
+										: `Pay ₹${payableTotal.toLocaleString('en-IN')} & Complete Order`}
 							</span>
 							<span aria-hidden="true">→</span>
 						</button>
