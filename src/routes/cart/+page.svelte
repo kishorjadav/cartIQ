@@ -650,33 +650,33 @@
 	<div
 		in:fly={{ y: 16, duration: 200, easing: cubicOut }}
 		out:fade={{ duration: 150 }}
-		class="fixed right-5 bottom-24 z-50 rounded-full bg-[#1C1E1B] px-4 py-2 text-xs font-medium text-[#F7F3EE] shadow-xl md:bottom-6"
+		class="fixed right-5 bottom-24 z-50 rounded-full bg-[#2E3B29] px-4 py-2 text-xs font-medium text-[#FAF5EE] shadow-[0_12px_28px_rgba(30,37,26,0.28)] md:bottom-6"
 	>
 		{toast}
 	</div>
 {/if}
 
-<main class="mx-auto w-full max-w-[1340px] overflow-x-clip px-3.5 pt-5 pb-36 sm:px-6 md:px-10 md:pt-7 md:pb-16">
-	<div class="mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-black/10 pb-4">
+<main class="mx-auto w-full max-w-[1340px] overflow-x-clip bg-[#FAF5EE] px-3.5 pt-5 pb-36 text-[#1E251A] sm:px-6 md:px-10 md:pt-7 md:pb-16">
+	<div class="mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-[#1E251A]/[0.07] pb-4">
 		<div class="min-w-0">
-			<div class="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#1C1E1B]/55">
-				<span class="inline-block h-1.5 w-1.5 rounded-full bg-[#1C1E1B]"></span>
+			<div class="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#4E5C46]">
+				<span class="inline-block h-1.5 w-1.5 rounded-full bg-[#D3A25D]"></span>
 				<span>The Order Loft Bag</span>
 			</div>
-			<h1 class="mt-1 font-serif text-2xl tracking-tight text-[#1C1E1B] sm:text-3xl md:text-[2.45rem]">
-				Your <span class="italic text-[#1C1E1B]/70">Cart</span>
+			<h1 class="mt-1 text-2xl font-semibold tracking-[-0.03em] text-[#1E251A] sm:text-3xl md:text-[2.35rem]">
+				Your <span class="font-normal text-[#4E5C46]">Cart</span>
 			</h1>
 		</div>
 
 		<div class="flex shrink-0 items-center gap-2">
-			<span class="rounded-full border border-black/12 bg-[#FAF6F1] px-3 py-1.5 text-xs font-semibold text-[#1C1E1B] tabular-nums">
+			<span class="rounded-full bg-[#FFFFFF] px-3.5 py-1.5 text-xs font-medium text-[#1E251A] shadow-[0_2px_10px_rgba(30,37,26,0.04)] tabular-nums">
 				{items.length} {items.length === 1 ? 'item' : 'items'} · {totalQty} units
 			</span>
 			{#if items.length > 0}
 				<button
 					type="button"
 					onclick={clearCart}
-					class="cursor-pointer rounded-full border border-black/12 bg-white px-3 py-1.5 text-xs font-medium text-[#1C1E1B]/70 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+					class="cursor-pointer rounded-full bg-[#D6AF91]/25 px-3.5 py-1.5 text-xs font-medium text-[#2E3B29] transition hover:bg-[#D6AF91]/45"
 				>
 					Clear
 				</button>
@@ -686,43 +686,43 @@
 
 	{#if !loaded}
 		<div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.38fr)_minmax(320px,0.62fr)]">
-			<div class="h-64 animate-pulse rounded-[28px] bg-white/70"></div>
-			<div class="h-64 animate-pulse rounded-[28px] bg-white/70"></div>
+			<div class="h-64 animate-pulse rounded-[28px] bg-[#FFFFFF]/75"></div>
+			<div class="h-64 animate-pulse rounded-[28px] bg-[#FFFFFF]/75"></div>
 		</div>
 	{:else if items.length === 0}
 		<div
 			in:fade={{ duration: 180 }}
-			class="rounded-[32px] border border-black/10 bg-white/95 p-10 text-center shadow-[0_12px_32px_-18px_rgba(28,30,27,0.12)]"
+			class="rounded-[28px] bg-[#FFFFFF] p-10 text-center shadow-[0_12px_36px_-18px_rgba(30,37,26,0.12)]"
 		>
-			<p class="font-serif text-2xl text-[#1C1E1B]">Your cart is currently empty</p>
-			<p class="mx-auto mt-2 max-w-md text-sm text-[#1C1E1B]/65">
-				Select a color and size on any product page and hit <strong class="text-[#1C1E1B]">Buy Now</strong> to list it here.
+			<p class="text-2xl font-semibold tracking-[-0.02em] text-[#1E251A]">Your cart is currently empty</p>
+			<p class="mx-auto mt-2 max-w-md text-sm text-[#4E5C46]">
+				Select a color and size on any product page and hit <strong class="font-semibold text-[#2E3B29]">Buy Now</strong> to list it here.
 			</p>
 			<button
 				type="button"
 				onclick={() => goto('/home')}
-				class="mt-6 cursor-pointer rounded-full bg-[#1C1E1B] px-6 py-3 text-xs font-semibold text-[#F7F3EE] transition hover:opacity-95"
+				class="mt-6 cursor-pointer rounded-full bg-[#2E3B29] px-6 py-3 text-xs font-semibold text-[#FAF5EE] shadow-[0_10px_24px_-10px_rgba(46,59,41,0.5)] transition hover:bg-[#4E5C46]"
 			>
 				Explore Catalog
 			</button>
 		</div>
 	{:else}
-		<div class="mb-5 rounded-2xl border border-black/10 bg-[#FAF6F1] px-4 py-3 text-xs text-[#1C1E1B]">
+		<div class="mb-5 rounded-2xl bg-[#FFFFFF] px-4 py-3.5 text-xs text-[#1E251A] shadow-[0_4px_20px_rgba(30,37,26,0.04)]">
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				{#if qualifiesForFreeDelivery}
-					<span class="font-semibold text-emerald-800">✓ Free Delivery unlocked</span>
+					<span class="font-semibold text-[#2E3B29]">✓ Free Delivery unlocked</span>
 				{:else}
-					<span>
-						Add <strong class="tabular-nums">{formatMoney(amountShortForFreeDelivery, activeRegion)}</strong> more for Free Delivery (over {formatMoney(freeDeliveryThreshold, activeRegion)})
+					<span class="text-[#4E5C46]">
+						Add <strong class="font-semibold text-[#1E251A] tabular-nums">{formatMoney(amountShortForFreeDelivery, activeRegion)}</strong> more for Free Delivery (over {formatMoney(freeDeliveryThreshold, activeRegion)})
 					</span>
 				{/if}
-				<span class="font-medium text-[#1C1E1B]/60 tabular-nums">
+				<span class="font-medium text-[#4E5C46] tabular-nums">
 					{Math.min(100, Math.round((subtotal / freeDeliveryThreshold) * 100))}%
 				</span>
 			</div>
-			<div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/10">
+			<div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E9E3D6]">
 				<div
-					class="h-full rounded-full bg-[#1C1E1B] transition-all duration-300"
+					class="h-full rounded-full bg-[#2E3B29] transition-all duration-300"
 					style="width: {Math.min(100, Math.round((subtotal / freeDeliveryThreshold) * 100))}%"
 				></div>
 			</div>
@@ -742,12 +742,12 @@
 						animate:flip={{ duration: 280, easing: cubicOut }}
 						in:fly={{ y: 14, duration: 280, delay: Math.min(idx * 45, 240), easing: cubicOut }}
 						out:fly={{ x: 24, duration: 200, easing: cubicOut }}
-						class="cart-card min-w-0 overflow-hidden rounded-[24px] border border-black/10 bg-white p-3.5 shadow-[0_10px_28px_-20px_rgba(28,30,27,0.16)] transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-black/20 hover:shadow-[0_16px_34px_-20px_rgba(28,30,27,0.22)] sm:rounded-[28px] sm:p-4"
+						class="cart-card min-w-0 overflow-hidden rounded-[24px] bg-[#FFFFFF] p-3.5 shadow-[0_10px_28px_-20px_rgba(30,37,26,0.14)] transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_34px_-20px_rgba(30,37,26,0.2)] sm:rounded-[28px] sm:p-4"
 					>
 						<div class="flex min-w-0 items-start gap-3.5 sm:gap-4">
 							<a
 								href={item.href || '/home'}
-								class="group relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl border border-black/10 bg-[#FAF6F1] sm:h-24 sm:w-24"
+								class="group relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-[#FAF5EE] sm:h-24 sm:w-24"
 							>
 								<img
 									src={item.image || FALLBACK_PRODUCT_IMAGE}
@@ -769,13 +769,13 @@
 									<div class="min-w-0 flex-1">
 										<a
 											href={item.href || '/home'}
-											class="block overflow-hidden capitalize text-ellipsis whitespace-nowrap font-serif text-lg leading-snug text-[#1C1E1B] no-underline transition hover:opacity-75 sm:text-[1.3rem]"
+											class="block overflow-hidden capitalize text-ellipsis whitespace-nowrap text-lg font-semibold leading-snug tracking-[-0.015em] text-[#1E251A] no-underline transition hover:text-[#2E3B29] sm:text-[1.25rem]"
 											title={item.title}
 										>
 											{item.title}
 										</a>
-										<p class="mt-0.5 text-xs text-[#1C1E1B]/65 tabular-nums">
-											Price Per 1: <strong class="font-semibold text-[#1C1E1B]">{formatMoney(item.unitPrice, activeRegion)}</strong>
+										<p class="mt-0.5 text-xs text-[#4E5C46] tabular-nums">
+											Price Per 1: <strong class="font-semibold text-[#1E251A]">{formatMoney(item.unitPrice, activeRegion)}</strong>
 										</p>
 									</div>
 
@@ -784,7 +784,7 @@
 										onclick={() => removeItem(idx)}
 										aria-label="Remove item"
 										title="Remove item"
-										class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#1C1E1B]/55 transition duration-150 hover:bg-red-50 hover:text-red-700 active:scale-90"
+										class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#4E5C46] transition duration-150 hover:bg-[#D6AF91]/30 hover:text-[#1E251A] active:scale-90"
 									>
 										<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
 											<path d="M3 6h18" />
@@ -798,53 +798,53 @@
 
 								<div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
 									{#if item.isCustomizable}
-										<span class="rounded-full bg-[#1C1E1B] px-2.5 py-0.5 font-semibold text-[#F7F3EE]">
+										<span class="rounded-full bg-[#2E3B29] px-2.5 py-0.5 font-semibold text-[#FAF5EE]">
 											Custom
 										</span>
 									{/if}
 									{#if item.color}
-										<span class="inline-flex items-center gap-1.5 rounded-full bg-[#FAF6F1] px-2.5 py-0.5 font-medium capitalize text-[#1C1E1B]">
+										<span class="inline-flex items-center gap-1.5 rounded-full bg-[#FAF5EE] px-2.5 py-0.5 font-medium capitalize text-[#1E251A]">
 											{#if swatch}
-												<span class="h-2 w-2 rounded-full border border-black/25" style="background-color: {swatch}"></span>
+												<span class="h-2 w-2 rounded-full shadow-[inset_0_0_0_1px_rgba(30,37,26,0.2)]" style="background-color: {swatch}"></span>
 											{/if}
 											{item.color}
 										</span>
 									{/if}
 									{#if item.size}
-										<span class="rounded-full bg-[#FAF6F1] px-2.5 py-0.5 font-medium text-[#1C1E1B]">
+										<span class="rounded-full bg-[#FAF5EE] px-2.5 py-0.5 font-medium text-[#1E251A]">
 											{item.size}
 										</span>
 									{/if}
 									<button
 										type="button"
 										onclick={() => toggleDetails(item._key)}
-										class="cursor-pointer rounded-full px-2 py-0.5 font-medium text-[#1C1E1B]/55 transition hover:bg-black/5 hover:text-[#1C1E1B]"
+										class="cursor-pointer rounded-full px-2 py-0.5 font-medium text-[#4E5C46] transition hover:bg-[#FAF5EE] hover:text-[#1E251A]"
 									>
 										{isExpanded ? 'Hide details' : 'Details'}
 									</button>
 									<button
 										type="button"
 										onclick={() => moveToSaved(idx)}
-										class="cursor-pointer rounded-full px-2 py-0.5 font-medium text-[#1C1E1B]/55 transition hover:bg-black/5 hover:text-[#1C1E1B]"
+										class="cursor-pointer rounded-full px-2 py-0.5 font-medium text-[#4E5C46] transition hover:bg-[#FAF5EE] hover:text-[#1E251A]"
 									>
 										Save
 									</button>
 								</div>
 
 								<div class="mt-3 flex items-center justify-between gap-3">
-									<div class="flex h-8 items-center rounded-full border border-black/12 bg-[#FAF6F1] px-1">
+									<div class="flex h-8 items-center rounded-full bg-[#FAF5EE] px-1">
 										<button
 											type="button"
 											onclick={() => updateQty(idx, -1)}
 											aria-label="Decrease quantity"
-											class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-xs font-semibold text-[#1C1E1B] transition hover:bg-black/5 active:scale-85"
+											class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-xs font-semibold text-[#1E251A] transition hover:bg-[#E9E3D6] active:scale-85"
 										>
 											−
 										</button>
 										{#key item.qty}
 											<span
 												in:fly={{ y: -6, duration: 160, easing: cubicOut }}
-												class="w-8 text-center text-xs font-bold tabular-nums text-[#1C1E1B]"
+												class="w-8 text-center text-xs font-bold tabular-nums text-[#1E251A]"
 											>
 												{item.qty}
 											</span>
@@ -853,7 +853,7 @@
 											type="button"
 											onclick={() => updateQty(idx, 1)}
 											aria-label="Increase quantity"
-											class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-xs font-semibold text-[#1C1E1B] transition hover:bg-black/5 active:scale-85"
+											class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-xs font-semibold text-[#1E251A] transition hover:bg-[#E9E3D6] active:scale-85"
 										>
 											+
 										</button>
@@ -862,7 +862,7 @@
 									{#key lineTotal}
 										<p
 											in:fade={{ duration: 160 }}
-											class="shrink-0 text-lg font-bold text-[#1C1E1B] tabular-nums sm:text-xl"
+											class="shrink-0 text-lg font-bold text-[#1E251A] tabular-nums sm:text-xl"
 										>
 											{formatMoney(lineTotal, activeRegion)}
 										</p>
@@ -874,10 +874,10 @@
 						{#if showCustomBlock}
 							<div
 								transition:slide={{ duration: 200, easing: cubicOut }}
-								class="mt-3 rounded-2xl border border-black/8 bg-[#FAF6F1] p-3 text-[11px] text-[#1C1E1B]/80"
+								class="mt-3 rounded-2xl bg-[#FAF5EE] p-3 text-[11px] text-[#4E5C46]"
 							>
 								<div class="mb-2 flex items-center justify-between gap-2">
-									<span class="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#1C1E1B]/60">
+									<span class="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#4E5C46]">
 										Custom Order Details
 									</span>
 									{#if isEditing}
@@ -885,14 +885,14 @@
 											<button
 												type="button"
 												onclick={() => (editingCustomKey = null)}
-												class="cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] font-medium text-[#1C1E1B]/60 hover:bg-black/5"
+												class="cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] font-medium text-[#4E5C46] hover:bg-[#E9E3D6]"
 											>
 												Cancel
 											</button>
 											<button
 												type="button"
 												onclick={() => saveEditCustom(idx)}
-												class="cursor-pointer rounded-full bg-[#1C1E1B] px-3 py-0.5 text-[10px] font-semibold text-[#F7F3EE]"
+												class="cursor-pointer rounded-full bg-[#2E3B29] px-3 py-0.5 text-[10px] font-semibold text-[#FAF5EE]"
 											>
 												Save
 											</button>
@@ -901,7 +901,7 @@
 										<button
 											type="button"
 											onclick={() => startEditCustom(item)}
-											class="cursor-pointer font-semibold text-[#1C1E1B] underline underline-offset-4 hover:opacity-75"
+											class="cursor-pointer font-semibold text-[#2E3B29] underline decoration-[#D6AF91] decoration-2 underline-offset-4 hover:opacity-80"
 										>
 											Edit details
 										</button>
@@ -916,16 +916,16 @@
 											{@const label = formatFieldLabel(fieldKey, item)}
 											{@const imgList = toImageList(fieldVal)}
 											{#if isImageField(item, fieldKey, fieldVal)}
-												<div class="rounded-xl border border-black/12 bg-white p-2.5">
+												<div class="rounded-xl bg-[#FFFFFF] p-2.5 shadow-[0_1px_6px_rgba(30,37,26,0.04)]">
 													<div class="mb-2 flex items-center justify-between gap-2">
-														<span class="text-[10px] font-semibold uppercase tracking-wide text-[#1C1E1B]/70">
+														<span class="text-[10px] font-semibold uppercase tracking-wide text-[#4E5C46]">
 															{label} ({imgList.length})
 														</span>
 														{#if imgList.length > 0}
 															<button
 																type="button"
 																onclick={() => removeDraftField(fieldKey)}
-																class="cursor-pointer text-[10px] font-semibold text-red-700 hover:underline"
+																class="cursor-pointer text-[10px] font-semibold text-[#2E3B29] underline underline-offset-2"
 															>
 																Clear all
 															</button>
@@ -938,7 +938,7 @@
 																{@const canRender =
 																	isRenderableImageSrc(src) &&
 																	!brokenImageKeys[`${item._key}::${fieldKey}::${imgIdx}`]}
-																<div class="relative h-14 w-14 overflow-hidden rounded-lg border border-black/12 bg-[#FAF6F1]">
+																<div class="relative h-14 w-14 overflow-hidden rounded-lg bg-[#FAF5EE]">
 																	{#if canRender}
 																		<img
 																			{src}
@@ -949,7 +949,7 @@
 																	{:else}
 																		<div
 																			title={src}
-																			class="flex h-full w-full items-center justify-center text-[#1C1E1B]/45"
+																			class="flex h-full w-full items-center justify-center text-[#4E5C46]/60"
 																		>
 																			<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
 																				<rect x="3" y="3" width="18" height="18" rx="3" />
@@ -962,7 +962,7 @@
 																		type="button"
 																		aria-label="Remove image"
 																		onclick={() => removeDraftSingleImage(fieldKey, imgIdx)}
-																		class="absolute top-0.5 right-0.5 flex h-4 w-4 cursor-pointer items-center justify-center rounded-full bg-black/75 text-[10px] leading-none text-white hover:bg-red-700"
+																		class="absolute top-0.5 right-0.5 flex h-4 w-4 cursor-pointer items-center justify-center rounded-full bg-[#1E251A]/80 text-[10px] leading-none text-[#FAF5EE] hover:bg-[#2E3B29]"
 																	>
 																		×
 																	</button>
@@ -970,13 +970,13 @@
 															{/each}
 														</div>
 														{#if imgList.some((src) => !isRenderableImageSrc(src))}
-															<p class="mb-2 text-[10px] text-[#1C1E1B]/60">
+															<p class="mb-2 text-[10px] text-[#4E5C46]">
 																Saved filename only (no URL/data): {imgList.filter((src) => !isRenderableImageSrc(src)).join(', ')}
 															</p>
 														{/if}
 													{/if}
 
-													<label class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#1C1E1B]/20 bg-[#FAF6F1] px-3 py-1.5 text-[11px] font-semibold text-[#1C1E1B] transition hover:bg-[#EFE7DC]">
+													<label class="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#FAF5EE] px-3 py-1.5 text-[11px] font-semibold text-[#2E3B29] transition hover:bg-[#E9E3D6]">
 														<input
 															type="file"
 															accept="image/*"
@@ -989,24 +989,24 @@
 												</div>
 											{:else if isMultilineField(item, fieldKey)}
 												<label class="block">
-													<span class="mb-0.5 block text-[10px] font-semibold text-[#1C1E1B]/65">
+													<span class="mb-0.5 block text-[10px] font-semibold text-[#4E5C46]">
 														{label}
 													</span>
 													<textarea
 														rows="2"
 														bind:value={editDraft.customFields[fieldKey]}
-														class="w-full resize-none rounded-xl border border-black/15 bg-white px-3 py-1.5 text-xs text-[#1C1E1B] outline-none focus:border-[#1C1E1B]"
+														class="w-full resize-none rounded-xl border border-[#1E251A]/[0.09] bg-[#FFFFFF] px-3 py-1.5 text-xs text-[#1E251A] outline-none focus:border-[#2E3B29]"
 													></textarea>
 												</label>
 											{:else}
 												<label class="block">
-													<span class="mb-0.5 block text-[10px] font-semibold text-[#1C1E1B]/65">
+													<span class="mb-0.5 block text-[10px] font-semibold text-[#4E5C46]">
 														{label}
 													</span>
 													<input
 														type={def?.type === 'video' || def?.type === 'link' ? 'url' : 'text'}
 														bind:value={editDraft.customFields[fieldKey]}
-														class="w-full rounded-xl border border-black/15 bg-white px-3 py-1.5 text-xs text-[#1C1E1B] outline-none focus:border-[#1C1E1B]"
+														class="w-full rounded-xl border border-[#1E251A]/[0.09] bg-[#FFFFFF] px-3 py-1.5 text-xs text-[#1E251A] outline-none focus:border-[#2E3B29]"
 													/>
 												</label>
 											{/if}
@@ -1014,25 +1014,25 @@
 
 										{#if editDraft.orderRef !== '' || Object.keys(editDraft.customFields).length === 0}
 											<label class="block">
-												<span class="mb-0.5 block text-[10px] font-semibold text-[#1C1E1B]/65">
+												<span class="mb-0.5 block text-[10px] font-semibold text-[#4E5C46]">
 													Order Reference
 												</span>
 												<input
 													type="text"
 													bind:value={editDraft.orderRef}
-													class="w-full rounded-xl border border-black/15 bg-white px-3 py-1.5 text-xs text-[#1C1E1B] outline-none focus:border-[#1C1E1B]"
+													class="w-full rounded-xl border border-[#1E251A]/[0.09] bg-[#FFFFFF] px-3 py-1.5 text-xs text-[#1E251A] outline-none focus:border-[#2E3B29]"
 												/>
 											</label>
 										{/if}
 										{#if editDraft.mediaNote !== '' || Object.keys(editDraft.customFields).length === 0}
 											<label class="block">
-												<span class="mb-0.5 block text-[10px] font-semibold text-[#1C1E1B]/65">
+												<span class="mb-0.5 block text-[10px] font-semibold text-[#4E5C46]">
 													Media Note
 												</span>
 												<input
 													type="text"
 													bind:value={editDraft.mediaNote}
-													class="w-full rounded-xl border border-black/15 bg-white px-3 py-1.5 text-xs text-[#1C1E1B] outline-none focus:border-[#1C1E1B]"
+													class="w-full rounded-xl border border-[#1E251A]/[0.09] bg-[#FFFFFF] px-3 py-1.5 text-xs text-[#1E251A] outline-none focus:border-[#2E3B29]"
 												/>
 											</label>
 										{/if}
@@ -1040,17 +1040,17 @@
 								{:else}
 									<div class="space-y-1.5">
 										{#if item.orderRef}
-											<p class="break-words"><strong class="text-[#1C1E1B]">Order Ref:</strong> {item.orderRef}</p>
+											<p class="break-words"><strong class="text-[#1E251A]">Order Ref:</strong> {item.orderRef}</p>
 										{/if}
 										{#if item.mediaNote}
 											<p class="break-words">
-												<strong class="text-[#1C1E1B]">Note:</strong>
+												<strong class="text-[#1E251A]">Note:</strong>
 												{#if isValidUrl(item.mediaNote)}
 													<a
 														href={item.mediaNote}
 														target="_blank"
 														rel="noopener noreferrer"
-														class="ml-1 font-semibold underline underline-offset-2"
+														class="ml-1 font-semibold text-[#2E3B29] underline underline-offset-2"
 													>
 														Open link ↗
 													</a>
@@ -1063,12 +1063,12 @@
 											{@const label = formatFieldLabel(key, item)}
 											{@const imgList = toImageList(val)}
 											{#if isImageField(item, key, val)}
-												<div class="rounded-xl border border-black/8 bg-white p-2.5">
+												<div class="rounded-xl bg-[#FFFFFF] p-2.5 shadow-[0_1px_6px_rgba(30,37,26,0.04)]">
 													<div class="mb-1.5 flex items-center justify-between gap-2">
-														<p class="text-[10px] font-semibold uppercase tracking-wide text-[#1C1E1B]/55">
+														<p class="text-[10px] font-semibold uppercase tracking-wide text-[#4E5C46]">
 															{label}
 														</p>
-														<p class="text-[11px] font-semibold text-emerald-800">
+														<p class="text-[11px] font-semibold text-[#2E3B29]">
 															{imgList.length} {imgList.length === 1 ? 'image' : 'images'} attached
 														</p>
 													</div>
@@ -1082,12 +1082,12 @@
 																	{src}
 																	alt={`${label} ${imgIdx + 1}`}
 																	onerror={() => markImageBroken(item._key, key, imgIdx)}
-																	class="h-12 w-12 shrink-0 rounded-lg border border-black/10 object-cover"
+																	class="h-12 w-12 shrink-0 rounded-lg object-cover"
 																/>
 															{:else}
 																<div
 																	title={src}
-																	class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-black/10 bg-[#FAF6F1] text-[#1C1E1B]/55"
+																	class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[#FAF5EE] text-[#4E5C46]"
 																>
 																	<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
 																		<rect x="3" y="3" width="18" height="18" rx="3" />
@@ -1099,20 +1099,20 @@
 														{/each}
 													</div>
 													{#if imgList.some((src) => !isRenderableImageSrc(src))}
-														<p class="mt-1.5 text-[10px] text-[#1C1E1B]/60">
+														<p class="mt-1.5 text-[10px] text-[#4E5C46]">
 															Saved filename only (no URL/data): {imgList.filter((src) => !isRenderableImageSrc(src)).join(', ')}
 														</p>
 													{/if}
 												</div>
 											{:else}
 												<p class="break-words">
-													<strong class="text-[#1C1E1B]">{label}:</strong>
+													<strong class="text-[#1E251A]">{label}:</strong>
 													{#if isVideoOrLinkField(item, key, val) && isValidUrl(val)}
 														<a
 															href={val}
 															target="_blank"
 															rel="noopener noreferrer"
-															class="ml-1 font-semibold underline underline-offset-2"
+															class="ml-1 font-semibold text-[#2E3B29] underline underline-offset-2"
 														>
 															Open link ↗
 														</a>
@@ -1124,13 +1124,13 @@
 										{/each}
 
 										{#if !hasMediaAttached(item)}
-											<p class="mt-1.5 border-t border-black/8 pt-1.5 text-[10px] text-[#1C1E1B]/60">
+											<p class="mt-1.5 border-t border-[#1E251A]/[0.07] pt-1.5 text-[10px] text-[#4E5C46]">
 												No media attached yet — upload via Edit or share after checkout on
 												<a
 													href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(`Hi Treasure Of Memories, I want to share media for: ${item.title}`)}`}
 													target="_blank"
 													rel="noopener noreferrer"
-													class="font-semibold text-[#1C1E1B] underline underline-offset-2"
+													class="font-semibold text-[#2E3B29] underline decoration-[#D6AF91] decoration-2 underline-offset-2"
 												>
 													WhatsApp
 												</a>.
@@ -1144,23 +1144,23 @@
 						{#if isExpanded}
 							<dl
 								transition:slide={{ duration: 220, easing: cubicOut }}
-								class="mt-3 grid grid-cols-2 gap-2 rounded-2xl border border-black/8 bg-[#FAF6F1]/80 p-3 text-[11px] sm:grid-cols-4"
+								class="mt-3 grid grid-cols-2 gap-2 rounded-2xl bg-[#FAF5EE] p-3 text-[11px] sm:grid-cols-4"
 							>
 								<div class="min-w-0">
-									<dt class="text-[10px] uppercase text-[#1C1E1B]/50">Brand</dt>
-									<dd class="truncate font-semibold text-[#1C1E1B]">{item.brand}</dd>
+									<dt class="text-[10px] uppercase text-[#4E5C46]">Brand</dt>
+									<dd class="truncate font-semibold text-[#1E251A]">{item.brand}</dd>
 								</div>
 								<div class="min-w-0">
-									<dt class="text-[10px] uppercase text-[#1C1E1B]/50">Region</dt>
-									<dd class="font-semibold text-[#1C1E1B]">{item.region}</dd>
+									<dt class="text-[10px] uppercase text-[#4E5C46]">Region</dt>
+									<dd class="font-semibold text-[#1E251A]">{item.region}</dd>
 								</div>
 								<div class="min-w-0">
-									<dt class="text-[10px] uppercase text-[#1C1E1B]/50">SKU</dt>
-									<dd class="truncate font-semibold text-[#1C1E1B]">{item.sku || 'Standard'}</dd>
+									<dt class="text-[10px] uppercase text-[#4E5C46]">SKU</dt>
+									<dd class="truncate font-semibold text-[#1E251A]">{item.sku || 'Standard'}</dd>
 								</div>
 								<div class="min-w-0">
-									<dt class="text-[10px] uppercase text-[#1C1E1B]/50">Variant</dt>
-									<dd class="truncate font-semibold text-[#1C1E1B]">{item.variantId ?? 'Default'}</dd>
+									<dt class="text-[10px] uppercase text-[#4E5C46]">Variant</dt>
+									<dd class="truncate font-semibold text-[#1E251A]">{item.variantId ?? 'Default'}</dd>
 								</div>
 							</dl>
 						{/if}
@@ -1168,46 +1168,46 @@
 				{/each}
 			</section>
 
-			<aside class="min-w-0 rounded-[28px] border border-black/10 bg-white p-5 shadow-[0_16px_38px_-20px_rgba(28,30,27,0.18)] sm:p-6 lg:sticky lg:top-24">
-				<h2 class="font-serif text-2xl text-[#1C1E1B]">Order Summary</h2>
+			<aside class="min-w-0 rounded-[28px] bg-[#FFFFFF] p-5 shadow-[0_16px_38px_-20px_rgba(30,37,26,0.14)] sm:p-6 lg:sticky lg:top-24">
+				<h2 class="text-2xl font-semibold tracking-[-0.02em] text-[#1E251A]">Order Summary</h2>
 
-				<div class="mt-5 border-t border-black/10 pt-4">
-					<div class="mb-2.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#1C1E1B]/60">
+				<div class="mt-5 border-t border-[#1E251A]/[0.07] pt-4">
+					<div class="mb-2.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.14em] text-[#4E5C46]">
 						<span>Items in Bag</span>
 						<span class="tabular-nums">{items.length} items · {totalQty} units</span>
 					</div>
 
-					<ul class=" space-y-2 overflow-y-auto pr-0.5 text-xs">
+					<ul class="space-y-2 overflow-y-auto pr-0.5 text-xs">
 						{#each items as item (item._key)}
 							{@const lineTotal = item.unitPrice * item.qty}
 							{@const customCount = formatCustomEntries(item.customFields).length}
-							<li class="flex items-start justify-between gap-2.5 rounded-xl bg-[#FAF6F1] px-3 py-2">
+							<li class="flex items-start justify-between gap-2.5 rounded-xl bg-[#FAF5EE] px-3 py-2">
 								<div class="flex min-w-0 items-start gap-2.5">
 									<img
 										src={item.image || FALLBACK_PRODUCT_IMAGE}
 										alt={item.title}
 										referrerpolicy="no-referrer"
-										class="h-10 w-10 shrink-0 rounded-lg border border-black/10 object-cover"
+										class="h-10 w-10 shrink-0 rounded-lg object-cover"
 									/>
 									<div class="min-w-0">
-										<p class="truncate capitalize font-serif text-sm leading-tight text-[#1C1E1B]" title={item.title}>
+										<p class="truncate capitalize text-sm font-semibold leading-tight text-[#1E251A]" title={item.title}>
 											{item.title}
 										</p>
-										<p class="mt-0.5 truncate text-[11px] text-[#1C1E1B]/60 tabular-nums">
+										<p class="mt-0.5 truncate text-[11px] text-[#4E5C46] tabular-nums">
 											×{item.qty}
 											{#if item.color} · <span class="capitalize">{item.color}</span>{/if}
 											{#if item.size} · {item.size}{/if}
 											· {formatMoney(item.unitPrice, activeRegion)} ea
 										</p>
 										{#if item.orderRef || customCount > 0}
-											<p class="mt-0.5 truncate text-[10px] font-medium text-[#1C1E1B]/55">
+											<p class="mt-0.5 truncate text-[10px] font-medium text-[#4E5C46]/80">
 												{item.orderRef ? `Ref: ${item.orderRef}` : `${customCount} custom detail${customCount === 1 ? '' : 's'} attached`}
 											</p>
 										{/if}
 									</div>
 								</div>
 
-								<span class="shrink-0 font-semibold text-[#1C1E1B] tabular-nums">
+								<span class="shrink-0 font-semibold text-[#1E251A] tabular-nums">
 									{formatMoney(lineTotal, activeRegion)}
 								</span>
 							</li>
@@ -1215,62 +1215,28 @@
 					</ul>
 				</div>
 
-				<!-- <form onsubmit={applyPromo} class="mt-4 border-t border-black/10 pt-4">
-					<div class="flex gap-2">
-						<input
-							type="text"
-							bind:value={promoCode}
-							placeholder="Promo code (e.g. LOFT10)"
-							class="min-w-0 flex-1 rounded-full border border-black/15 bg-[#FAF6F1] px-3.5 py-2 text-xs text-[#1C1E1B] outline-none focus:border-[#1C1E1B]"
-						/>
-						<button
-							type="submit"
-							class="shrink-0 cursor-pointer rounded-full border border-[#1C1E1B] bg-white px-4 py-2 text-xs font-semibold text-[#1C1E1B] transition hover:bg-[#1C1E1B] hover:text-[#F7F3EE]"
-						>
-							Apply
-						</button>
-					</div>
-					{#if promoMessage}
-						<p class="mt-1.5 px-1 text-[11px] font-medium {promoApplied ? 'text-emerald-700' : 'text-[#1C1E1B]/60'}">
-							{promoMessage}
-						</p>
-					{/if}
-				</form>
-
-				<label class="mt-3 block">
-					<span class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[#1C1E1B]/55">
-						Delivery / Gift Note (optional)
-					</span>
-					<textarea
-						rows="2"
-						bind:value={orderNote}
-						placeholder="Gift message or delivery instruction..."
-						class="w-full resize-none rounded-xl border border-black/12 bg-[#FAF6F1] px-3 py-2 text-xs text-[#1C1E1B] outline-none focus:border-[#1C1E1B]"
-					></textarea>
-				</label> -->
-
-				<dl class="mt-4 space-y-2.5 border-t border-black/10 pt-4 text-xs">
-					<div class="flex justify-between text-[#1C1E1B]/75">
+				<dl class="mt-4 space-y-2.5 border-t border-[#1E251A]/[0.07] pt-4 text-xs">
+					<div class="flex justify-between text-[#4E5C46]">
 						<dt>Subtotal ({totalQty})</dt>
-						<dd class="font-semibold text-[#1C1E1B] tabular-nums">{formatMoney(subtotal, activeRegion)}</dd>
+						<dd class="font-semibold text-[#1E251A] tabular-nums">{formatMoney(subtotal, activeRegion)}</dd>
 					</div>
 					{#if discountAmount > 0}
-						<div class="flex justify-between text-emerald-700">
+						<div class="flex justify-between text-[#2E3B29]">
 							<dt>Promo discount</dt>
 							<dd class="font-semibold tabular-nums">−{formatMoney(discountAmount, activeRegion)}</dd>
 						</div>
 					{/if}
-					<div class="flex justify-between text-[#1C1E1B]/75">
+					<div class="flex justify-between text-[#4E5C46]">
 						<dt>Shipping</dt>
-						<dd class="font-semibold text-[#1C1E1B] tabular-nums">
+						<dd class="font-semibold text-[#1E251A] tabular-nums">
 							{#if qualifiesForFreeDelivery}
-								<span class="text-emerald-800">Free Delivery</span>
+								<span class="text-[#2E3B29]">Free Delivery</span>
 							{:else}
 								{formatMoney(shippingFee, activeRegion)}
 							{/if}
 						</dd>
 					</div>
-					<div class="flex justify-between border-t border-black/10 pt-3 text-base font-bold text-[#1C1E1B]">
+					<div class="flex justify-between border-t border-[#1E251A]/[0.07] pt-3 text-base font-bold text-[#1E251A]">
 						<dt>Total</dt>
 						<dd class="tabular-nums">{formatMoney(grandTotal, activeRegion)}</dd>
 					</div>
@@ -1279,29 +1245,29 @@
 				<button
 					type="button"
 					onclick={proceedToCheckout}
-					class="mt-5 w-full cursor-pointer rounded-full bg-gradient-to-r from-[#1C1E1B] via-[#2D241E] to-[#4A382D] py-3.5 text-xs font-semibold tracking-wide text-[#F7F3EE] shadow-[0_12px_26px_-12px_rgba(28,30,27,0.65)] transition hover:brightness-110 active:scale-[0.99]"
+					class="mt-5 w-full cursor-pointer rounded-full bg-[#2E3B29] py-3.5 text-xs font-semibold tracking-wide text-[#FAF5EE] shadow-[0_12px_26px_-12px_rgba(46,59,41,0.55)] transition hover:bg-[#4E5C46] active:scale-[0.99]"
 				>
 					Proceed to Checkout · {formatMoney(grandTotal, activeRegion)}
 				</button>
 
-				<div class="mt-3.5 grid grid-cols-2 gap-2 text-center text-[10px] font-medium text-[#1C1E1B]/70">
-					<div class="rounded-xl bg-[#FAF6F1] py-2">24–48h Dispatch</div>
-					<div class="rounded-xl bg-[#FAF6F1] py-2">Secure Bag</div>
+				<div class="mt-3.5 grid grid-cols-2 gap-2 text-center text-[10px] font-medium text-[#4E5C46]">
+					<div class="rounded-xl bg-[#FAF5EE] py-2">24–48h Dispatch</div>
+					<div class="rounded-xl bg-[#FAF5EE] py-2">Secure Bag</div>
 				</div>
 			</aside>
 		</div>
 	{/if}
 
 	{#if savedItems.length > 0}
-		<section class="mt-12 border-t border-black/10 pt-8">
-			<h2 class="mb-4 font-serif text-2xl text-[#1C1E1B]">Saved for later ({savedItems.length})</h2>
+		<section class="mt-12 border-t border-[#1E251A]/[0.07] pt-8">
+			<h2 class="mb-4 text-2xl font-semibold tracking-[-0.02em] text-[#1E251A]">Saved for later ({savedItems.length})</h2>
 			<div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
 				{#each savedItems as saved, idx (saved._key ?? `${idx}-${saved.title}`)}
 					<div
 						animate:flip={{ duration: 240, easing: cubicOut }}
 						in:fade={{ duration: 180 }}
 						out:fade={{ duration: 150 }}
-						class="flex items-center gap-3.5 rounded-2xl border border-black/10 bg-white p-3.5"
+						class="flex items-center gap-3.5 rounded-2xl bg-[#FFFFFF] p-3.5 shadow-[0_6px_20px_rgba(30,37,26,0.04)]"
 					>
 						<img
 							src={saved.image || FALLBACK_PRODUCT_IMAGE}
@@ -1310,14 +1276,14 @@
 							class="h-16 w-16 shrink-0 rounded-xl object-cover"
 						/>
 						<div class="min-w-0 flex-1">
-							<p class="truncate font-serif text-lg text-[#1C1E1B]">{saved.title}</p>
-							<p class="truncate text-xs text-[#1C1E1B]/60 tabular-nums">
+							<p class="truncate text-base font-semibold text-[#1E251A]">{saved.title}</p>
+							<p class="truncate text-xs text-[#4E5C46] tabular-nums">
 								{[saved.color, saved.size, formatMoney(saved.unitPrice, activeRegion)].filter(Boolean).join(' · ')}
 							</p>
 							<button
 								type="button"
 								onclick={() => moveBackToBag(idx)}
-								class="mt-1.5 cursor-pointer text-xs font-semibold text-[#1C1E1B] underline underline-offset-4"
+								class="mt-1.5 cursor-pointer text-xs font-semibold text-[#2E3B29] underline decoration-[#D6AF91] decoration-2 underline-offset-4"
 							>
 								Move to bag
 							</button>
@@ -1333,21 +1299,21 @@
 	<div
 		in:fly={{ y: 24, duration: 220, easing: cubicOut }}
 		out:fly={{ y: 24, duration: 180, easing: cubicOut }}
-		class="fixed inset-x-0 bottom-[56px] z-40 flex items-center justify-between gap-3 border-t border-black/12 bg-[#FAF6F1]/95 px-4 py-2.5 backdrop-blur-xl lg:hidden"
+		class="fixed inset-x-0 bottom-[56px] z-40 flex items-center justify-between gap-3 border-t border-[#1E251A]/[0.07] bg-[#FFFFFF]/95 px-4 py-2.5 shadow-[0_-4px_20px_rgba(30,37,26,0.06)] backdrop-blur-xl lg:hidden"
 		style="padding-bottom: max(0.625rem, env(safe-area-inset-bottom));"
 	>
 		<div class="min-w-0">
-			<p class="text-[10px] font-semibold uppercase tracking-wider text-[#1C1E1B]/55">
+			<p class="text-[10px] font-semibold uppercase tracking-wider text-[#4E5C46]">
 				Total ({totalQty} {totalQty === 1 ? 'unit' : 'units'})
 			</p>
-			<p class="truncate text-base font-bold leading-tight text-[#1C1E1B] tabular-nums">
+			<p class="truncate text-base font-bold leading-tight text-[#1E251A] tabular-nums">
 				{formatMoney(grandTotal, activeRegion)}
 			</p>
 		</div>
 		<button
 			type="button"
 			onclick={proceedToCheckout}
-			class="shrink-0 cursor-pointer rounded-full bg-[#1C1E1B] px-5 py-2.5 text-xs font-semibold text-[#F7F3EE] shadow-md transition active:scale-95"
+			class="shrink-0 cursor-pointer rounded-full bg-[#2E3B29] px-5 py-2.5 text-xs font-semibold text-[#FAF5EE] shadow-[0_6px_16px_rgba(46,59,41,0.22)] transition active:scale-95"
 		>
 			Checkout
 		</button>

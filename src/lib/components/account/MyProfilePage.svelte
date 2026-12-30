@@ -83,24 +83,28 @@
 
 <section
 	class={embedded
-		? 'rounded-2xl border border-[#ebe5db] bg-[#fcfbf8] p-6'
-		: ' rounded-[28px] border border-[#ebe5db] bg-white px-5 pt-5 pb-6 shadow-[0_14px_38px_-22px_rgba(43,39,32,0.22)]'}
+		? 'rounded-2xl border border-[#1E251A]/[0.07] bg-[#FAF5EE] p-6 shadow-[0_6px_20px_-14px_rgba(30,37,26,0.1)]'
+		: 'rounded-[28px] border border-[#1E251A]/[0.08] bg-[#FFFFFF] px-5 pt-5 pb-6 shadow-[0_14px_38px_-22px_rgba(30,37,26,0.2)]'}
 >
 	<header class="flex items-center justify-between">
 		<button
 			type="button"
 			onclick={onBack}
 			aria-label="Back"
-			class="flex h-10 w-10 items-center justify-center rounded-full border border-[#ebe5db] bg-[#faf7f2] text-lg text-[#2b2720]"
+			class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[#1E251A]/[0.09] bg-[#FFFFFF] text-lg text-[#1E251A] shadow-[0_2px_8px_rgba(30,37,26,0.04)] transition hover:bg-[#E9E3D6]/70"
 		>
 			‹
 		</button>
-		<h2 class="text-sm font-semibold text-[#2b2720]">My Profile</h2>
-		<span class="flex h-10 w-10 items-center justify-center rounded-full bg-[#faf7f2] text-sm text-[#5a4d24]">★</span>
+		<h2 class="text-[15px] font-semibold tracking-[-0.015em] text-[#1E251A]">My Profile</h2>
+		<span class="flex h-10 w-10 items-center justify-center rounded-full bg-[#E9E3D6]/75 text-sm text-[#2E3B29]">★</span>
 	</header>
 
 	{#if form?.message && !form?.passwordMessage}
-		<div class={form?.success ? 'mt-4 rounded-xl bg-[#ecfdf5] px-3.5 py-2.5 text-xs font-medium text-[#065f46]' : 'mt-4 rounded-xl bg-[#fef2f2] px-3.5 py-2.5 text-xs font-medium text-[#b91c1c]'}>
+		<div
+			class={form?.success
+				? 'mt-4 rounded-xl border border-[#2E3B29]/20 bg-[#E9E3D6]/80 px-3.5 py-2.5 text-xs font-medium text-[#2E3B29]'
+				: 'mt-4 rounded-xl border border-[#D6AF91] bg-[#D6AF91]/25 px-3.5 py-2.5 text-xs font-medium text-[#991b1b]'}
+		>
 			{form.message}
 		</div>
 	{/if}
@@ -119,20 +123,20 @@
 		}}
 		class={embedded ? 'mt-5 grid grid-cols-1 gap-4 md:grid-cols-2' : 'mt-5 space-y-3'}
 	>
-		<label class="block rounded-2xl border border-[#ebe5db] bg-white px-4 py-2.5 focus-within:border-[#5a4d24]">
-			<span class="text-[11.5px] font-medium text-[#6f675b]">Full Name</span>
+		<label class="block rounded-2xl border border-[#1E251A]/[0.09] bg-[#FFFFFF] px-4 py-2.5 shadow-[0_1px_4px_rgba(30,37,26,0.03)] transition focus-within:border-[#2E3B29] focus-within:ring-2 focus-within:ring-[#2E3B29]/15">
+			<span class="text-xs font-medium text-[#4E5C46]">Full Name</span>
 			<input
 				type="text"
 				name="full_name"
 				bind:value={fullName}
 				onblur={() => (touched = { ...touched, full_name: true })}
-				class="mt-0.5 w-full bg-transparent text-sm text-[#2b2720] outline-none"
+				class="mt-0.5 w-full bg-transparent text-sm text-[#1E251A] outline-none"
 			/>
-			{#if errMsg('full_name')}<small class="mt-1 block text-xs text-[#b91c1c]">{errMsg('full_name')}</small>{/if}
+			{#if errMsg('full_name')}<small class="mt-1 block text-xs text-[#991b1b]">{errMsg('full_name')}</small>{/if}
 		</label>
 
-		<label class="block rounded-2xl border border-[#ebe5db] bg-white px-4 py-2.5 focus-within:border-[#5a4d24]">
-			<span class="text-[11.5px] font-medium text-[#6f675b]">Phone Number</span>
+		<label class="block rounded-2xl border border-[#1E251A]/[0.09] bg-[#FFFFFF] px-4 py-2.5 shadow-[0_1px_4px_rgba(30,37,26,0.03)] transition focus-within:border-[#2E3B29] focus-within:ring-2 focus-within:ring-[#2E3B29]/15">
+			<span class="text-xs font-medium text-[#4E5C46]">Phone Number</span>
 			<input
 				type="tel"
 				name="phone"
@@ -141,38 +145,38 @@
 				value={phone}
 				oninput={(e) => (phone = normPhone(e.currentTarget.value))}
 				onblur={() => (touched = { ...touched, phone: true })}
-				class="mt-0.5 w-full bg-transparent text-sm text-[#2b2720] outline-none"
+				class="mt-0.5 w-full bg-transparent text-sm text-[#1E251A] tabular-nums outline-none"
 			/>
-			{#if errMsg('phone')}<small class="mt-1 block text-xs text-[#b91c1c]">{errMsg('phone')}</small>{/if}
+			{#if errMsg('phone')}<small class="mt-1 block text-xs text-[#991b1b]">{errMsg('phone')}</small>{/if}
 		</label>
 
-		<label class={embedded ? 'block rounded-2xl border border-[#ebe5db] bg-white px-4 py-2.5 focus-within:border-[#5a4d24] md:col-span-2' : 'block rounded-2xl border border-[#ebe5db] bg-white px-4 py-2.5 focus-within:border-[#5a4d24]'}>
-			<span class="text-[11.5px] font-medium text-[#6f675b]">Delivery Address</span>
+		<label class={embedded ? 'block rounded-2xl border border-[#1E251A]/[0.09] bg-[#FFFFFF] px-4 py-2.5 shadow-[0_1px_4px_rgba(30,37,26,0.03)] transition focus-within:border-[#2E3B29] focus-within:ring-2 focus-within:ring-[#2E3B29]/15 md:col-span-2' : 'block rounded-2xl border border-[#1E251A]/[0.09] bg-[#FFFFFF] px-4 py-2.5 shadow-[0_1px_4px_rgba(30,37,26,0.03)] transition focus-within:border-[#2E3B29] focus-within:ring-2 focus-within:ring-[#2E3B29]/15'}>
+			<span class="text-xs font-medium text-[#4E5C46]">Delivery Address</span>
 			<input
 				type="text"
 				name="address"
 				placeholder="10#, street, area name"
 				bind:value={address}
 				onblur={() => (touched = { ...touched, address: true })}
-				class="mt-0.5 w-full bg-transparent text-sm text-[#2b2720] placeholder-[#9c9284] outline-none"
+				class="mt-0.5 w-full bg-transparent text-sm text-[#1E251A] placeholder-[#4E5C46]/55 outline-none"
 			/>
-			{#if errMsg('address')}<small class="mt-1 block text-xs text-[#b91c1c]">{errMsg('address')}</small>{/if}
+			{#if errMsg('address')}<small class="mt-1 block text-xs text-[#991b1b]">{errMsg('address')}</small>{/if}
 		</label>
 
-		<label class="block rounded-2xl border border-[#ebe5db] bg-white px-4 py-2.5 focus-within:border-[#5a4d24]">
-			<span class="text-[11.5px] font-medium text-[#6f675b]">Landmark</span>
+		<label class="block rounded-2xl border border-[#1E251A]/[0.09] bg-[#FFFFFF] px-4 py-2.5 shadow-[0_1px_4px_rgba(30,37,26,0.03)] transition focus-within:border-[#2E3B29] focus-within:ring-2 focus-within:ring-[#2E3B29]/15">
+			<span class="text-xs font-medium text-[#4E5C46]">Landmark</span>
 			<input
 				type="text"
 				name="landmark"
 				bind:value={landmark}
 				onblur={() => (touched = { ...touched, landmark: true })}
-				class="mt-0.5 w-full bg-transparent text-sm text-[#2b2720] outline-none"
+				class="mt-0.5 w-full bg-transparent text-sm text-[#1E251A] outline-none"
 			/>
-			{#if errMsg('landmark')}<small class="mt-1 block text-xs text-[#b91c1c]">{errMsg('landmark')}</small>{/if}
+			{#if errMsg('landmark')}<small class="mt-1 block text-xs text-[#991b1b]">{errMsg('landmark')}</small>{/if}
 		</label>
 
-		<label class="block rounded-2xl border border-[#ebe5db] bg-white px-4 py-2.5 focus-within:border-[#5a4d24]">
-			<span class="text-[11.5px] font-medium text-[#6f675b]">Pincode</span>
+		<label class="block rounded-2xl border border-[#1E251A]/[0.09] bg-[#FFFFFF] px-4 py-2.5 shadow-[0_1px_4px_rgba(30,37,26,0.03)] transition focus-within:border-[#2E3B29] focus-within:ring-2 focus-within:ring-[#2E3B29]/15">
+			<span class="text-xs font-medium text-[#4E5C46]">Pincode</span>
 			<input
 				type="text"
 				name="pincode"
@@ -181,38 +185,42 @@
 				value={pincode}
 				oninput={(e) => (pincode = normPin(e.currentTarget.value))}
 				onblur={() => (touched = { ...touched, pincode: true })}
-				class="mt-0.5 w-full bg-transparent text-sm text-[#2b2720] outline-none"
+				class="mt-0.5 w-full bg-transparent text-sm text-[#1E251A] tabular-nums outline-none"
 			/>
-			{#if errMsg('pincode')}<small class="mt-1 block text-xs text-[#b91c1c]">{errMsg('pincode')}</small>{/if}
+			{#if errMsg('pincode')}<small class="mt-1 block text-xs text-[#991b1b]">{errMsg('pincode')}</small>{/if}
 		</label>
 
-		<label class="block rounded-2xl border border-[#ebe5db] bg-white px-4 py-2.5 focus-within:border-[#5a4d24]">
-			<span class="text-[11.5px] font-medium text-[#6f675b]">City</span>
+		<label class="block rounded-2xl border border-[#1E251A]/[0.09] bg-[#FFFFFF] px-4 py-2.5 shadow-[0_1px_4px_rgba(30,37,26,0.03)] transition focus-within:border-[#2E3B29] focus-within:ring-2 focus-within:ring-[#2E3B29]/15">
+			<span class="text-xs font-medium text-[#4E5C46]">City</span>
 			<input
 				type="text"
 				name="city"
 				bind:value={city}
 				onblur={() => (touched = { ...touched, city: true })}
-				class="mt-0.5 w-full bg-transparent text-sm text-[#2b2720] outline-none"
+				class="mt-0.5 w-full bg-transparent text-sm text-[#1E251A] outline-none"
 			/>
-			{#if errMsg('city')}<small class="mt-1 block text-xs text-[#b91c1c]">{errMsg('city')}</small>{/if}
+			{#if errMsg('city')}<small class="mt-1 block text-xs text-[#991b1b]">{errMsg('city')}</small>{/if}
 		</label>
 
-		<label class="block rounded-2xl border border-[#ebe5db] bg-white px-4 py-2.5 focus-within:border-[#5a4d24]">
-			<span class="text-[11.5px] font-medium text-[#6f675b]">State</span>
+		<label class="block rounded-2xl border border-[#1E251A]/[0.09] bg-[#FFFFFF] px-4 py-2.5 shadow-[0_1px_4px_rgba(30,37,26,0.03)] transition focus-within:border-[#2E3B29] focus-within:ring-2 focus-within:ring-[#2E3B29]/15">
+			<span class="text-xs font-medium text-[#4E5C46]">State</span>
 			<input
 				type="text"
 				name="state"
 				bind:value={stateName}
 				onblur={() => (touched = { ...touched, state: true })}
-				class="mt-0.5 w-full bg-transparent text-sm text-[#2b2720] outline-none"
+				class="mt-0.5 w-full bg-transparent text-sm text-[#1E251A] outline-none"
 			/>
-			{#if errMsg('state')}<small class="mt-1 block text-xs text-[#b91c1c]">{errMsg('state')}</small>{/if}
+			{#if errMsg('state')}<small class="mt-1 block text-xs text-[#991b1b]">{errMsg('state')}</small>{/if}
 		</label>
 
-		<label class={embedded ? 'flex cursor-pointer items-center justify-between rounded-2xl border border-[#ebe5db] bg-white px-4 py-3 text-sm text-[#2b2720] md:col-span-2' : 'flex cursor-pointer items-center justify-between rounded-2xl border border-[#ebe5db] bg-white px-4 py-3 text-sm text-[#2b2720]'}>
+		<label
+			class={embedded
+				? 'flex cursor-pointer items-center justify-between rounded-2xl border border-[#1E251A]/[0.09] bg-[#FFFFFF] px-4 py-3 text-sm text-[#1E251A] md:col-span-2'
+				: 'flex cursor-pointer items-center justify-between rounded-2xl border border-[#1E251A]/[0.09] bg-[#FFFFFF] px-4 py-3 text-sm text-[#1E251A]'}
+		>
 			<span>WhatsApp order &amp; video updates</span>
-			<input type="checkbox" name="whatsapp_opt_in" bind:checked={whatsappOptIn} class="h-4 w-4 accent-[#5a4d24]" />
+			<input type="checkbox" name="whatsapp_opt_in" bind:checked={whatsappOptIn} class="h-4 w-4 accent-[#2E3B29]" />
 		</label>
 
 		<div class={embedded ? 'pt-1 md:col-span-2' : 'pt-1'}>
@@ -220,8 +228,8 @@
 				type="submit"
 				disabled={saving}
 				class={embedded
-					? 'rounded-full bg-[#5a4d24] px-7 py-3 text-sm font-semibold text-white transition hover:bg-[#473c1b] disabled:opacity-60'
-					: 'w-full rounded-full bg-[#5a4d24] py-3 text-sm font-semibold text-white transition hover:bg-[#473c1b] disabled:opacity-60'}
+					? 'cursor-pointer rounded-full bg-[#2E3B29] px-7 py-3 text-sm font-semibold text-[#FAF5EE] shadow-[0_10px_24px_-10px_rgba(46,59,41,0.45)] transition hover:bg-[#4E5C46] disabled:cursor-not-allowed disabled:opacity-60'
+					: 'w-full cursor-pointer rounded-full bg-[#2E3B29] py-3 text-sm font-semibold text-[#FAF5EE] shadow-[0_10px_24px_-10px_rgba(46,59,41,0.45)] transition hover:bg-[#4E5C46] disabled:cursor-not-allowed disabled:opacity-60'}
 			>
 				{saving ? 'Saving...' : 'Save Changes'}
 			</button>

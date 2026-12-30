@@ -306,27 +306,29 @@
 	bind:clientHeight={headerHeight}
 	class="pointer-events-none fixed inset-x-0 top-0 z-50 w-full transition-colors duration-200 {scrolled ||
 	isHome
-		? 'border-b border-black/10 bg-[#F7F3EE]/95 backdrop-blur-xl'
-		: ''}"
+		? 'border-b border-[#1E251A]/[0.07] bg-[#FAF5EE]/92 backdrop-blur-xl'
+		: 'bg-[#FAF5EE]/80 backdrop-blur-md'}"
 >
 	<div
 		class="relative mx-auto flex w-full max-w-[1440px] items-center justify-between gap-3 px-4 py-2.5 md:grid md:grid-cols-[1fr_auto_1fr] md:gap-6 md:px-10"
 	>
+		<!-- Brand Wordmark -->
 		<a
 			href="/"
-			class="pointer-events-auto flex shrink-0 flex-col justify-self-start text-[#1C1E1B] no-underline transition hover:opacity-80"
+			class="pointer-events-auto flex shrink-0 flex-col justify-self-start text-[#1E251A] no-underline transition hover:opacity-80"
 		>
-			<span class="font-serif text-[19px] leading-none tracking-tight md:text-[22px]">
-				The Order Loft<span class="opacity-50">.</span>
+			<span class="text-[18px] font-semibold leading-none tracking-[-0.03em] md:text-[21px]">
+				The Order Loft<span class="text-[#D3A25D]">.</span>
 			</span>
-			<span class="mt-1 text-[8px] font-medium uppercase tracking-[0.18em] opacity-65 md:text-[8.5px]">
+			<span class="mt-1 text-[8px] font-medium uppercase tracking-[0.2em] text-[#4E5C46] md:text-[8.5px]">
 				smart way to buy
 			</span>
 		</a>
 
+		<!-- Desktop Pill Nav -->
 		<nav
 			aria-label="Primary"
-			class="pointer-events-auto hidden h-9 shrink-0 items-center justify-self-center gap-0.5 rounded-full border border-black/12 bg-white/85 p-0.5 text-[12px] font-medium text-[#1C1E1B] shadow-[0_1px_6px_rgba(28,30,27,0.05)] backdrop-blur-md md:flex"
+			class="pointer-events-auto hidden h-10 shrink-0 items-center justify-self-center gap-0.5 rounded-full bg-[#FFFFFF]/90 p-1 text-[12px] font-medium text-[#1E251A] shadow-[0_4px_20px_rgba(30,37,26,0.06)] backdrop-blur-md md:flex"
 		>
 			{#each primaryNavItems as item (item.href)}
 				{@const active = item.match(path)}
@@ -334,8 +336,8 @@
 					href={item.href}
 					aria-current={active ? 'page' : undefined}
 					class="inline-flex h-8 items-center rounded-full px-3.5 no-underline transition {active
-						? 'bg-[#1C1E1B] font-semibold text-[#F7F3EE]'
-						: 'text-[#1C1E1B]/70 hover:bg-black/5 hover:text-[#1C1E1B]'}"
+						? 'bg-[#2E3B29] font-semibold text-[#FAF5EE] shadow-[0_4px_12px_rgba(46,59,41,0.18)]'
+						: 'text-[#4E5C46] hover:bg-[#FAF5EE] hover:text-[#1E251A]'}"
 				>
 					{item.label}
 				</a>
@@ -347,8 +349,8 @@
 				aria-label="Cart"
 				class="relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 transition {path ===
 				'/cart'
-					? 'bg-[#1C1E1B] font-semibold text-[#F7F3EE]'
-					: 'text-[#1C1E1B]/75 hover:bg-black/5 hover:text-[#1C1E1B]'}"
+					? 'bg-[#2E3B29] font-semibold text-[#FAF5EE] shadow-[0_4px_12px_rgba(46,59,41,0.18)]'
+					: 'text-[#4E5C46] hover:bg-[#FAF5EE] hover:text-[#1E251A]'}"
 			>
 				<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 					<circle cx="8" cy="21" r="1" />
@@ -357,7 +359,7 @@
 				</svg>
 				<span>Cart</span>
 				{#if resolvedCartCount > 0}
-					<span class="rounded-full bg-[#2563EB] px-1.5 py-0.5 text-[9px] font-bold leading-none text-white tabular-nums">
+					<span class="rounded-full bg-[#D3A25D] px-1.5 py-0.5 text-[9px] font-bold leading-none text-[#1E251A] tabular-nums">
 						{resolvedCartCount}
 					</span>
 				{/if}
@@ -367,8 +369,8 @@
 				href={accountItem.href}
 				aria-current={accountActive ? 'page' : undefined}
 				class="inline-flex h-8 items-center rounded-full px-3.5 no-underline transition {accountActive
-					? 'bg-[#1C1E1B] font-semibold text-[#F7F3EE]'
-					: 'text-[#1C1E1B]/70 hover:bg-black/5 hover:text-[#1C1E1B]'}"
+					? 'bg-[#2E3B29] font-semibold text-[#FAF5EE] shadow-[0_4px_12px_rgba(46,59,41,0.18)]'
+					: 'text-[#4E5C46] hover:bg-[#FAF5EE] hover:text-[#1E251A]'}"
 			>
 				{accountItem.label}
 			</a>
@@ -385,11 +387,11 @@
 				onclick={openMobileSearch}
 				aria-label="Open search"
 				aria-expanded={mobileSearchOpen}
-				class="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/12 bg-white text-[#1C1E1B] shadow-[0_1px_4px_rgba(28,30,27,0.06)] transition-all duration-200 ease-out hover:border-[#1C1E1B]/40 {mobileSearchOpen
+				class="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#FFFFFF] text-[#2E3B29] shadow-[0_2px_12px_rgba(30,37,26,0.06)] transition-all duration-200 ease-out hover:bg-[#E9E3D6]/70 {mobileSearchOpen
 					? 'pointer-events-none scale-75 opacity-0'
 					: 'scale-100 opacity-100'}"
 			>
-				<svg class="h-4 w-4 text-[#1C1E1B]/80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<circle cx="11" cy="11" r="7" />
 					<path d="m20 20-3.5-3.5" />
 				</svg>
@@ -398,11 +400,11 @@
 			<form
 				onsubmit={submitSearch}
 				role="search"
-				class="absolute inset-y-0 right-0 flex origin-right items-center gap-1.5 overflow-hidden rounded-full border border-black/12 bg-white pr-2 pl-3 text-[#1C1E1B] shadow-[0_1px_4px_rgba(28,30,27,0.06)] transition-[width,opacity,transform,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-within:border-[#1C1E1B]/45 focus-within:ring-2 focus-within:ring-black/5 {mobileSearchOpen
+				class="absolute inset-y-0 right-0 flex origin-right items-center gap-1.5 overflow-hidden rounded-full bg-[#FFFFFF] pr-2 pl-3 text-[#1E251A] shadow-[0_4px_16px_rgba(30,37,26,0.08)] transition-[width,opacity,transform,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-within:ring-2 focus-within:ring-[#2E3B29]/20 {mobileSearchOpen
 					? 'pointer-events-auto w-full translate-x-0 opacity-100'
 					: 'pointer-events-none w-10 translate-x-1 opacity-0'}"
 			>
-				<svg class="h-3.5 w-3.5 shrink-0 text-[#1C1E1B]/45" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<svg class="h-3.5 w-3.5 shrink-0 text-[#4E5C46]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<circle cx="11" cy="11" r="7" />
 					<path d="m20 20-3.5-3.5" />
 				</svg>
@@ -419,13 +421,13 @@
 					}}
 					placeholder="Search..."
 					aria-label="Search products"
-					class="h-full min-w-0 flex-1 bg-transparent text-xs leading-none text-[#1C1E1B] placeholder-[#1C1E1B]/40 outline-none"
+					class="h-full min-w-0 flex-1 bg-transparent text-xs leading-none text-[#1E251A] placeholder-[#4E5C46]/55 outline-none"
 				/>
 				<button
 					type="button"
 					onclick={() => (searchText.length > 0 ? clearSearch('mobile') : closeMobileSearch())}
 					aria-label={searchText.length > 0 ? 'Clear search' : 'Close search'}
-					class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#1C1E1B]/55 transition hover:bg-black/5 hover:text-[#1C1E1B]"
+					class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#4E5C46] transition hover:bg-[#FAF5EE] hover:text-[#1E251A]"
 				>
 					<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
 						<path d="M18 6 6 18" />
@@ -436,17 +438,17 @@
 		</div>
 
 		<!-- Desktop search -->
-		<div class="pointer-events-auto relative hidden h-9 w-full items-center justify-end justify-self-end md:flex">
+		<div class="pointer-events-auto relative hidden h-10 w-full items-center justify-end justify-self-end md:flex">
 			<button
 				type="button"
 				onclick={openDesktopSearch}
 				aria-label="Open search"
 				aria-expanded={desktopSearchOpen}
-				class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/12 bg-white/95 text-[#1C1E1B] shadow-[0_1px_2px_rgba(28,30,27,0.03)] transition-all duration-200 ease-out hover:border-[#1C1E1B]/40 {desktopSearchOpen
+				class="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#FFFFFF]/95 text-[#2E3B29] shadow-[0_2px_12px_rgba(30,37,26,0.06)] transition-all duration-200 ease-out hover:bg-[#E9E3D6]/70 {desktopSearchOpen
 					? 'pointer-events-none scale-75 opacity-0'
 					: 'scale-100 opacity-100'}"
 			>
-				<svg class="h-3.5 w-3.5 text-[#1C1E1B]/75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<circle cx="11" cy="11" r="7" />
 					<path d="m20 20-3.5-3.5" />
 				</svg>
@@ -455,11 +457,11 @@
 			<form
 				onsubmit={submitSearch}
 				role="search"
-				class="absolute right-0 flex h-9 origin-right items-center gap-2 overflow-hidden rounded-full border border-black/12 bg-white/95 pr-2 pl-3.5 text-[#1C1E1B] shadow-[0_1px_2px_rgba(28,30,27,0.03)] transition-[width,opacity,transform,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-within:border-[#1C1E1B]/45 focus-within:bg-white focus-within:ring-2 focus-within:ring-black/5 {desktopSearchOpen
+				class="absolute right-0 flex h-10 origin-right items-center gap-2 overflow-hidden rounded-full bg-[#FFFFFF] pr-2 pl-3.5 text-[#1E251A] shadow-[0_4px_16px_rgba(30,37,26,0.08)] transition-[width,opacity,transform,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-within:ring-2 focus-within:ring-[#2E3B29]/20 {desktopSearchOpen
 					? 'pointer-events-auto w-1/2 min-w-52 translate-x-0 opacity-100'
-					: 'pointer-events-none w-9 min-w-0 translate-x-1.5 opacity-0'}"
+					: 'pointer-events-none w-10 min-w-0 translate-x-1.5 opacity-0'}"
 			>
-				<svg class="h-3.5 w-3.5 shrink-0 text-[#1C1E1B]/45" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<svg class="h-3.5 w-3.5 shrink-0 text-[#4E5C46]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<circle cx="11" cy="11" r="7" />
 					<path d="m20 20-3.5-3.5" />
 				</svg>
@@ -476,15 +478,15 @@
 					}}
 					placeholder="Search frames, SKU..."
 					aria-label="Search products"
-					class="h-full min-w-0 flex-1 bg-transparent text-xs leading-none text-[#1C1E1B] placeholder-[#1C1E1B]/40 outline-none"
+					class="h-full min-w-0 flex-1 bg-transparent text-xs leading-none text-[#1E251A] placeholder-[#4E5C46]/55 outline-none"
 				/>
 				<button
 					type="button"
 					onclick={() => (searchText.length > 0 ? clearSearch('desktop') : closeDesktopSearch())}
 					aria-label={searchText.length > 0 ? 'Clear search' : 'Close search'}
-					class="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#1C1E1B]/55 transition hover:bg-black/5 hover:text-[#1C1E1B]"
+					class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#4E5C46] transition hover:bg-[#FAF5EE] hover:text-[#1E251A]"
 				>
-					<svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+					<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
 						<path d="M18 6 6 18" />
 						<path d="m6 6 12 12" />
 					</svg>
@@ -501,7 +503,7 @@
 		>
 			<div class="overflow-hidden">
 				<div
-					class="relative border-t border-black/5 bg-[#F7F3EE]/95 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:translate-y-0 {showCategoryStrip
+					class="relative border-t border-[#1E251A]/[0.06] bg-[#FAF5EE]/95 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:translate-y-0 {showCategoryStrip
 						? 'translate-y-0'
 						: '-translate-y-2'}"
 				>
@@ -510,7 +512,7 @@
 							type="button"
 							onclick={() => scrollCategories(-1)}
 							aria-label="Scroll categories left"
-							class="absolute top-1/2 left-1.5 z-10 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-black/15 bg-white text-[#1C1E1B] shadow-sm transition hover:bg-[#1C1E1B] hover:text-white md:left-6"
+							class="absolute top-1/2 left-1.5 z-10 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-[#FFFFFF] text-[#2E3B29] shadow-[0_2px_10px_rgba(30,37,26,0.12)] transition hover:bg-[#2E3B29] hover:text-[#FAF5EE] md:left-6"
 						>
 							<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
 								<path d="m15 18-6-6 6-6" />
@@ -520,7 +522,7 @@
 
 					<div
 						bind:this={categoryStripEl}
-						class="no-scrollbar mx-auto flex w-full max-w-[1440px] items-end overflow-x-auto scroll-smooth pt-1.5 {fitEvenly
+						class="no-scrollbar mx-auto flex w-full max-w-[1440px] items-end overflow-x-auto scroll-smooth pt-2 {fitEvenly
 							? 'justify-between gap-1 px-3 md:gap-3 md:px-14'
 							: 'justify-start gap-1.5 px-9 md:gap-2 md:px-14'}"
 					>
@@ -530,13 +532,13 @@
 							class="flex shrink-0 cursor-pointer flex-col items-center gap-1 border-b-2 px-2 pb-1.5 transition {fitEvenly
 								? 'min-w-0 flex-1'
 								: 'px-2.5'} {activeMainId === 'all'
-								? 'border-[#2563EB] text-[#1C1E1B]'
-								: 'border-transparent text-[#1C1E1B]/65 hover:text-[#1C1E1B]'}"
+								? 'border-[#2E3B29] text-[#2E3B29]'
+								: 'border-transparent text-[#4E5C46] hover:text-[#1E251A]'}"
 						>
 							<span
-								class="flex h-8 w-8 items-center justify-center rounded-xl border transition md:h-9 md:w-9 {activeMainId === 'all'
-									? 'border-[#2563EB]/30 bg-[#EFF6FF] text-[#2563EB]'
-									: 'border-black/10 bg-white text-[#1C1E1B]'}"
+								class="flex h-8 w-8 items-center justify-center rounded-xl transition md:h-9 md:w-9 {activeMainId === 'all'
+									? 'bg-[#2E3B29] text-[#FAF5EE] shadow-[0_4px_12px_rgba(46,59,41,0.2)]'
+									: 'bg-[#FFFFFF] text-[#4E5C46] shadow-[0_1px_6px_rgba(30,37,26,0.05)]'}"
 							>
 								<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
 									<rect x="3" y="3" width="7" height="7" rx="1.5" />
@@ -557,13 +559,13 @@
 								class="flex shrink-0 cursor-pointer flex-col items-center gap-1 border-b-2 px-2 pb-1.5 transition {fitEvenly
 									? 'min-w-0 flex-1'
 									: 'px-2.5'} {isActive
-									? 'border-[#2563EB] text-[#1C1E1B]'
-									: 'border-transparent text-[#1C1E1B]/65 hover:text-[#1C1E1B]'}"
+									? 'border-[#2E3B29] text-[#2E3B29]'
+									: 'border-transparent text-[#4E5C46] hover:text-[#1E251A]'}"
 							>
 								<span
-									class="flex h-8 w-8 items-center justify-center rounded-xl border transition md:h-9 md:w-9 {isActive
-										? 'border-[#2563EB]/30 bg-[#EFF6FF] text-[#2563EB]'
-										: 'border-black/10 bg-white text-[#1C1E1B]'}"
+									class="flex h-8 w-8 items-center justify-center rounded-xl transition md:h-9 md:w-9 {isActive
+										? 'bg-[#2E3B29] text-[#FAF5EE] shadow-[0_4px_12px_rgba(46,59,41,0.2)]'
+										: 'bg-[#FFFFFF] text-[#4E5C46] shadow-[0_1px_6px_rgba(30,37,26,0.05)]'}"
 								>
 									{#if iconKey === 'fashion'}
 										<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -622,7 +624,7 @@
 							type="button"
 							onclick={() => scrollCategories(1)}
 							aria-label="Scroll categories right"
-							class="absolute top-1/2 right-1.5 z-10 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-black/15 bg-white text-[#1C1E1B] shadow-sm transition hover:bg-[#1C1E1B] hover:text-white md:right-6"
+							class="absolute top-1/2 right-1.5 z-10 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-[#FFFFFF] text-[#2E3B29] shadow-[0_2px_10px_rgba(30,37,26,0.12)] transition hover:bg-[#2E3B29] hover:text-[#FAF5EE] md:right-6"
 						>
 							<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
 								<path d="m9 18 6-6-6-6" />
@@ -642,8 +644,8 @@
 <nav
 	aria-label="Mobile navigation"
 	class="fixed inset-x-0 bottom-0 z-50 flex w-full items-center justify-around border-t px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] backdrop-blur-xl transition-colors duration-200 md:hidden {variant === 'dark'
-		? 'border-white/10 bg-[#1C1E1B]/92 text-[#F7F3EE]'
-		: 'border-black/10 bg-[#F7F3EE]/95 text-[#1C1E1B]'}"
+		? 'border-[#FAF5EE]/10 bg-[#1E251A]/94 text-[#FAF5EE]'
+		: 'border-[#1E251A]/[0.07] bg-[#FFFFFF]/92 text-[#1E251A] shadow-[0_-4px_20px_rgba(30,37,26,0.05)]'}"
 >
 	{#each primaryNavItems as item (item.href)}
 		{@const active = item.match(path)}
@@ -652,11 +654,11 @@
 			aria-current={active ? 'page' : undefined}
 			class="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-2 py-1 text-center no-underline transition {active
 				? variant === 'dark'
-					? 'text-white'
-					: 'text-[#0F172A]'
+					? 'text-[#D3A25D]'
+					: 'text-[#2E3B29]'
 				: variant === 'dark'
-					? 'text-[#F7F3EE]/55 hover:text-[#F7F3EE]/85'
-					: 'text-[#1C1E1B]/45 hover:text-[#1C1E1B]/80'}"
+					? 'text-[#FAF5EE]/55 hover:text-[#FAF5EE]/85'
+					: 'text-[#4E5C46]/70 hover:text-[#1E251A]'}"
 		>
 			{#if item.id === 'home'}
 				<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
@@ -690,11 +692,11 @@
 		class="relative flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 px-2 py-1 text-center transition {path ===
 		'/cart'
 			? variant === 'dark'
-				? 'text-white'
-				: 'text-[#0F172A]'
+				? 'text-[#D3A25D]'
+				: 'text-[#2E3B29]'
 			: variant === 'dark'
-				? 'text-[#F7F3EE]/55 hover:text-[#F7F3EE]/85'
-				: 'text-[#1C1E1B]/45 hover:text-[#1C1E1B]/80'}"
+				? 'text-[#FAF5EE]/55 hover:text-[#FAF5EE]/85'
+				: 'text-[#4E5C46]/70 hover:text-[#1E251A]'}"
 	>
 		<span class="relative inline-flex">
 			<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={path === '/cart' ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
@@ -703,7 +705,7 @@
 				<path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
 			</svg>
 			{#if resolvedCartCount > 0}
-				<span class="absolute -top-1.5 -right-2.5 rounded-full bg-[#2563EB] px-1 text-[8px] font-bold leading-tight text-white tabular-nums">
+				<span class="absolute -top-1.5 -right-2.5 rounded-full bg-[#D3A25D] px-1 text-[8px] font-bold leading-tight text-[#1E251A] tabular-nums">
 					{resolvedCartCount}
 				</span>
 			{/if}
@@ -718,11 +720,11 @@
 		aria-current={accountActive ? 'page' : undefined}
 		class="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-2 py-1 text-center no-underline transition {accountActive
 			? variant === 'dark'
-				? 'text-white'
-				: 'text-[#0F172A]'
+				? 'text-[#D3A25D]'
+				: 'text-[#2E3B29]'
 			: variant === 'dark'
-				? 'text-[#F7F3EE]/55 hover:text-[#F7F3EE]/85'
-				: 'text-[#1C1E1B]/45 hover:text-[#1C1E1B]/80'}"
+				? 'text-[#FAF5EE]/55 hover:text-[#FAF5EE]/85'
+				: 'text-[#4E5C46]/70 hover:text-[#1E251A]'}"
 	>
 		<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={accountActive ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
 			<path d="M20 21a8 8 0 0 0-16 0" />

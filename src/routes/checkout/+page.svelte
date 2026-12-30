@@ -277,51 +277,66 @@
 	}
 </script>
 
-<section class="checkout-page">
-	<div class="checkout-frame">
-		<header class="hero-band">
-			<div class="hero-copy">
-				<div class="eyebrow-row">
-					<a href="/cart" class="back-link">
+<section class="flex min-h-[calc(100vh-64px)] items-start justify-center bg-[#FAF5EE] px-3.5 pt-[88px] pb-16 text-[#1E251A] md:px-6 md:pt-[104px] md:pb-14">
+	<div class="w-full max-w-[480px] scroll-mt-24 overflow-hidden rounded-[28px] border border-[#1E251A]/[0.08] bg-[#FFFFFF] shadow-[0_20px_48px_-24px_rgba(30,37,26,0.2)] lg:max-w-[1140px]">
+		<header class="flex flex-col gap-3.5 border-b border-[#1E251A]/[0.07] bg-gradient-to-b from-[#E9E3D6]/75 via-[#FAF5EE]/65 to-[#FFFFFF] px-5 py-5 lg:flex-row lg:items-center lg:justify-between lg:gap-6 lg:px-7 lg:py-[22px]">
+			<div class="min-w-0 flex-1">
+				<div class="flex flex-wrap items-center gap-2.5">
+					<a
+						href="/cart"
+						class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#1E251A]/[0.12] bg-[#FFFFFF] px-3 py-1.5 text-[11.5px] font-bold leading-none text-[#2E3B29] no-underline transition hover:bg-[#FAF5EE] hover:border-[#2E3B29]/30"
+					>
 						<span aria-hidden="true">←</span>
 						<span>Cart</span>
 					</a>
-					<p class="eyebrow">Treasure Of Memories</p>
+					<p class="m-0 text-[10.5px] font-bold uppercase tracking-[0.18em] text-[#4E5C46]">
+						Treasure Of Memories
+					</p>
 				</div>
-				<h1>Complete Your <span class="accent">Order</span></h1>
-				<p class="subtitle">Confirm delivery details and review your custom frame.</p>
+				<h1 class="mt-2 text-[30px] font-semibold leading-[1.12] tracking-[-0.03em] text-[#1E251A] lg:text-[34px]">
+					Complete Your <span class="font-normal text-[#2E3B29]">Order</span>
+				</h1>
+				<p class="mt-1.5 text-[13px] text-[#4E5C46]">
+					Confirm delivery details and review your custom frame.
+				</p>
 			</div>
 
 			{#if data?.user}
-				<div class="hero-actions">
-					<div class="account-pill">
-						<span class="account-name">
-							Signed in: <strong>{data.user.full_name || data.user.email}</strong>
+				<div class="flex shrink-0 items-center justify-start lg:justify-end">
+					<div class="flex flex-col gap-0.5 rounded-2xl border border-[#1E251A]/[0.08] bg-[#FFFFFF] px-3.5 py-2.5 text-[12.5px] shadow-[0_4px_14px_rgba(30,37,26,0.04)] lg:items-end lg:px-4">
+						<span class="text-[#4E5C46]">
+							Signed in: <strong class="font-semibold text-[#1E251A]">{data.user.full_name || data.user.email}</strong>
 						</span>
-						<span class="account-email">{data.user.email}</span>
+						<span class="text-xs text-[#4E5C46]/80">{data.user.email}</span>
 					</div>
 				</div>
 			{/if}
 		</header>
 
-		<div class="body-band">
+		<div class="p-[18px] lg:px-7 lg:pt-6 lg:pb-7">
 			{#if orderRef}
-				<div class="status-card ok">
-					<p class="eyebrow">{paymentDone ? 'Order Paid & Confirmed' : 'Order Saved · Payment Pending'}</p>
-					<h2>Reference #{orderRef}</h2>
-					<p class="muted">
-						Send your reference ID and video on WhatsApp (9008527266) to link playback.
+				<div class="rounded-[22px] border border-[#1E251A]/[0.07] bg-[#FAF5EE] px-5 py-9 text-center shadow-[0_8px_24px_-16px_rgba(30,37,26,0.12)]">
+					<p class="m-0 text-[10.5px] font-bold uppercase tracking-[0.18em] text-[#2E3B29]">
+						{paymentDone ? 'Order Paid & Confirmed' : 'Order Saved · Payment Pending'}
+					</p>
+					<h2 class="my-2 text-xl font-semibold tracking-[-0.02em] text-[#1E251A]">
+						Reference #{orderRef}
+					</h2>
+					<p class="m-0 text-[13px] text-[#4E5C46]">
+						Happy Shopping..
 					</p>
 
 					{#if errorMsg}
-						<div class="err-banner status-err">{errorMsg}</div>
+						<div class="mx-auto mt-3.5 max-w-[420px] rounded-[14px] border border-[#D6AF91] bg-[#D6AF91]/25 px-3.5 py-2.5 text-[12.5px] font-semibold text-[#1E251A]">
+							{errorMsg}
+						</div>
 					{/if}
 
-					<div class="status-actions">
+					<div class="mt-4 flex flex-col items-center gap-2.5">
 						{#if !paymentDone && payableTotal > 0}
 							<button
 								type="button"
-								class="cta-btn status-cta"
+								class="mx-auto inline-flex w-full max-w-[300px] cursor-pointer items-center justify-center gap-2 rounded-full bg-[#2E3B29] px-5 py-[13px] text-[14.5px] font-bold text-[#FAF5EE] shadow-[0_12px_24px_-8px_rgba(46,59,41,0.45)] transition hover:bg-[#4E5C46] disabled:cursor-not-allowed disabled:opacity-65"
 								disabled={paying}
 								onclick={() => launchPayment(orderRef)}
 							>
@@ -330,72 +345,120 @@
 									: `Pay ₹${payableTotal.toLocaleString('en-IN')} with Razorpay`}
 							</button>
 						{/if}
-						<button type="button" class="secondary-btn" onclick={() => goto('/account')}>
+						<button
+							type="button"
+							class="cursor-pointer rounded-full border border-[#1E251A]/[0.14] bg-[#FFFFFF] px-[18px] py-2.5 text-[13.5px] font-bold text-[#1E251A] transition hover:bg-[#E9E3D6]/70"
+							onclick={() => goto('/account')}
+						>
 							View My Orders
 						</button>
-						<button type="button" class="ghost-btn" onclick={() => goto('/')}>
+						<button
+							type="button"
+							class="cursor-pointer rounded-full border-0 bg-transparent px-[18px] py-2.5 text-[13.5px] font-bold text-[#4E5C46] transition hover:text-[#1E251A]"
+							onclick={() => goto('/')}
+						>
 							Continue Shopping →
 						</button>
 					</div>
 				</div>
 			{:else if !loaded}
-				<p class="muted center">Loading your checkout draft...</p>
+				<p class="py-8 text-center text-[13px] text-[#4E5C46]">Loading your checkout draft...</p>
 			{:else if normalizedItems.length === 0}
-				<div class="status-card">
-					<h2>No checkout draft found</h2>
-					<p class="muted">Add a custom frame to your cart before checking out.</p>
-					<a href="/cart" class="cta-btn link-btn status-cta">Return to Cart →</a>
+				<div class="rounded-[22px] border border-[#1E251A]/[0.07] bg-[#FAF5EE] px-5 py-9 text-center">
+					<h2 class="my-2 text-xl font-semibold tracking-[-0.02em] text-[#1E251A]">
+						No checkout draft found
+					</h2>
+					<p class="m-0 text-[13px] text-[#4E5C46]">
+						Add a custom frame to your cart before checking out.
+					</p>
+					<a
+						href="/cart"
+						class="mx-auto mt-4 inline-flex w-full max-w-[300px] items-center justify-center gap-2 rounded-full bg-[#2E3B29] px-5 py-[13px] text-[14.5px] font-bold text-[#FAF5EE] no-underline shadow-[0_12px_24px_-8px_rgba(46,59,41,0.45)] transition hover:bg-[#4E5C46]"
+					>
+						Return to Cart →
+					</a>
 				</div>
 			{:else}
-				<form class="checkout-stack" novalidate onsubmit={handlePlaceOrder}>
-					<div class="panel">
-						<h2 class="panel-title">Delivery Details</h2>
+				<form
+					class="flex flex-col gap-3.5 lg:grid lg:grid-cols-[minmax(0,1.45fr)_minmax(350px,0.9fr)] lg:items-start lg:gap-5"
+					novalidate
+					onsubmit={handlePlaceOrder}
+				>
+					<div class="flex min-w-0 flex-col gap-3 rounded-[20px] border border-[#1E251A]/[0.08] bg-[#FAF5EE] p-[18px] shadow-[0_6px_20px_-14px_rgba(30,37,26,0.1)] lg:gap-3.5 lg:rounded-[22px] lg:p-[22px]">
+						<h2 class="m-0 text-[15px] font-bold tracking-[-0.015em] text-[#1E251A]">
+							Delivery Details
+						</h2>
 
-						<div class="contact-grid">
-							<label class="field">
-								<span class="field-label">Full Name</span>
-								<input type="text" class="pill-input" bind:value={shipping.fullName} required />
+						<div class="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-3.5">
+							<label class="flex min-w-0 flex-col gap-1.5">
+								<span class="text-[12.5px] font-semibold text-[#1E251A]">Full Name</span>
+								<input
+									type="text"
+									class="w-full min-w-0 rounded-[14px] border border-[#1E251A]/[0.12] bg-[#FFFFFF] px-3.5 py-[11px] text-[13.5px] text-[#1E251A] outline-none transition focus:border-[#2E3B29] focus:ring-[3px] focus:ring-[#2E3B29]/15"
+									bind:value={shipping.fullName}
+									required
+								/>
 							</label>
 
-							<label class="field">
-								<span class="field-label">Phone Number</span>
-								<input type="tel" class="pill-input" bind:value={shipping.phone} required />
+							<label class="flex min-w-0 flex-col gap-1.5">
+								<span class="text-[12.5px] font-semibold text-[#1E251A]">Phone Number</span>
+								<input
+									type="tel"
+									class="w-full min-w-0 rounded-[14px] border border-[#1E251A]/[0.12] bg-[#FFFFFF] px-3.5 py-[11px] text-[13.5px] text-[#1E251A] outline-none transition focus:border-[#2E3B29] focus:ring-[3px] focus:ring-[#2E3B29]/15"
+									bind:value={shipping.phone}
+									required
+								/>
 							</label>
 						</div>
 
-						<label class="field">
-							<span class="field-label">Email</span>
-							<input type="email" class="pill-input" bind:value={shipping.email} required />
+						<label class="flex min-w-0 flex-col gap-1.5">
+							<span class="text-[12.5px] font-semibold text-[#1E251A]">Email</span>
+							<input
+								type="email"
+								class="w-full min-w-0 rounded-[14px] border border-[#1E251A]/[0.12] bg-[#FFFFFF] px-3.5 py-[11px] text-[13.5px] text-[#1E251A] outline-none transition focus:border-[#2E3B29] focus:ring-[3px] focus:ring-[#2E3B29]/15"
+								bind:value={shipping.email}
+								required
+							/>
 						</label>
 
-						<label class="field">
-							<span class="field-label">Address</span>
+						<label class="flex min-w-0 flex-col gap-1.5">
+							<span class="text-[12.5px] font-semibold text-[#1E251A]">Address</span>
 							<input
 								type="text"
-								class="pill-input"
+								class="w-full min-w-0 rounded-[14px] border border-[#1E251A]/[0.12] bg-[#FFFFFF] px-3.5 py-[11px] text-[13.5px] text-[#1E251A] outline-none transition focus:border-[#2E3B29] focus:ring-[3px] focus:ring-[#2E3B29]/15"
 								placeholder="House / Street / Locality"
 								bind:value={shipping.addressLine1}
 								required
 							/>
 						</label>
 
-						<div class="address-grid">
-							<label class="field">
-								<span class="field-label">City</span>
-								<input type="text" class="pill-input" bind:value={shipping.city} required />
+						<div class="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-3 lg:gap-3.5">
+							<label class="flex min-w-0 flex-col gap-1.5">
+								<span class="text-[12.5px] font-semibold text-[#1E251A]">City</span>
+								<input
+									type="text"
+									class="w-full min-w-0 rounded-[14px] border border-[#1E251A]/[0.12] bg-[#FFFFFF] px-3.5 py-[11px] text-[13.5px] text-[#1E251A] outline-none transition focus:border-[#2E3B29] focus:ring-[3px] focus:ring-[#2E3B29]/15"
+									bind:value={shipping.city}
+									required
+								/>
 							</label>
-							<label class="field">
-								<span class="field-label">State</span>
-								<input type="text" class="pill-input" bind:value={shipping.state} required />
+							<label class="flex min-w-0 flex-col gap-1.5">
+								<span class="text-[12.5px] font-semibold text-[#1E251A]">State</span>
+								<input
+									type="text"
+									class="w-full min-w-0 rounded-[14px] border border-[#1E251A]/[0.12] bg-[#FFFFFF] px-3.5 py-[11px] text-[13.5px] text-[#1E251A] outline-none transition focus:border-[#2E3B29] focus:ring-[3px] focus:ring-[#2E3B29]/15"
+									bind:value={shipping.state}
+									required
+								/>
 							</label>
-							<label class="field">
-								<span class="field-label">PIN Code</span>
+							<label class="flex min-w-0 flex-col gap-1.5">
+								<span class="text-[12.5px] font-semibold text-[#1E251A]">PIN Code</span>
 								<input
 									type="text"
 									inputmode="numeric"
 									maxlength="6"
 									placeholder="560071"
-									class="pill-input"
+									class="w-full min-w-0 rounded-[14px] border border-[#1E251A]/[0.12] bg-[#FFFFFF] px-3.5 py-[11px] text-[13.5px] text-[#1E251A] tabular-nums outline-none transition focus:border-[#2E3B29] focus:ring-[3px] focus:ring-[#2E3B29]/15"
 									bind:value={shipping.pincode}
 									required
 								/>
@@ -403,60 +466,76 @@
 						</div>
 					</div>
 
-					<aside class="panel summary-panel">
-						<div class="summary-head">
-							<h2 class="panel-title">Order Summary</h2>
-							<span class="count-pill">{itemsCount} {itemsCount === 1 ? 'item' : 'items'}</span>
+					<aside class="flex min-w-0 flex-col gap-3 rounded-[20px] border border-[#1E251A]/[0.08] bg-[#FAF5EE] p-[18px] shadow-[0_10px_28px_-16px_rgba(30,37,26,0.14)] lg:sticky lg:top-24 lg:gap-3.5 lg:rounded-[22px] lg:p-[22px]">
+						<div class="flex items-center justify-between gap-2">
+							<h2 class="m-0 text-[15px] font-bold tracking-[-0.015em] text-[#1E251A]">
+								Order Summary
+							</h2>
+							<span class="rounded-full bg-[#E9E3D6] px-2.5 py-1 text-[11.5px] font-bold text-[#2E3B29] tabular-nums">
+								{itemsCount} {itemsCount === 1 ? 'item' : 'items'}
+							</span>
 						</div>
 
-						<ul class="item-list">
+						<ul class="m-0 flex list-none flex-col gap-2.5 p-0">
 							{#each normalizedItems as item, idx (item?.id ?? `${item.sku}-${idx}`)}
 								{@const variantLabel = [item.color || item.variant, item.size]
 									.filter(Boolean)
 									.join(' · ')}
-								<li class="item-row">
+								<li class="flex min-w-0 items-center gap-3 rounded-2xl border border-[#1E251A]/[0.06] bg-[#FFFFFF] p-3 shadow-[0_2px_8px_rgba(30,37,26,0.03)]">
 									{#if item.image_url}
-										<img src={item.image_url} alt={item.title} class="thumb" />
+										<img
+											src={item.image_url}
+											alt={item.title}
+											class="h-14 w-14 shrink-0 rounded-xl object-cover bg-[#FAF5EE]"
+										/>
 									{/if}
-									<div class="item-meta">
-										<div class="item-title">{item.title}</div>
-										<div class="item-sub">
+									<div class="min-w-0 flex-1">
+										<div class="truncate text-[14px] font-bold text-[#1E251A]">{item.title}</div>
+										<div class="mt-0.5 text-xs text-[#4E5C46]">
 											{variantLabel ? `${variantLabel} · ` : ''}Qty: {item.qty}
 										</div>
 									</div>
-									<div class="item-price">
+									<div class="whitespace-nowrap text-[14px] font-bold text-[#1E251A] tabular-nums">
 										₹{(item.price * item.qty).toLocaleString('en-IN')}
 									</div>
 								</li>
 							{/each}
 						</ul>
 
-						<div class="summary-divider"></div>
+						<div class="my-0.5 h-px bg-[#1E251A]/[0.08]"></div>
 
-						<div class="meta-line">
+						<div class="flex items-center justify-between px-0.5 text-[13px] text-[#4E5C46]">
 							<span>Subtotal</span>
-							<span>₹{subtotal.toLocaleString('en-IN')}</span>
+							<span class="font-medium text-[#1E251A] tabular-nums">₹{subtotal.toLocaleString('en-IN')}</span>
 						</div>
 
-						<div class="meta-line">
+						<div class="flex items-center justify-between px-0.5 text-[13px] text-[#4E5C46]">
 							<span>Delivery</span>
 							{#if shippingFee === 0}
-								<span class="free-tag">Free</span>
+								<span class="font-bold text-[#2E3B29]">Free</span>
 							{:else}
-								<span>₹{shippingFee.toLocaleString('en-IN')}</span>
+								<span class="font-medium text-[#1E251A] tabular-nums">₹{shippingFee.toLocaleString('en-IN')}</span>
 							{/if}
 						</div>
 
-						<div class="total-row">
-							<span class="total-label">Total</span>
-							<strong class="total-value">₹{payableTotal.toLocaleString('en-IN')}</strong>
+						<div class="flex items-center justify-between border-t border-[#1E251A]/[0.08] px-0.5 pt-2.5">
+							<span class="text-[14.5px] font-semibold text-[#1E251A]">Total</span>
+							<strong class="text-[19px] font-extrabold text-[#1E251A] tabular-nums">
+								₹{payableTotal.toLocaleString('en-IN')}
+							</strong>
 						</div>
 
 						{#if errorMsg}
-							<div class="err-banner">{errorMsg}</div>
+							<div class="rounded-[14px] border border-[#D6AF91] bg-[#D6AF91]/25 px-3 py-2.5 text-[12.5px] font-semibold text-[#1E251A]">
+								{errorMsg}
+							</div>
 						{/if}
 
-						<button type="submit" class="cta-btn" disabled={submitting || paying}>
+						<button
+							type="submit"
+							class="mt-1 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#2E3B29] px-5 py-[13px] text-[14.5px] font-bold text-[#FAF5EE] shadow-[0_12px_24px_-8px_rgba(46,59,41,0.5)] transition hover:bg-[#4E5C46] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-65"
+							disabled={submitting || paying}
+						>
 							<span>
 								{submitting
 									? 'Saving Order...'
@@ -472,466 +551,3 @@
 		</div>
 	</div>
 </section>
-
-<style>
-	.checkout-page {
-		min-height: calc(100vh - 64px);
-		padding: 88px 14px 64px;
-		background:
-			radial-gradient(circle at 12% 6%, rgba(252, 232, 229, 0.9), transparent 38%),
-			radial-gradient(circle at 90% 14%, rgba(244, 214, 208, 0.45), transparent 40%),
-			#f7f3ee;
-		display: flex;
-		justify-content: center;
-		align-items: flex-start;
-		box-sizing: border-box;
-	}
-
-	.checkout-frame {
-		width: 100%;
-		max-width: 480px;
-		border-radius: 28px;
-		background: #ffffff;
-		border: 1px solid rgba(28, 30, 27, 0.08);
-		box-shadow: 0 20px 48px -24px rgba(28, 30, 27, 0.2);
-		overflow: hidden;
-		box-sizing: border-box;
-		scroll-margin-top: 96px;
-	}
-
-	.hero-band {
-		padding: 20px 20px 18px;
-		background: linear-gradient(180deg, #fce8e5 0%, #fff7f5 100%);
-		border-bottom: 1px solid rgba(225, 38, 17, 0.08);
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-	}
-
-	.hero-copy {
-		flex: 1 1 auto;
-		min-width: 0;
-	}
-
-	.eyebrow-row {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		flex-wrap: wrap;
-	}
-
-	.hero-actions {
-		display: flex;
-		align-items: center;
-		justify-content: flex-start;
-	}
-
-	.eyebrow {
-		margin: 0;
-		font-size: 10.5px;
-		font-weight: 700;
-		letter-spacing: 0.16em;
-		text-transform: uppercase;
-		color: #c82514;
-	}
-
-	.back-link {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		padding: 5px 11px;
-		border-radius: 999px;
-		background: #ffffff;
-		border: 1px solid rgba(225, 38, 17, 0.18);
-		font-size: 11.5px;
-		font-weight: 700;
-		line-height: 1;
-		color: #c82514;
-		text-decoration: none;
-		white-space: nowrap;
-		flex-shrink: 0;
-		transition: background-color 0.15s ease, border-color 0.15s ease;
-	}
-
-	.back-link:hover {
-		background: #fff3f1;
-		border-color: rgba(225, 38, 17, 0.35);
-	}
-
-	h1 {
-		margin: 8px 0 0;
-		font-family: Georgia, 'Times New Roman', serif;
-		font-size: 30px;
-		line-height: 1.15;
-		color: #1c1e1b;
-	}
-
-	.accent {
-		color: #e12611;
-	}
-
-	.subtitle {
-		margin: 6px 0 0;
-		font-size: 13px;
-		color: #4b4d48;
-	}
-
-	.account-pill {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		padding: 10px 14px;
-		border-radius: 16px;
-		background: #ffffff;
-		border: 1px solid rgba(225, 38, 17, 0.14);
-		font-size: 12.5px;
-	}
-
-	.account-name,
-	.account-name strong {
-		color: #1c1e1b;
-	}
-
-	.account-email {
-		color: #5c5e58;
-		font-size: 12px;
-	}
-
-	.body-band {
-		padding: 18px;
-	}
-
-	.checkout-stack {
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-	}
-
-	.panel {
-		padding: 18px;
-		border-radius: 20px;
-		background: #faf8f6;
-		border: 1px solid rgba(28, 30, 27, 0.08);
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		min-width: 0;
-	}
-
-	.summary-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-	}
-
-	.panel-title {
-		margin: 0;
-		font-size: 15px;
-		font-weight: 700;
-		color: #1c1e1b;
-	}
-
-	.count-pill {
-		font-size: 11.5px;
-		font-weight: 700;
-		color: #c82514;
-		background: #fce8e5;
-		padding: 4px 10px;
-		border-radius: 999px;
-	}
-
-	.contact-grid,
-	.address-grid {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: 12px;
-	}
-
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: 5px;
-		min-width: 0;
-	}
-
-	.field-label {
-		font-size: 12.5px;
-		font-weight: 600;
-		color: #1c1e1b;
-	}
-
-	.pill-input {
-		width: 100%;
-		min-width: 0;
-		box-sizing: border-box;
-		padding: 11px 14px;
-		border-radius: 14px;
-		border: 1px solid rgba(28, 30, 27, 0.14);
-		background: #ffffff;
-		font-size: 13.5px;
-		color: #1c1e1b;
-		outline: none;
-	}
-
-	.pill-input:focus {
-		border-color: #e12611;
-		box-shadow: 0 0 0 3px rgba(225, 38, 17, 0.1);
-	}
-
-	.item-list {
-		list-style: none;
-		padding: 0;
-		margin: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-
-	.item-row {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 12px;
-		border-radius: 16px;
-		background: #ffffff;
-		border: 1px solid rgba(28, 30, 27, 0.06);
-		min-width: 0;
-	}
-
-	.thumb {
-		width: 56px;
-		height: 56px;
-		flex-shrink: 0;
-		object-fit: cover;
-		border-radius: 12px;
-	}
-
-	.item-meta {
-		flex: 1;
-		min-width: 0;
-	}
-
-	.item-title {
-		font-size: 14px;
-		font-weight: 700;
-		color: #1c1e1b;
-	}
-
-	.item-sub {
-		font-size: 12px;
-		color: #5c5e58;
-		margin-top: 2px;
-	}
-
-	.item-price {
-		font-size: 14px;
-		font-weight: 700;
-		color: #1c1e1b;
-		white-space: nowrap;
-	}
-
-	.summary-divider {
-		height: 1px;
-		background: rgba(28, 30, 27, 0.1);
-		margin: 2px 0;
-	}
-
-	.meta-line,
-	.total-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: 0 2px;
-	}
-
-	.meta-line {
-		font-size: 13px;
-		color: #5c5e58;
-	}
-
-	.free-tag {
-		font-weight: 700;
-		color: #15803d;
-	}
-
-	.total-label {
-		font-size: 14.5px;
-		font-weight: 600;
-		color: #1c1e1b;
-	}
-
-	.total-value {
-		font-size: 19px;
-		font-weight: 800;
-		color: #1c1e1b;
-	}
-
-	.err-banner {
-		padding: 10px 12px;
-		border-radius: 14px;
-		background: #fef2f2;
-		border: 1px solid rgba(220, 38, 38, 0.25);
-		color: #b91c1c;
-		font-size: 12.5px;
-		font-weight: 600;
-	}
-
-	.status-err {
-		max-width: 420px;
-		margin: 14px auto 0;
-	}
-
-	.status-actions {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 10px;
-		margin-top: 16px;
-	}
-
-	.secondary-btn,
-	.ghost-btn {
-		padding: 10px 18px;
-		border-radius: 999px;
-		font-size: 13.5px;
-		font-weight: 700;
-		cursor: pointer;
-	}
-
-	.secondary-btn {
-		background: #ffffff;
-		border: 1px solid rgba(28, 30, 27, 0.18);
-		color: #1c1e1b;
-	}
-
-	.ghost-btn {
-		background: transparent;
-		border: 0;
-		color: #5c5e58;
-	}
-
-	.cta-btn {
-		margin-top: 4px;
-		width: 100%;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 8px;
-		padding: 13px 20px;
-		border: 0;
-		border-radius: 999px;
-		background: linear-gradient(90deg, #ef2b12 0%, #c81b09 100%);
-		color: #ffffff;
-		font-size: 14.5px;
-		font-weight: 700;
-		cursor: pointer;
-		box-shadow: 0 12px 24px -8px rgba(225, 38, 17, 0.55);
-		box-sizing: border-box;
-	}
-
-	.cta-btn:disabled {
-		opacity: 0.65;
-	}
-
-	.status-cta {
-		max-width: 300px;
-		margin: 0 auto;
-	}
-
-	.link-btn {
-		text-decoration: none;
-	}
-
-	.status-card {
-		text-align: center;
-		padding: 36px 20px;
-		border-radius: 20px;
-		background: #faf8f6;
-	}
-
-	.status-card h2 {
-		margin: 8px 0;
-		font-size: 20px;
-		color: #1c1e1b;
-	}
-
-	.muted {
-		color: #5c5e58;
-		font-size: 13px;
-		margin: 0;
-	}
-
-	.center {
-		text-align: center;
-		padding: 32px 0;
-	}
-
-	@media (min-width: 860px) {
-		.checkout-page {
-			padding: 104px 24px 56px;
-		}
-
-		.checkout-frame {
-			max-width: 1140px;
-			border-radius: 28px;
-		}
-
-		.hero-band {
-			flex-direction: row;
-			align-items: center;
-			justify-content: space-between;
-			gap: 24px;
-			padding: 22px 28px;
-		}
-
-		.hero-actions {
-			align-items: center;
-			justify-content: flex-end;
-			flex-shrink: 0;
-		}
-
-		h1 {
-			font-size: 34px;
-		}
-
-		.account-pill {
-			align-items: flex-end;
-			padding: 11px 16px;
-			flex-shrink: 0;
-		}
-
-		.body-band {
-			padding: 24px 28px 28px;
-		}
-
-		.checkout-stack {
-			display: grid;
-			grid-template-columns: minmax(0, 1.45fr) minmax(350px, 0.9fr);
-			gap: 20px;
-			align-items: start;
-		}
-
-		.panel {
-			padding: 22px;
-			gap: 14px;
-			border-radius: 22px;
-		}
-
-		.summary-panel {
-			position: sticky;
-			top: 96px;
-		}
-
-		.contact-grid {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			gap: 14px;
-		}
-
-		.address-grid {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-			gap: 14px;
-		}
-	}
-	
-</style>

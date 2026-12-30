@@ -18,7 +18,7 @@
 	});
 </script>
 
-<div class="min-h-screen w-full text-[#eef2ec]">
+<div class="min-h-screen w-full bg-bg-primary">
 	{#if !isAdminRoute}
 		<Header />
 	{/if}

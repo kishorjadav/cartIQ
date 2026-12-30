@@ -315,35 +315,35 @@
 <article
 	onpointerenter={() => (isHovered = true)}
 	onpointerleave={() => (isHovered = false)}
-	class="editorial-card group relative flex w-full min-w-0 flex-col overflow-hidden rounded-[20px] border border-black/10 bg-[#FAF8F4] text-[#1C1E1B]"
+	class="editorial-card group relative flex w-full min-w-0 flex-col overflow-hidden rounded-[22px] border border-[#1E251A]/[0.12] bg-[#FFFFFF] text-[#1C1E1B] ring-1 ring-[#E9E3D6]/80"
 	class:is-hovered={isHovered}
 >
 	<button
 		type="button"
 		onclick={() => onSelect?.(item)}
-		class="flex w-full min-w-0 cursor-pointer flex-col text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-black/35"
+		class="flex w-full min-w-0 cursor-pointer flex-col text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2E3B29]/35"
 		aria-label="Open {item?.title ?? 'product'}{pricing.currentLabel ? ` — ${pricing.currentLabel}` : ''}"
 	>
 		<!-- Uniform Editorial Header -->
 		<div class="flex h-10 shrink-0 items-center justify-between gap-2 px-3.5">
-			<span class="truncate text-[9.5px] font-semibold uppercase tracking-[0.18em] text-[#1C1E1B]/55 transition-colors duration-500 group-hover:text-[#1C1E1B]/85">
+			<span class="truncate text-[9.5px] font-semibold uppercase tracking-[0.18em] text-[#4E5C46] transition-colors duration-500 group-hover:text-[#1E251A]">
 				{item?.brand || item?.category_name || 'Editorial'}
 			</span>
 			{#if primaryActive}
 				<span
-					class="max-w-[48%] shrink-0 truncate rounded-full border border-black/10 bg-[#F2EFE9] px-2 py-0.5 text-[9px] font-medium text-[#1C1E1B]/70 transition-colors duration-500 group-hover:border-black/20 group-hover:bg-white"
+					class="max-w-[48%] shrink-0 truncate rounded-full bg-[#FAF5EE] px-2.5 py-0.5 text-[9px] font-medium text-[#2E3B29] transition-colors duration-500 group-hover:bg-[#E9E3D6]"
 				>
 					{primaryActive}
 				</span>
 			{:else if pricing.discountPct > 0}
-				<span class="shrink-0 rounded-full bg-[#1C1E1B] px-2 py-0.5 text-[9px] font-semibold tracking-wide text-[#FAF8F4]">
+				<span class="shrink-0 rounded-full bg-[#2E3B29] px-2.5 py-0.5 text-[9px] font-semibold tracking-wide text-[#FAF5EE]">
 					{pricing.discountPct}% OFF
 				</span>
 			{/if}
 		</div>
 
 		<!-- Fixed-Ratio Stage -->
-		<div class="stage relative aspect-[4/4.2] w-full overflow-hidden border-y border-black/8 bg-[#F2EFE9]">
+		<div class="stage relative aspect-[4/4.2] w-full overflow-hidden border-y border-[#1E251A]/[0.07] bg-[#FAF5EE]">
 			{#if !loadedByIndex[activeIndex]}
 				<div class="lazy-shimmer pointer-events-none absolute inset-0 z-[1]" aria-hidden="true"></div>
 			{/if}
@@ -380,8 +380,8 @@
 					{#each imageList as _, idx (idx)}
 						<span
 							class="h-1 rounded-full transition-all duration-500 {idx === activeIndex
-								? 'w-4 bg-[#1C1E1B]/80'
-								: 'w-1 bg-[#1C1E1B]/25'}"
+								? 'w-4 bg-[#2E3B29]'
+								: 'w-1 bg-[#1E251A]/25'}"
 						></span>
 					{/each}
 				</div>
@@ -391,10 +391,10 @@
 		<!-- Bottom Meta Row: Balanced single-row editorial lockup -->
 		<div class="flex min-h-[60px] shrink-0 items-center justify-between gap-2.5 px-3.5 py-2.5">
 			<div class="min-w-0 flex-1">
-				<h3 class="truncate text-[12px] capitalize font-semibold leading-tight tracking-[-0.015em] text-[#1C1E1B] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5">
+				<h3 class="truncate text-[12px] capitalize font-semibold leading-tight tracking-[-0.015em] text-[#1E251A] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5">
 					{item?.title ?? 'Untitled Product'}
 				</h3>
-				<p class="mt-0.5 truncate text-[10px] text-[#1C1E1B]/55">
+				<p class="mt-0.5 truncate text-[10px] text-[#4E5C46]">
 					{item?.subtitle || item?.category_name || 'Daily formulation'}
 				</p>
 			</div>
@@ -404,16 +404,16 @@
 					<div class="flex flex-col items-end leading-none">
 						<div class="flex items-baseline gap-1.5">
 							{#if pricing.scratchLabel}
-								<span class="text-[10px] font-normal text-[#1C1E1B]/40 line-through">
+								<span class="text-[10px] font-normal text-[#4E5C46]/65 line-through">
 									{pricing.scratchLabel}
 								</span>
 							{/if}
-							<span class="text-[13px] font-semibold tracking-tight text-[#1C1E1B]">
+							<span class="text-[13px] font-semibold tracking-tight text-[#1E251A]">
 								{pricing.currentLabel}
 							</span>
 						</div>
 						{#if pricing.discountPct > 0}
-							<span class="mt-1 text-[9px] font-medium tracking-wide text-[#15803D]">
+							<span class="mt-1 text-[9px] font-semibold tracking-wide text-[#2E3B29]">
 								Save {pricing.discountPct}%
 							</span>
 						{/if}
@@ -421,7 +421,7 @@
 				{/if}
 
 				<span
-					class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1C1E1B] text-[#FAF8F4] transition-transform duration-300 group-hover:translate-x-0.5 group-hover:scale-105"
+					class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#2E3B29] text-[#FAF5EE] transition-transform duration-300 group-hover:translate-x-0.5 group-hover:scale-105 group-hover:bg-[#4E5C46]"
 					aria-hidden="true"
 				>
 					<svg viewBox="0 0 16 16" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2">
@@ -438,6 +438,9 @@
 		--ease: cubic-bezier(0.22, 1, 0.36, 1);
 		--motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
 		transform: translate3d(0, 0, 0);
+		box-shadow:
+			0 10px 24px -12px rgba(30, 37, 26, 0.14),
+			0 2px 6px -1px rgba(30, 37, 26, 0.06);
 		transition:
 			transform 620ms var(--ease),
 			box-shadow 620ms var(--ease),
@@ -446,8 +449,10 @@
 
 	.editorial-card.is-hovered {
 		transform: translate3d(0, -5px, 0);
-		border-color: rgba(28, 30, 27, 0.22);
-		box-shadow: 0 24px 44px -20px rgba(28, 30, 27, 0.22);
+		border-color: rgba(46, 59, 41, 0.28);
+		box-shadow:
+			0 24px 44px -18px rgba(30, 37, 26, 0.24),
+			0 6px 14px -4px rgba(30, 37, 26, 0.08);
 	}
 
 	.stage {
@@ -455,15 +460,15 @@
 	}
 
 	.editorial-card.is-hovered .stage {
-		border-color: rgba(28, 30, 27, 0.14);
+		border-color: rgba(30, 37, 26, 0.14);
 	}
 
 	.lazy-shimmer {
 		background: linear-gradient(
 			110deg,
-			rgba(28, 30, 27, 0.03) 20%,
-			rgba(255, 255, 255, 0.55) 50%,
-			rgba(28, 30, 27, 0.03) 80%
+			rgba(233, 227, 214, 0.35) 20%,
+			rgba(255, 255, 255, 0.72) 50%,
+			rgba(233, 227, 214, 0.35) 80%
 		);
 		background-size: 200% 100%;
 		animation: shimmerSlide 1.4s ease-in-out infinite;

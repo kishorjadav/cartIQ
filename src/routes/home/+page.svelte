@@ -296,10 +296,10 @@
 
 <Carousel />
 
-<section class="w-full bg-[#F7F3EE] px-5 py-10 text-[#1C1E1B] md:px-10 lg:px-14">
+<section class="w-full bg-[#FAF5EE] px-5 py-10 text-[#1E251A] md:px-10 lg:px-14">
 	{#if toast}
 		<div
-			class="fixed right-5 top-28 z-50 rounded-full bg-[#1C1E1B] px-4 py-2 text-xs text-white shadow-lg"
+			class="fixed right-5 top-28 z-50 rounded-full bg-[#2E3B29] px-4 py-2 text-xs font-medium text-[#FAF5EE] shadow-[0_12px_28px_rgba(30,37,26,0.25)]"
 		>
 			{toast}
 		</div>
@@ -307,7 +307,7 @@
 
 	{#if data?.dbError}
 		<div
-			class="mx-auto mb-6 max-w-[1160px] rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-800"
+			class="mx-auto mb-6 max-w-[1160px] rounded-2xl bg-[#D6AF91]/25 px-4 py-3 text-xs font-medium text-[#1E251A] shadow-[0_4px_16px_rgba(30,37,26,0.06)]"
 		>
 			DB Error: {data.dbError}
 		</div>
@@ -316,46 +316,46 @@
 	<div
 		class="mx-auto max-w-[1440px] px-1 pt-2 pb-[calc(5.5rem+env(safe-area-inset-bottom))] scroll-pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:px-10 md:pb-14 md:scroll-pb-14"
 	>
-		<div id="catalog" class="border-t border-black/10 pt-9">
-			<header class="mb-6 flex flex-col gap-3 border-b border-black/8 pb-5 sm:flex-row sm:items-end sm:justify-between">
+		<div id="catalog" class="rounded-[28px] bg-[#FFFFFF] p-5 shadow-[0_14px_40px_-18px_rgba(30,37,26,0.08)] sm:p-7 md:p-9">
+			<header class="mb-6 flex flex-col gap-3 border-b border-[#1E251A]/[0.07] pb-5 sm:flex-row sm:items-end sm:justify-between">
 				<div class="space-y-1">
-					<div class="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#1C1E1B]/55">
-						<span class="inline-block h-1.5 w-1.5 rounded-full bg-[#1C1E1B]"></span>
-						<span>The order loft</span>
+					<div class="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#4E5C46]">
+						<span class="inline-block h-1.5 w-1.5 rounded-full bg-[#D3A25D]"></span>
+						<span>The Order Loft</span>
 					</div>
-					<h2 class="font-serif text-[2rem] font-normal leading-none tracking-[-0.025em] md:text-[2.5rem]">
-						Keepsakes <span class="italic text-[#1C1E1B]/70">&amp; Editions</span>
+					<h2 class="text-[2rem] font-semibold leading-none tracking-[-0.03em] text-[#1E251A] md:text-[2.45rem]">
+						Keepsakes <span class="font-normal text-[#4E5C46]">&amp; Editions</span>
 					</h2>
 				</div>
 
-				<div class="flex items-center gap-2.5 text-[11px] text-[#1C1E1B]/60">
-					<span class="rounded-full border border-black/10 bg-[#EFEAE3] px-3 py-1 font-medium text-[#1C1E1B]/80">
+				<div class="flex items-center gap-2.5 text-[11px] text-[#4E5C46]">
+					<span class="rounded-full bg-[#FAF5EE] px-3 py-1 font-medium text-[#2E3B29]">
 						{activeRegion === 'US' ? 'USD · Global' : 'INR · India'}
 					</span>
-					<span class="tabular-nums">
+					<span class="rounded-full bg-[#E9E3D6]/70 px-3 py-1 font-semibold tabular-nums text-[#1E251A]">
 						{products.length} {products.length === 1 ? 'piece' : 'pieces'}
 					</span>
 				</div>
 			</header>
 
 			{#if breadcrumbNodes.length > 1 || subcategories.length > 0}
-				<div class="mb-8 space-y-3">
+				<div class="mb-8 space-y-3 rounded-2xl bg-[#FAF5EE] p-4 sm:p-5">
 					{#if breadcrumbNodes.length > 1}
-						<nav aria-label="Category trail" class="flex flex-wrap items-center gap-1.5 text-xs text-[#1C1E1B]/60">
+						<nav aria-label="Category trail" class="flex flex-wrap items-center gap-1.5 text-xs text-[#4E5C46]">
 							{#each breadcrumbNodes as node, idx (node.id)}
 								{#if idx > 0}
-									<span>/</span>
+									<span class="text-[#1E251A]/25">/</span>
 								{/if}
 								{#if idx < breadcrumbNodes.length - 1}
 									<button
 										type="button"
 										onclick={() => stepBackTo(idx)}
-										class="cursor-pointer rounded-full px-2 py-0.5 font-medium transition hover:bg-black/5 hover:text-[#1C1E1B]"
+										class="cursor-pointer rounded-full px-2 py-0.5 font-medium transition hover:bg-[#E9E3D6] hover:text-[#1E251A]"
 									>
 										{node.name}
 									</button>
 								{:else}
-									<span class="px-1.5 py-0.5 font-semibold text-[#1C1E1B]">{node.name}</span>
+									<span class="px-1.5 py-0.5 font-semibold text-[#2E3B29]">{node.name}</span>
 								{/if}
 							{/each}
 						</nav>
@@ -363,7 +363,7 @@
 
 					{#if subcategories.length > 0}
 						<div class="flex items-center justify-between gap-3">
-							<h3 class="text-sm font-semibold tracking-tight text-[#1C1E1B] sm:text-base">
+							<h3 class="text-sm font-semibold tracking-[-0.015em] capitalize text-[#1E251A] sm:text-base">
 								Shop by {shelfParentNode?.name ?? 'category'}
 							</h3>
 
@@ -373,7 +373,7 @@
 									<button
 										type="button"
 										onclick={() => stepBackTo(0)}
-										class="cursor-pointer rounded-full border border-black/15 bg-white/80 px-3 py-1 text-xs font-medium text-[#1C1E1B] transition hover:bg-[#1C1E1B] hover:text-[#F7F3EE]"
+										class="cursor-pointer rounded-full bg-[#FFFFFF] px-3 py-1 text-xs font-medium text-[#2E3B29] shadow-[0_1px_6px_rgba(30,37,26,0.05)] transition hover:bg-[#2E3B29] hover:text-[#FAF5EE]"
 									>
 										↑ {rootNode?.name ?? 'Fashion'}
 									</button>
@@ -383,7 +383,7 @@
 									<button
 										type="button"
 										onclick={resetToShelfRoot}
-										class="cursor-pointer text-xs font-medium text-[#1C1E1B]/65 hover:text-[#1C1E1B] hover:underline"
+										class="cursor-pointer text-xs font-medium text-[#4E5C46] underline decoration-[#D6AF91] decoration-2 underline-offset-4 hover:text-[#2E3B29]"
 									>
 										Show all
 									</button>
@@ -392,7 +392,7 @@
 						</div>
 
 						<div
-							class="flex gap-3 overflow-x-auto pt-2 pb-3 sm:gap-4"
+							class="no-scrollbar flex gap-3 overflow-x-auto pt-2 pb-2 sm:gap-4"
 							role="tablist"
 							aria-label="Subcategories"
 						>
@@ -422,15 +422,15 @@
 
 			{#if products.length === 0}
 				<div
-					class="flex flex-col items-center justify-center gap-3 rounded-2xl border border-black/10 bg-white/70 p-8 text-center text-sm text-[#1C1E1B]/70"
+					class="flex flex-col items-center justify-center gap-3 rounded-2xl bg-[#FAF5EE] p-8 text-center text-sm text-[#4E5C46]"
 				>
-					<p>No active products match your search or category.</p>
+					<p class="font-medium text-[#1E251A]">No active products match your search or category.</p>
 					<div class="flex flex-wrap items-center justify-center gap-2">
 						{#if categoryPath.length > 1}
 							<button
 								type="button"
 								onclick={() => stepBackTo(categoryPath.length - 2)}
-								class="cursor-pointer rounded-full bg-[#1C1E1B] px-4 py-1.5 text-xs font-medium text-[#F7F3EE] transition hover:bg-[#1C1E1B]/85"
+								class="cursor-pointer rounded-full bg-[#2E3B29] px-4 py-1.5 text-xs font-medium text-[#FAF5EE] transition hover:bg-[#4E5C46]"
 							>
 								← Back to {breadcrumbNodes[breadcrumbNodes.length - 2]?.name ?? 'parent'}
 							</button>
@@ -439,7 +439,7 @@
 							<button
 								type="button"
 								onclick={() => stepBackTo(0)}
-								class="cursor-pointer rounded-full border border-black/15 bg-white px-4 py-1.5 text-xs font-medium text-[#1C1E1B] transition hover:bg-black/5"
+								class="cursor-pointer rounded-full bg-[#FFFFFF] px-4 py-1.5 text-xs font-medium text-[#1E251A] shadow-[0_1px_6px_rgba(30,37,26,0.06)] transition hover:bg-[#E9E3D6]"
 							>
 								↑ Back to {breadcrumbNodes[0]?.name ?? 'Fashion'}
 							</button>
@@ -447,7 +447,7 @@
 						<button
 							type="button"
 							onclick={resetToShelfRoot}
-							class="cursor-pointer rounded-full border border-black/15 bg-white px-4 py-1.5 text-xs font-medium text-[#1C1E1B] transition hover:bg-black/5"
+							class="cursor-pointer rounded-full bg-[#FFFFFF] px-4 py-1.5 text-xs font-medium text-[#1E251A] shadow-[0_1px_6px_rgba(30,37,26,0.06)] transition hover:bg-[#E9E3D6]"
 						>
 							Show all
 						</button>
@@ -460,7 +460,7 @@
 							item={product}
 							product={product}
 							title={product.title}
-							subtitle={product.summary || product.category_name || 'The order loft'}
+							subtitle={product.summary || product.category_name || 'The Order Loft'}
 							image={resolveImage(product)}
 							alt={product.thumbnail_alt || product.title}
 							price={formatPrice(product)}
@@ -474,9 +474,9 @@
 				{#if hasMoreEditorial}
 					<div
 						bind:this={sentinelEl}
-						class="mt-8 flex flex-col items-center justify-center gap-2 py-3 text-xs text-[#1C1E1B]/65"
+						class="mt-8 flex flex-col items-center justify-center gap-2.5 border-t border-[#1E251A]/[0.07] pt-6 text-xs text-[#4E5C46]"
 					>
-						<span>
+						<span class="tabular-nums">
 							Showing {renderedEditorial.length} of {products.length} — scroll for more
 						</span>
 						<button
@@ -487,7 +487,7 @@
 									visibleEditorialCount + EDITORIAL_BATCH_SIZE
 								);
 							}}
-							class="rounded-full border border-black/15 bg-white px-4 py-1.5 font-medium text-[#1C1E1B] transition hover:bg-[#1C1E1B] hover:text-white"
+							class="cursor-pointer rounded-full bg-[#2E3B29] px-5 py-2 font-semibold text-[#FAF5EE] shadow-[0_6px_16px_rgba(46,59,41,0.18)] transition hover:bg-[#4E5C46]"
 						>
 							Load more
 						</button>
@@ -497,3 +497,13 @@
 		</div>
 	</div>
 </section>
+
+<style>
+	.no-scrollbar {
+		-ms-overflow-style: none;
+		scrollbar-width: none;
+	}
+	.no-scrollbar::-webkit-scrollbar {
+		display: none;
+	}
+</style>

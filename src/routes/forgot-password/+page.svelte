@@ -93,13 +93,13 @@
 	.auth-form {
 		display: flex;
 		flex-direction: column;
-		gap: 12px;
+		gap: 11px;
 	}
 
 	.section-label {
 		font-size: 14px;
 		font-weight: 700;
-		color: #1c1e1b;
+		color: #1E251A;
 	}
 
 	.field-wrap {
@@ -114,19 +114,20 @@
 		gap: 10px;
 		padding: 12px 14px;
 		border-radius: 16px;
-		background: #f9f7f6;
-		border: 1px solid rgba(28, 30, 27, 0.1);
-		box-shadow: 0 4px 12px rgba(28, 30, 27, 0.03);
+		background: #FAF5EE;
+		border: 1px solid rgba(30, 37, 26, 0.1);
+		box-shadow: 0 4px 12px rgba(30, 37, 26, 0.03);
 	}
 
 	.input-pill:focus-within {
-		background: #ffffff;
-		border-color: #e12611;
+		background: #FFFFFF;
+		border-color: #2E3B29;
+		box-shadow: 0 0 0 3px rgba(46, 59, 41, 0.12);
 	}
 
 	.input-error {
-		border-color: #dc2626 !important;
-		background: #fef2f2 !important;
+		border-color: #991b1b !important;
+		background: rgba(214, 175, 145, 0.25) !important;
 	}
 
 	.input-pill input {
@@ -135,13 +136,23 @@
 		border: 0;
 		background: transparent;
 		font-size: 13.5px;
-		color: #1c1e1b;
+		color: #1E251A;
 		outline: none;
 	}
 
 	.icon {
 		font-size: 13px;
-		opacity: 0.55;
+		color: #4E5C46;
+		opacity: 0.7;
+	}
+
+	.toggle-btn {
+		border: 0;
+		background: transparent;
+		font-size: 11px;
+		font-weight: 700;
+		color: rgba(78, 92, 70, 0.85);
+		cursor: pointer;
 	}
 
 	.err-text {
@@ -149,16 +160,16 @@
 		padding-left: 4px;
 		font-size: 11px;
 		font-weight: 600;
-		color: #dc2626;
+		color: #991b1b;
 	}
 
-	.banner-ok {
-		padding: 12px 14px;
+	.banner-err {
+		padding: 10px 12px;
 		border-radius: 14px;
-		background: #ecfdf5;
-		color: #065f46;
-		font-size: 12.5px;
-		line-height: 1.5;
+		background: rgba(214, 175, 145, 0.25);
+		border: 1px solid #D6AF91;
+		color: #991b1b;
+		font-size: 12px;
 		font-weight: 600;
 	}
 
@@ -172,12 +183,12 @@
 		padding: 13px 20px;
 		border: 0;
 		border-radius: 999px;
-		background: linear-gradient(90deg, #ef2b12 0%, #c81b09 100%);
-		color: #ffffff;
+		background: linear-gradient(90deg, #2E3B29 0%, #4E5C46 100%);
+		color: #FAF5EE;
 		font-size: 14px;
 		font-weight: 700;
 		cursor: pointer;
-		box-shadow: 0 12px 24px -8px rgba(225, 38, 17, 0.65);
+		box-shadow: 0 12px 24px -8px rgba(46, 59, 41, 0.55);
 	}
 
 	.cta-btn:disabled {
@@ -185,12 +196,13 @@
 	}
 
 	.accent-link {
-		color: #e12611;
+		color: #2E3B29;
 		font-weight: 700;
 		text-decoration: none;
 	}
 
 	.accent-link:hover {
+		color: #4E5C46;
 		text-decoration: underline;
 	}
 </style>
