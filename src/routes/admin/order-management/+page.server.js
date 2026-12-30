@@ -8,6 +8,12 @@ function isSafeImageUrl(val) {
 	return /^(https?:\/\/|\/)/.test(s);
 }
 
+function normalizeUrl(raw) {
+	const val = String(raw || '').trim();
+	if (!val) return '';
+	return /^https?:\/\//i.test(val) ? val : `https://${val}`;
+}
+
 function extractFirstUrlFromMedia(primary, gallery) {
 	if (typeof primary === 'string' && isSafeImageUrl(primary)) return primary.trim();
 
@@ -51,6 +57,7 @@ function parsePipeNotesItems(notes) {
 			const title = (sizeMatch ? withoutQty.slice(0, sizeMatch.index) : withoutQty).trim();
 
 			return {
+				id: null,
 				title: title || withoutQty,
 				color: '',
 				size: '',
@@ -85,6 +92,7 @@ function formatShippingObj(shipping) {
 function parseOrderNotes(notes, fallbackItemsCount = 1) {
 	const raw = typeof notes === 'string' ? notes.trim() : '';
 	let parsedItems = [];
+	let parsedItemVendors = null;
 	let shippingAddress = '';
 	let shipping = null;
 
@@ -94,6 +102,9 @@ function parseOrderNotes(notes, fallbackItemsCount = 1) {
 			if (parsed && !Array.isArray(parsed) && typeof parsed === 'object') {
 				if (parsed.shipping && typeof parsed.shipping === 'object') {
 					shipping = parsed.shipping;
+				}
+				if (parsed.item_vendors && typeof parsed.item_vendors === 'object') {
+					parsedItemVendors = parsed.item_vendors;
 				}
 				shippingAddress =
 					String(parsed.address || parsed.shipping_address || '').trim() ||
@@ -111,6 +122,7 @@ function parseOrderNotes(notes, fallbackItemsCount = 1) {
 				const img =
 					entry.image_url || entry.thumbnail_url || entry.image || entry.thumbnail || '';
 				parsedItems.push({
+					id: entry.product_id ?? entry.id ?? null,
 					title: String(entry.title || entry.name || entry.product_name || 'Ordered Product').trim(),
 					color: String(entry.color || '').trim(),
 					size: String(entry.size || '').trim(),
@@ -135,6 +147,7 @@ function parseOrderNotes(notes, fallbackItemsCount = 1) {
 
 	return {
 		items: parsedItems,
+		itemVendors: parsedItemVendors,
 		shippingAddress,
 		shipping,
 		itemsCount:
@@ -142,6 +155,36 @@ function parseOrderNotes(notes, fallbackItemsCount = 1) {
 				? parsedItems.reduce((s, it) => s + it.quantity, 0)
 				: Math.max(Number(fallbackItemsCount) || 1, 1)
 	};
+}
+
+function normalizeLabel(val) {
+	return String(val || '')
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, ' ')
+		.trim();
+}
+
+function matchVendorForItems(items, vendors, vendorById) {
+	if (!Array.isArray(items) || items.length === 0 || !Array.isArray(vendors) || vendors.length === 0) {
+		return null;
+	}
+
+	for (const item of items) {
+		if (item?.vendor_id && vendorById.has(String(item.vendor_id))) {
+			return vendorById.get(String(item.vendor_id));
+		}
+
+		const itemTitleNorm = normalizeLabel(item?.title);
+		if (!itemTitleNorm) continue;
+
+		const matchedByName = vendors.find((v) => {
+			const vName = normalizeLabel(v?.name);
+			return vName && (itemTitleNorm.includes(vName) || vName.includes(itemTitleNorm));
+		});
+		if (matchedByName) return matchedByName;
+	}
+
+	return null;
 }
 
 export async function load({ locals, url }) {
@@ -237,16 +280,23 @@ export async function load({ locals, url }) {
 				FROM orders
 			`,
 			sql`
-				SELECT id, name, mobile, website
+				SELECT id, name, mobile, address, website
 				FROM vendors
 				ORDER BY name ASC
 			`,
 			sql`
-				SELECT id, title, slug, sku, thumbnail_url, gallery
+				SELECT id, title, slug, sku, vendor_id, thumbnail_url, gallery
 				FROM "tho-category-products"
 				ORDER BY id DESC
 				LIMIT 400
-			`,
+			`.catch(async () => {
+				return await sql`
+					SELECT id, title, slug, sku, thumbnail_url, gallery
+					FROM "tho-category-products"
+					ORDER BY id DESC
+					LIMIT 400
+				`;
+			}),
 			sql`
 				SELECT id, product_id, title, sku, image_url, gallery
 				FROM "tho-category-product-variants"
@@ -255,6 +305,8 @@ export async function load({ locals, url }) {
 				LIMIT 800
 			`
 		]);
+
+		const vendorById = new Map((vendors ?? []).map((v) => [String(v.id), v]));
 
 		const productById = new Map();
 		const productBySlug = new Map();
@@ -267,21 +319,23 @@ export async function load({ locals, url }) {
 				title: String(p.title || '').trim(),
 				slug: String(p.slug || '').toLowerCase().trim(),
 				sku: String(p.sku || '').toLowerCase().trim(),
+				vendor_id: p.vendor_id ?? null,
 				image_url: extractFirstUrlFromMedia(p.thumbnail_url, p.gallery)
 			};
-			productById.set(p.id, entry);
+			productById.set(String(p.id), entry);
 			if (entry.slug) productBySlug.set(entry.slug, entry);
 			if (entry.sku) productBySku.set(entry.sku, entry);
-			if (entry.title) productByTitle.set(entry.title.toLowerCase(), entry);
+			if (entry.title) productByTitle.set(normalizeLabel(entry.title), entry);
 		}
 
 		const variantBySku = new Map();
 		for (const v of variantRows ?? []) {
-			const parent = productById.get(v.product_id);
+			const parent = productById.get(String(v.product_id));
 			const sku = String(v.sku || '').toLowerCase().trim();
 			if (sku) {
 				variantBySku.set(sku, {
 					title: parent?.title || String(v.title || '').trim(),
+					vendor_id: parent?.vendor_id ?? null,
 					image_url: extractFirstUrlFromMedia(v.image_url, v.gallery) || parent?.image_url || ''
 				});
 			}
@@ -291,28 +345,46 @@ export async function load({ locals, url }) {
 			const parsed = parseOrderNotes(o.notes, o.items_count);
 			const items = parsed.items.map((item) => {
 				const skuKey = item.sku.toLowerCase();
+				const titleKey = normalizeLabel(item.title);
 				const matched =
+					(item.id && productById.get(String(item.id))) ||
 					(skuKey && variantBySku.get(skuKey)) ||
 					(skuKey && productBySku.get(skuKey)) ||
 					(item.slug && productBySlug.get(item.slug)) ||
-					productByTitle.get(item.title.toLowerCase()) ||
+					(titleKey && productByTitle.get(titleKey)) ||
 					null;
 
+				const resolvedVendorId = matched?.vendor_id ?? null;
+				const resolvedVendor = resolvedVendorId ? vendorById.get(String(resolvedVendorId)) : null;
 				const spec = [item.color || item.variant, item.size].filter(Boolean).join(' · ');
+
 				return {
 					...item,
 					title: matched?.title || item.title,
+					vendor_id: resolvedVendorId,
+					vendor_name: resolvedVendor?.name ?? null,
+					source_url: resolvedVendor?.website ? normalizeUrl(resolvedVendor.website) : '',
 					spec,
 					image_url: item.image_url || matched?.image_url || ''
 				};
 			});
 
+			const suggestedVendor = !o.vendor_id
+				? matchVendorForItems(items, vendors ?? [], vendorById)
+				: null;
+
 			return {
 				...o,
 				items,
+				item_vendors: parsed.itemVendors,
 				shipping_address: parsed.shippingAddress,
 				shipping: parsed.shipping,
 				items_count: parsed.itemsCount,
+				suggested_vendor_id: suggestedVendor?.id ?? null,
+				suggested_vendor_name: suggestedVendor?.name ?? null,
+				suggested_source_url: suggestedVendor?.website
+					? normalizeUrl(suggestedVendor.website)
+					: null,
 				total_amount: Number(o.total_amount ?? 0),
 				paid_at: o.paid_at ? new Date(o.paid_at).toISOString() : null,
 				order_date: o.order_date ? new Date(o.order_date).toISOString() : null,

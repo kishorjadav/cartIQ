@@ -17,6 +17,9 @@
 	);
 
 	let activeOrder = $state(null);
+	let activeTab = $state('overview'); // 'overview' | 'vendors' | 'dispatch'
+	let copiedKey = $state('');
+
 	let editForm = $state({
 		status: 'pending',
 		paymentStatus: 'pending',
@@ -28,15 +31,12 @@
 		trackingNumber: '',
 		notes: ''
 	});
+	let itemVendorRows = $state([]);
 	let saving = $state(false);
 	let deleting = $state(false);
 	let syncingPayment = $state(false);
 	let refundingPayment = $state(false);
 	let paymentNotice = $state('');
-
-	// Searchable vendor dropdown state
-	let vendorDropdownOpen = $state(false);
-	let vendorQuery = $state('');
 
 	const STATUS_OPTIONS = [
 		'pending',
@@ -61,20 +61,6 @@
 		{ value: 'xpressbees', label: 'Xpressbees' },
 		{ value: 'other', label: 'Other' }
 	];
-
-	const filteredVendors = $derived(
-		vendors.filter((v) => {
-			const q = vendorQuery.trim().toLowerCase();
-			if (!q) return true;
-			return (
-				v.name?.toLowerCase().includes(q) ||
-				v.mobile?.toLowerCase().includes(q) ||
-				v.website?.toLowerCase().includes(q)
-			);
-		})
-	);
-
-	const selectedVendor = $derived(vendors.find((v) => v.id === editForm.vendorId) ?? null);
 
 	$effect(() => {
 		orders = Array.isArray(data?.orders) ? data.orders : [];
@@ -102,24 +88,246 @@
 		return SHIPPING_AGENTS.find((a) => a.value === value)?.label ?? value.replaceAll('_', ' ');
 	}
 
+	function normalizeUrl(raw) {
+		const val = String(raw || '').trim();
+		if (!val) return '';
+		return /^https?:\/\//i.test(val) ? val : `https://${val}`;
+	}
+
+	function normalizeLabel(val) {
+		return String(val || '')
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, ' ')
+			.trim();
+	}
+
+	async function copyText(value, key) {
+		if (!value) return;
+		try {
+			await navigator.clipboard.writeText(value);
+			copiedKey = key;
+			setTimeout(() => {
+				if (copiedKey === key) copiedKey = '';
+			}, 1400);
+		} catch {
+			// Ignore clipboard permission errors
+		}
+	}
+
+	function getFilteredVendors(query) {
+		const q = String(query || '').trim().toLowerCase();
+		if (!q) return vendors;
+		return vendors.filter((v) => {
+			const productLabels = [
+				v?.product_title,
+				v?.product_name,
+				v?.product,
+				...(Array.isArray(v?.products) ? v.products.map((p) => p?.title || p?.name || '') : [])
+			]
+				.filter(Boolean)
+				.join(' ')
+				.toLowerCase();
+
+			return (
+				v.name?.toLowerCase().includes(q) ||
+				v.mobile?.toLowerCase().includes(q) ||
+				v.website?.toLowerCase().includes(q) ||
+				productLabels.includes(q)
+			);
+		});
+	}
+
+	function extractOrderItemsForMatch(order) {
+		if (Array.isArray(order?.items) && order.items.length > 0) {
+			return order.items;
+		}
+		const notes = typeof order?.notes === 'string' ? order.notes.trim() : '';
+		if (notes.startsWith('{') || notes.startsWith('[')) {
+			try {
+				const parsed = JSON.parse(notes);
+				if (Array.isArray(parsed?.items)) return parsed.items;
+			} catch {
+				// Ignore non-JSON notes
+			}
+		}
+		return [];
+	}
+
+	function extractSavedItemVendors(order) {
+		if (order?.item_vendors && typeof order.item_vendors === 'object') {
+			return order.item_vendors;
+		}
+		const notes = typeof order?.notes === 'string' ? order.notes.trim() : '';
+		if (notes.startsWith('{')) {
+			try {
+				const parsed = JSON.parse(notes);
+				if (parsed?.item_vendors && typeof parsed.item_vendors === 'object') {
+					return parsed.item_vendors;
+				}
+			} catch {
+				// Ignore non-JSON notes
+			}
+		}
+		return {};
+	}
+
+	function matchVendorForItem(item) {
+		if (!item || !vendors.length) return null;
+		const itemTitle = normalizeLabel(item?.title || item?.name || '');
+		const itemSku = String(item?.sku || '').toLowerCase().trim();
+		const itemProductId = item?.product_id ?? item?.id ?? null;
+
+		return (
+			vendors.find((v) => {
+				const linkedProducts = Array.isArray(v?.products)
+					? v.products
+					: [
+							{
+								id: v?.product_id ?? v?.linked_product_id ?? null,
+								title:
+									v?.product_title ||
+									v?.product_name ||
+									v?.product ||
+									v?.category_product_title ||
+									'',
+								sku: v?.product_sku || v?.sku || ''
+							}
+						];
+
+				return linkedProducts.some((p) => {
+					if (!p) return false;
+					if (itemProductId && p.id && String(p.id) === String(itemProductId)) return true;
+					const pSku = String(p.sku || '').toLowerCase().trim();
+					if (itemSku && pSku && itemSku === pSku) return true;
+					const pTitle = normalizeLabel(p.title || p.name || '');
+					if (!itemTitle || !pTitle) return false;
+					return itemTitle === pTitle || itemTitle.includes(pTitle) || pTitle.includes(itemTitle);
+				});
+			}) ?? null
+		);
+	}
+
+	function buildItemVendorRows(order) {
+		const orderItems = extractOrderItemsForMatch(order);
+		const savedMap = extractSavedItemVendors(order);
+
+		if (orderItems.length === 0) {
+			const fallbackVendor =
+				vendors.find((v) => String(v.id) === String(order?.vendor_id)) ??
+				(vendors.length === 1 ? vendors[0] : null);
+			return [
+				{
+					key: 'default',
+					itemTitle: 'Order',
+					itemMeta: '',
+					imageUrl: '',
+					vendorId: order?.vendor_id || fallbackVendor?.id || '',
+					vendorQuery: order?.vendor_name || fallbackVendor?.name || '',
+					externalOrderId: order?.external_order_id || '',
+					sourceUrl: order?.source_url || normalizeUrl(fallbackVendor?.website),
+					dropdownOpen: false
+				}
+			];
+		}
+
+		return orderItems.map((item, idx) => {
+			const key = String(
+				item?.sku || item?.product_id || item?.id || `${item?.title || 'item'}-${idx}`
+			);
+			const saved = savedMap[key] || savedMap[String(item?.title || '').toLowerCase()] || null;
+			const itemVendorObj = item?.vendor_id
+				? vendors.find((v) => String(v.id) === String(item.vendor_id)) ?? null
+				: null;
+
+			const matched =
+				(saved?.vendorId && vendors.find((v) => String(v.id) === String(saved.vendorId))) ||
+				itemVendorObj ||
+				matchVendorForItem(item) ||
+				(idx === 0 ? vendors.find((v) => String(v.id) === String(order?.vendor_id)) : null);
+
+			const vendorId = saved?.vendorId || item?.vendor_id || matched?.id || '';
+			const vendorObj = vendors.find((v) => String(v.id) === String(vendorId)) ?? matched ?? null;
+
+			return {
+				key,
+				itemTitle: item?.title || item?.name || `Item ${idx + 1}`,
+				itemMeta: [
+					item?.spec || [item?.color || item?.variant, item?.size].filter(Boolean).join(' · '),
+					item?.sku ? `SKU: ${item.sku}` : '',
+					`×${item?.quantity ?? item?.qty ?? 1}`
+				]
+					.filter(Boolean)
+					.join(' · '),
+				imageUrl: item?.image_url || '',
+				vendorId,
+				vendorQuery: saved?.vendorName || item?.vendor_name || vendorObj?.name || '',
+				externalOrderId:
+					saved?.externalOrderId || (idx === 0 ? order?.external_order_id || '' : ''),
+				sourceUrl:
+					saved?.sourceUrl ||
+					normalizeUrl(item?.source_url) ||
+					normalizeUrl(vendorObj?.website) ||
+					(idx === 0 ? normalizeUrl(order?.source_url) : ''),
+				dropdownOpen: false
+			};
+		});
+	}
+
+	function getRowVendorSummary(order) {
+		if (order?.vendor_name) return order.vendor_name;
+		const rows = buildItemVendorRows(order);
+		const names = [...new Set(rows.map((r) => r.vendorQuery).filter(Boolean))];
+		return names.length > 0 ? names.join(', ') : 'Unassigned';
+	}
+
+	function closeAllVendorDropdowns() {
+		itemVendorRows = itemVendorRows.map((row) => ({ ...row, dropdownOpen: false }));
+	}
+
+	function selectRowVendor(rowIndex, vendor) {
+		itemVendorRows = itemVendorRows.map((row, idx) => {
+			if (idx !== rowIndex) return { ...row, dropdownOpen: false };
+			if (!vendor) {
+				return { ...row, vendorId: '', vendorQuery: '', dropdownOpen: false };
+			}
+			const nextWebsite = normalizeUrl(vendor.website);
+			return {
+				...row,
+				vendorId: vendor.id,
+				vendorQuery: vendor.name,
+				sourceUrl: nextWebsite || row.sourceUrl,
+				dropdownOpen: false
+			};
+		});
+
+		const primary = itemVendorRows[0];
+		if (primary) {
+			editForm.vendorId = primary.vendorId;
+			if (primary.sourceUrl) editForm.sourceUrl = primary.sourceUrl;
+		}
+	}
+
 	function mergeOrderRow(prev, next) {
 		if (!next) return prev;
+		const nextItems =
+			Array.isArray(next.items) && next.items.length > 0 ? next.items : prev?.items ?? [];
 		return {
 			...prev,
 			...next,
-			items: next.items ?? prev.items ?? [],
-			shipping_address: next.shipping_address ?? prev.shipping_address ?? '',
-			vendor_id: next.vendor_id ?? prev.vendor_id ?? null,
-			vendor_name: next.vendor_name ?? prev.vendor_name ?? null,
-			external_order_id: next.external_order_id ?? prev.external_order_id ?? null,
-			source_url: next.source_url ?? prev.source_url ?? null,
-			order_date: next.order_date ?? prev.order_date ?? null,
-			shipping_agent: next.shipping_agent ?? prev.shipping_agent ?? null,
-			tracking_number: next.tracking_number ?? prev.tracking_number ?? null,
-			payment_provider: next.payment_provider ?? prev.payment_provider ?? null,
-			gateway_order_id: next.gateway_order_id ?? prev.gateway_order_id ?? null,
-			gateway_payment_id: next.gateway_payment_id ?? prev.gateway_payment_id ?? null,
-			paid_at: next.paid_at ?? prev.paid_at ?? null
+			items: nextItems,
+			item_vendors: next.item_vendors ?? prev?.item_vendors ?? null,
+			shipping_address: next.shipping_address ?? prev?.shipping_address ?? '',
+			vendor_id: next.vendor_id ?? prev?.vendor_id ?? null,
+			vendor_name: next.vendor_name ?? prev?.vendor_name ?? null,
+			external_order_id: next.external_order_id ?? prev?.external_order_id ?? null,
+			source_url: next.source_url ?? prev?.source_url ?? null,
+			order_date: next.order_date ?? prev?.order_date ?? null,
+			shipping_agent: next.shipping_agent ?? prev?.shipping_agent ?? null,
+			tracking_number: next.tracking_number ?? prev?.tracking_number ?? null,
+			payment_provider: next.payment_provider ?? prev?.payment_provider ?? null,
+			gateway_order_id: next.gateway_order_id ?? prev?.gateway_order_id ?? null,
+			gateway_payment_id: next.gateway_payment_id ?? prev?.gateway_payment_id ?? null,
+			paid_at: next.paid_at ?? prev?.paid_at ?? null
 		};
 	}
 
@@ -145,9 +353,7 @@
 			if (search.trim()) params.set('q', search.trim());
 			if (targetStatus && targetStatus !== 'all') params.set('status', targetStatus);
 
-			const res = await fetch(`/api/admin/orders?${params.toString()}`, {
-				cache: 'no-store'
-			});
+			const res = await fetch(`/api/admin/orders?${params.toString()}`, { cache: 'no-store' });
 			const payload = await parseJsonSafe(res);
 			if (!res.ok) {
 				setBanner('err', payload?.message || 'Failed to load orders.');
@@ -178,37 +384,31 @@
 
 	function openDrawer(order) {
 		activeOrder = order;
+		activeTab = 'overview';
 		paymentNotice = '';
+
+		const rows = buildItemVendorRows(order);
+		itemVendorRows = rows;
+		const primaryRow = rows[0] ?? null;
+
 		editForm = {
 			status: (order.status || 'pending').toLowerCase(),
 			paymentStatus: (order.payment_status || 'pending').toLowerCase(),
 			orderDate: toDateInputValue(order.order_date || order.created_at),
-			externalOrderId: order.external_order_id || '',
-			vendorId: order.vendor_id || '',
-			sourceUrl: order.source_url || '',
+			externalOrderId: order.external_order_id || primaryRow?.externalOrderId || '',
+			vendorId: order.vendor_id || primaryRow?.vendorId || '',
+			sourceUrl: order.source_url || primaryRow?.sourceUrl || '',
 			shippingAgent: (order.shipping_agent || '').toLowerCase(),
 			trackingNumber: order.tracking_number || '',
 			notes: order.notes || ''
 		};
-		vendorQuery = order.vendor_name || '';
-		vendorDropdownOpen = false;
 	}
 
 	function closeDrawer() {
 		activeOrder = null;
-		vendorDropdownOpen = false;
+		itemVendorRows = [];
 		paymentNotice = '';
-	}
-
-	function selectVendor(vendor) {
-		if (!vendor) {
-			editForm.vendorId = '';
-			vendorQuery = '';
-		} else {
-			editForm.vendorId = vendor.id;
-			vendorQuery = vendor.name;
-		}
-		vendorDropdownOpen = false;
+		copiedKey = '';
 	}
 
 	async function syncOrderPayment(orderId) {
@@ -240,8 +440,7 @@
 
 	async function refundOrderPayment(orderId) {
 		if (!orderId || refundingPayment) return;
-		const confirmed = window.confirm('Initiate a full Razorpay refund for this order?');
-		if (!confirmed) return;
+		if (!window.confirm('Initiate a full Razorpay refund for this order?')) return;
 
 		refundingPayment = true;
 		paymentNotice = '';
@@ -276,15 +475,34 @@
 		saving = true;
 		setBanner('', '');
 		try {
+			const serializedItemVendors = {};
+			for (const row of itemVendorRows) {
+				serializedItemVendors[row.key] = {
+					itemTitle: row.itemTitle,
+					vendorId: row.vendorId || null,
+					vendorName: row.vendorQuery.trim() || null,
+					externalOrderId: row.externalOrderId.trim() || null,
+					sourceUrl: normalizeUrl(row.sourceUrl) || null
+				};
+			}
+
+			const primaryRow = itemVendorRows[0] ?? null;
+			const resolvedVendorId = editForm.vendorId || primaryRow?.vendorId || null;
+			const resolvedExternalOrderId =
+				editForm.externalOrderId.trim() || primaryRow?.externalOrderId.trim() || null;
+			const resolvedSourceUrl =
+				normalizeUrl(editForm.sourceUrl) || normalizeUrl(primaryRow?.sourceUrl) || null;
+
 			const res = await fetch(`/api/admin/orders/${encodeURIComponent(activeOrder.id)}`, {
 				method: 'PATCH',
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({
 					...editForm,
-					vendorId: editForm.vendorId || null,
+					vendorId: resolvedVendorId,
 					shippingAgent: editForm.shippingAgent || null,
-					externalOrderId: editForm.externalOrderId.trim() || null,
-					sourceUrl: editForm.sourceUrl.trim() || null,
+					externalOrderId: resolvedExternalOrderId,
+					sourceUrl: resolvedSourceUrl,
+					itemVendors: serializedItemVendors,
 					orderDate: editForm.orderDate
 						? new Date(`${editForm.orderDate}T00:00:00Z`).toISOString()
 						: null
@@ -311,10 +529,8 @@
 
 	async function handleDeleteOrder(order = activeOrder) {
 		if (!order || deleting) return;
-
 		const label = order.order_number || order.id;
-		const confirmed = window.confirm(`Delete order ${label}? This cannot be undone.`);
-		if (!confirmed) return;
+		if (!window.confirm(`Delete order ${label}? This cannot be undone.`)) return;
 
 		deleting = true;
 		setBanner('', '');
@@ -327,13 +543,9 @@
 				setBanner('err', payload?.message || 'Could not delete order.');
 				return;
 			}
-
 			orders = orders.filter((o) => o.id !== order.id);
-			if (activeOrder?.id === order.id) {
-				closeDrawer();
-			}
+			if (activeOrder?.id === order.id) closeDrawer();
 			setBanner('ok', `Deleted order ${label}.`);
-
 			const nextPage =
 				orders.length === 0 && pagination.page > 1 ? pagination.page - 1 : pagination.page;
 			await fetchOrders(nextPage, pagination.pageSize, statusFilter);
@@ -358,195 +570,180 @@
 	const rangeEnd = $derived(Math.min(pagination.page * pagination.pageSize, pagination.total));
 </script>
 
-<section class="orders-page">
-	<div class="orders-shell">
-		<header class="hero-card">
-			<div class="hero-top">
-				<div class="hero-copy">
-					<p class="eyebrow">Treasure Of Memories · Admin</p>
-					<h1>Order <span class="accent">Management</span></h1>
-					<p class="subtitle">
-						Track fulfillment status, verify payments, assign vendors & couriers, and update notes.
-					</p>
-				</div>
-				<div class="hero-actions">
-					<a href="/admin" class="ghost-btn">← Admin Home</a>
-					<button
-						type="button"
-						class="cta-btn"
-						onclick={() => fetchOrders(pagination.page, pagination.pageSize, statusFilter)}
-						disabled={loading}
-					>
-						{loading ? 'Syncing...' : 'Refresh Orders'}
-					</button>
-				</div>
+<section class="om-page">
+	<div class="om-shell">
+		<header class="om-header">
+			<div>
+				<p class="om-kicker">The Order loft · Admin</p>
+				<h1>Order Management</h1>
 			</div>
-
-			<div class="stats-grid">
-				<div class="stat-pill">
-					<span class="stat-label">Total Orders</span>
-					<strong class="stat-value">{stats.totalOrders}</strong>
-				</div>
-				<div class="stat-pill">
-					<span class="stat-label">Open / Processing</span>
-					<strong class="stat-value">{stats.openOrders}</strong>
-				</div>
-				<div class="stat-pill">
-					<span class="stat-label">In Transit</span>
-					<strong class="stat-value">{stats.inTransit}</strong>
-				</div>
-				<div class="stat-pill accent-stat">
-					<span class="stat-label">Paid Revenue</span>
-					<strong class="stat-value">{formatCurrency(stats.paidRevenue)}</strong>
-				</div>
-			</div>
-
-			<form class="toolbar" onsubmit={handleFilterSubmit}>
-				<input
-					type="search"
-					class="search-input"
-					placeholder="Search order #, gateway ID, vendor, customer, email, or phone..."
-					bind:value={search}
-				/>
-				<select
-					class="filter-select"
-					aria-label="Filter by order status"
-					bind:value={statusFilter}
-					onchange={() => fetchOrders(1, pagination.pageSize, statusFilter)}
+			<div class="om-header-actions">
+				<a href="/admin" class="btn-soft">← Admin Home</a>
+				<button
+					type="button"
+					class="btn-primary"
+					onclick={() => fetchOrders(pagination.page, pagination.pageSize, statusFilter)}
+					disabled={loading}
 				>
-					<option value="all">All statuses</option>
-					{#each STATUS_OPTIONS as opt}
-						<option value={opt}>{opt.replaceAll('_', ' ')}</option>
-					{/each}
-				</select>
-				<button type="submit" class="ghost-btn" disabled={loading}>Filter</button>
-			</form>
+					{loading ? 'Syncing…' : 'Refresh'}
+				</button>
+			</div>
 		</header>
 
-		{#if banner.text}
-			<div
-				class="banner"
-				class:banner-ok={banner.type === 'ok'}
-				class:banner-err={banner.type === 'err'}
+		<div class="kpi-row">
+			<div class="kpi-card">
+				<span>Total Orders</span>
+				<strong>{stats.totalOrders}</strong>
+			</div>
+			<div class="kpi-card">
+				<span>Open / Processing</span>
+				<strong>{stats.openOrders}</strong>
+			</div>
+			<div class="kpi-card">
+				<span>In Transit</span>
+				<strong>{stats.inTransit}</strong>
+			</div>
+			<div class="kpi-card kpi-accent">
+				<span>Paid Revenue</span>
+				<strong>{formatCurrency(stats.paidRevenue)}</strong>
+			</div>
+		</div>
+
+		<form class="filter-bar" onsubmit={handleFilterSubmit}>
+			<input
+				type="search"
+				class="input-control search-grow"
+				placeholder="Search order #, gateway ID, vendor, customer, email, or phone…"
+				bind:value={search}
+			/>
+			<select
+				class="input-control status-select"
+				aria-label="Filter by order status"
+				bind:value={statusFilter}
+				onchange={() => fetchOrders(1, pagination.pageSize, statusFilter)}
 			>
+				<option value="all">All statuses</option>
+				{#each STATUS_OPTIONS as opt}
+					<option value={opt}>{opt.replaceAll('_', ' ')}</option>
+				{/each}
+			</select>
+			<button type="submit" class="btn-soft" disabled={loading}>Filter</button>
+		</form>
+
+		{#if banner.text}
+			<div class="toast-banner" class:ok={banner.type === 'ok'} class:err={banner.type === 'err'}>
 				{banner.text}
 			</div>
 		{/if}
 
-		<div class="table-card">
-			<div class="table-wrap">
-				<table>
+		<div class="table-panel">
+			<div class="table-scroll">
+				<table class="orders-table">
 					<thead>
 						<tr>
 							<th>Order</th>
 							<th>Customer</th>
 							<th>Items</th>
-							<th>Vendor / Courier</th>
-							<th>Total</th>
+							<th>Vendors / Courier</th>
+							<th class="num">Total</th>
 							<th>Payment</th>
 							<th>Status</th>
-							<th class="right">Actions</th>
+							<th class="sticky-col right">Actions</th>
 						</tr>
 					</thead>
 					<tbody>
 						{#if orders.length === 0}
 							<tr>
-								<td colspan="8" class="empty-cell">No matching orders found.</td>
+								<td colspan="8" class="empty-state">No matching orders found.</td>
 							</tr>
 						{:else}
 							{#each orders as order (order.id)}
 								<tr>
 									<td>
-										<div class="order-num">{order.order_number || order.id}</div>
-										<div class="muted-sub">
+										<div class="strong-text">{order.order_number || order.id}</div>
+										<div class="sub-text">
 											{order.order_date || order.created_at
 												? new Date(order.order_date || order.created_at).toLocaleDateString('en-IN')
 												: '—'}
-											{#if order.external_order_id}
-												· ID: {order.external_order_id}
-											{/if}
 										</div>
 									</td>
 									<td>
-										<div class="customer-name">{order.customer_name || '—'}</div>
-										<div class="muted-sub">{order.customer_email || order.customer_phone || ''}</div>
+										<div class="strong-text">{order.customer_name || '—'}</div>
+										<div class="sub-text truncate">{order.customer_email || order.customer_phone || ''}</div>
 									</td>
 									<td>
 										{#if order.items?.length}
-											<div class="order-items">
+											<div class="items-stack">
 												{#each order.items.slice(0, 2) as item, i (item.sku || item.title || i)}
-													<div class="order-item-row">
+													<div class="item-mini">
 														{#if item.image_url}
-															<img src={item.image_url} alt={item.title} class="item-thumb" />
+															<img src={item.image_url} alt={item.title} class="thumb-sm" />
 														{/if}
-														<div class="min-w-0">
-															<div class="customer-name">{item.title} ×{item.quantity}</div>
-															{#if item.spec || item.sku}
-																<div class="muted-sub">
-																	{[item.spec, item.sku ? `SKU: ${item.sku}` : '']
-																		.filter(Boolean)
-																		.join(' · ')}
-																</div>
+														<div class="item-mini-copy">
+															<div class="item-title-clamp">{item.title} ×{item.quantity}</div>
+															{#if item.sku}
+																<div class="sub-text">{item.sku}</div>
 															{/if}
 														</div>
 													</div>
 												{/each}
 												{#if order.items.length > 2}
-													<div class="muted-sub">+{order.items.length - 2} more</div>
+													<div class="sub-text">+{order.items.length - 2} more</div>
 												{/if}
 											</div>
 										{:else}
-											<span class="muted-sub">{order.items_count || 1} item(s)</span>
+											<span class="sub-text">{order.items_count || 1} item(s)</span>
 										{/if}
 									</td>
 									<td>
-										<div class="customer-name">{order.vendor_name || '—'}</div>
-										<div class="muted-sub">
-											{order.shipping_agent ? formatAgentLabel(order.shipping_agent) : 'No agent'}
-											{#if order.tracking_number}
-												· {order.tracking_number}
-											{/if}
+										<div class="strong-text">{getRowVendorSummary(order)}</div>
+										<div class="sub-text">
+											{order.shipping_agent ? formatAgentLabel(order.shipping_agent) : 'No courier'}
+											{order.tracking_number ? ` · ${order.tracking_number}` : ''}
 										</div>
 									</td>
-									<td class="amount-cell">
+									<td class="num strong-text">
 										{formatCurrency(order.total_amount, order.currency)}
 									</td>
 									<td>
 										<span
-											class="badge"
-											class:paid={(order.payment_status || '').toLowerCase() === 'paid'}
+											class="pill"
+											class:pill-paid={(order.payment_status || '').toLowerCase() === 'paid'}
+											class:pill-refund={(order.payment_status || '').toLowerCase() === 'refunded'}
 										>
 											{order.payment_status || 'pending'}
 										</span>
 										{#if order.payment_provider}
-											<div class="muted-sub">{order.payment_provider}</div>
+											<div class="sub-text">{order.payment_provider}</div>
 										{/if}
 									</td>
 									<td>
 										<span
-											class="badge"
-											class:shipped={['shipped', 'delivered'].includes(
+											class="pill"
+											class:pill-ok={['shipped', 'delivered'].includes(
 												(order.status || '').toLowerCase()
 											)}
-											class:cancelled={['cancelled', 'refunded'].includes(
+											class:pill-refund={['cancelled', 'refunded'].includes(
 												(order.status || '').toLowerCase()
 											)}
 										>
 											{(order.status || 'pending').replaceAll('_', ' ')}
 										</span>
 									</td>
-									<td class="right actions-cell">
-										<button type="button" class="mini-btn" onclick={() => openDrawer(order)}>
-											Manage
-										</button>
-										<button
-											type="button"
-											class="mini-btn danger-mini"
-											disabled={deleting}
-											onclick={() => handleDeleteOrder(order)}
-										>
-											Delete
-										</button>
+									<td class="sticky-col right">
+										<div class="row-actions">
+											<button type="button" class="btn-mini" onclick={() => openDrawer(order)}>
+												Manage
+											</button>
+											<button
+												type="button"
+												class="btn-mini btn-mini-danger"
+												disabled={deleting}
+												onclick={() => handleDeleteOrder(order)}
+											>
+												Delete
+											</button>
+										</div>
 									</td>
 								</tr>
 							{/each}
@@ -555,13 +752,13 @@
 				</table>
 			</div>
 
-			<div class="pagination-bar">
-				<div class="pagination-meta">
+			<div class="pager">
+				<span class="sub-text">
 					Showing <strong>{rangeStart}–{rangeEnd}</strong> of <strong>{pagination.total}</strong>
-				</div>
-				<div class="pagination-controls">
+				</span>
+				<div class="pager-controls">
 					<select
-						class="size-select"
+						class="input-control pager-size"
 						aria-label="Rows per page"
 						value={pagination.pageSize}
 						onchange={(e) => fetchOrders(1, Number(e.currentTarget.value), statusFilter)}
@@ -572,18 +769,16 @@
 					</select>
 					<button
 						type="button"
-						class="ghost-btn"
+						class="btn-soft"
 						disabled={loading || pagination.page <= 1}
 						onclick={() => fetchOrders(pagination.page - 1, pagination.pageSize, statusFilter)}
 					>
 						← Prev
 					</button>
-					<span class="page-indicator">
-						Page {pagination.page} of {pagination.totalPages}
-					</span>
+					<span class="pager-label">Page {pagination.page} / {pagination.totalPages}</span>
 					<button
 						type="button"
-						class="ghost-btn"
+						class="btn-soft"
 						disabled={loading || pagination.page >= pagination.totalPages}
 						onclick={() => fetchOrders(pagination.page + 1, pagination.pageSize, statusFilter)}
 					>
@@ -596,291 +791,366 @@
 
 	{#if activeOrder}
 		<div
-			class="modal-backdrop"
+			class="drawer-backdrop"
 			role="dialog"
 			aria-modal="true"
 			aria-label="Manage order"
 			onclick={closeDrawer}
 		>
 			<form
-				class="modal-card"
+				class="drawer-panel"
 				onsubmit={handleSaveOrder}
 				onclick={(e) => {
 					e.stopPropagation();
-					vendorDropdownOpen = false;
+					closeAllVendorDropdowns();
 				}}
 			>
-				<div class="modal-head">
-					<div class="min-w-0">
-						<p class="eyebrow">Order Fulfillment</p>
-						<h2 class="modal-title">{activeOrder.order_number || activeOrder.id}</h2>
-						<p class="muted-sub">
-							{activeOrder.customer_name} · {activeOrder.customer_email || ''}
+				<div class="drawer-top">
+					<div>
+						<p class="om-kicker">Order Fulfillment</p>
+						<h2>{activeOrder.order_number || activeOrder.id}</h2>
+						<p class="sub-text">
+							{activeOrder.customer_name} · {activeOrder.customer_email || activeOrder.customer_phone || ''}
 						</p>
 					</div>
-					<button type="button" class="ghost-btn" onclick={closeDrawer}>Close</button>
+					<button type="button" class="btn-soft" onclick={closeDrawer}>Close</button>
 				</div>
 
-				<div class="modal-section">
-					<div class="section-head">
-						<span class="section-kicker">Order & Payment</span>
-					</div>
-
-					<div class="form-grid">
-						<label class="field">
-							<span>Order Status</span>
-							<select class="pill-input" bind:value={editForm.status}>
-								{#each STATUS_OPTIONS as opt}
-									<option value={opt}>{opt.replaceAll('_', ' ')}</option>
-								{/each}
-							</select>
-						</label>
-
-						<label class="field">
-							<span>Payment Status</span>
-							<select class="pill-input" bind:value={editForm.paymentStatus}>
-								{#each PAYMENT_OPTIONS as opt}
-									<option value={opt}>{opt}</option>
-								{/each}
-							</select>
-						</label>
-					</div>
+				<div class="drawer-tabs" role="tablist">
+					<button
+						type="button"
+						role="tab"
+						aria-selected={activeTab === 'overview'}
+						class="tab-btn"
+						class:active={activeTab === 'overview'}
+						onclick={() => (activeTab = 'overview')}
+					>
+						Overview & Payment
+					</button>
+					<button
+						type="button"
+						role="tab"
+						aria-selected={activeTab === 'vendors'}
+						class="tab-btn"
+						class:active={activeTab === 'vendors'}
+						onclick={() => (activeTab = 'vendors')}
+					>
+						Vendors ({itemVendorRows.length})
+					</button>
+					<button
+						type="button"
+						role="tab"
+						aria-selected={activeTab === 'dispatch'}
+						class="tab-btn"
+						class:active={activeTab === 'dispatch'}
+						onclick={() => (activeTab = 'dispatch')}
+					>
+						Dispatch & Notes
+					</button>
 				</div>
 
-				<div class="modal-section gateway-section">
-					<div class="section-head">
-						<span class="section-kicker">Gateway & Reconciliation</span>
-						<span class="vendor-chip">{activeOrder.payment_provider || 'manual'}</span>
-					</div>
-
-					<div class="gateway-grid">
-						<div class="gateway-cell">
-							<span class="gateway-label">Gateway Order</span>
-							<span class="gateway-mono">{activeOrder.gateway_order_id || '—'}</span>
-						</div>
-						<div class="gateway-cell">
-							<span class="gateway-label">Payment ID</span>
-							<span class="gateway-mono">{activeOrder.gateway_payment_id || '—'}</span>
-						</div>
-						<div class="gateway-cell">
-							<span class="gateway-label">Paid At</span>
-							<span class="gateway-val">
-								{activeOrder.paid_at
-									? new Date(activeOrder.paid_at).toLocaleString('en-IN')
-									: '—'}
-							</span>
-						</div>
-					</div>
-
-					{#if paymentNotice}
-						<div class="gateway-notice">{paymentNotice}</div>
-					{/if}
-
-					<div class="gateway-actions">
-						<button
-							type="button"
-							class="ghost-btn"
-							disabled={!activeOrder.gateway_order_id || syncingPayment || refundingPayment}
-							onclick={() => syncOrderPayment(activeOrder.id)}
-						>
-							{syncingPayment ? 'Syncing...' : 'Sync from Razorpay'}
-						</button>
-
-						{#if editForm.paymentStatus === 'paid' && activeOrder.gateway_payment_id}
-							<button
-								type="button"
-								class="danger-btn"
-								disabled={refundingPayment || syncingPayment}
-								onclick={() => refundOrderPayment(activeOrder.id)}
-							>
-								{refundingPayment ? 'Refunding...' : 'Refund Payment'}
-							</button>
-						{/if}
-					</div>
-				</div>
-
-				<div class="modal-section vendor-section">
-					<div class="section-head">
-						<span class="section-kicker">Vendor Details</span>
-						{#if selectedVendor}
-							<span class="vendor-chip">
-								{selectedVendor.mobile || selectedVendor.website || 'Linked'}
-							</span>
-						{/if}
-					</div>
-
-					<div class="field combo-wrap" onclick={(e) => e.stopPropagation()}>
-						<span>Vendor (Searchable)</span>
-						<div class="combo-row">
-							<input
-								class="pill-input"
-								type="text"
-								autocomplete="off"
-								placeholder="Search vendor name, mobile, or website..."
-								bind:value={vendorQuery}
-								onfocus={() => (vendorDropdownOpen = true)}
-								oninput={() => {
-									vendorDropdownOpen = true;
-									if (selectedVendor && vendorQuery !== selectedVendor.name) {
-										editForm.vendorId = '';
-									}
-								}}
-							/>
-							{#if editForm.vendorId || vendorQuery}
-								<button
-									type="button"
-									class="combo-clear"
-									aria-label="Clear vendor"
-									onclick={() => selectVendor(null)}
-								>
-									×
-								</button>
-							{/if}
-						</div>
-
-						{#if vendorDropdownOpen}
-							<div class="combo-menu" role="listbox">
-								<button
-									type="button"
-									class="combo-option combo-muted"
-									onclick={() => selectVendor(null)}
-								>
-									No vendor assigned
-								</button>
-								{#if filteredVendors.length === 0}
-									<div class="combo-empty">No matching vendors</div>
-								{:else}
-									{#each filteredVendors as vendor (vendor.id)}
-										<button
-											type="button"
-											class="combo-option"
-											class:selected={vendor.id === editForm.vendorId}
-											onclick={() => selectVendor(vendor)}
-										>
-											<span>{vendor.name}</span>
-											{#if vendor.mobile}
-												<span class="combo-meta">{vendor.mobile}</span>
-											{/if}
-										</button>
+				<div class="drawer-body">
+					{#if activeTab === 'overview'}
+						<div class="two-col">
+							<label class="field-group">
+								<span>Order Status</span>
+								<select class="input-control" bind:value={editForm.status}>
+									{#each STATUS_OPTIONS as opt}
+										<option value={opt}>{opt.replaceAll('_', ' ')}</option>
 									{/each}
+								</select>
+							</label>
+							<label class="field-group">
+								<span>Payment Status</span>
+								<select class="input-control" bind:value={editForm.paymentStatus}>
+									{#each PAYMENT_OPTIONS as opt}
+										<option value={opt}>{opt}</option>
+									{/each}
+								</select>
+							</label>
+						</div>
+
+						<div class="surface-box">
+							<div class="surface-head">
+								<strong>Gateway Reconciliation</strong>
+								<span class="pill">{activeOrder.payment_provider || 'manual'}</span>
+							</div>
+
+							<div class="kv-list">
+								<div class="kv-row">
+									<span>Order ID</span>
+									<div class="kv-right">
+										<code>{activeOrder.gateway_order_id || '—'}</code>
+										{#if activeOrder.gateway_order_id}
+											<button
+												type="button"
+												class="copy-btn"
+												onclick={() => copyText(activeOrder.gateway_order_id, 'gw_order')}
+											>
+												{copiedKey === 'gw_order' ? 'Copied' : 'Copy'}
+											</button>
+										{/if}
+									</div>
+								</div>
+								<div class="kv-row">
+									<span>Payment ID</span>
+									<div class="kv-right">
+										<code>{activeOrder.gateway_payment_id || '—'}</code>
+										{#if activeOrder.gateway_payment_id}
+											<button
+												type="button"
+												class="copy-btn"
+												onclick={() => copyText(activeOrder.gateway_payment_id, 'gw_pay')}
+											>
+												{copiedKey === 'gw_pay' ? 'Copied' : 'Copy'}
+											</button>
+										{/if}
+									</div>
+								</div>
+								<div class="kv-row">
+									<span>Paid At</span>
+									<span>
+										{activeOrder.paid_at
+											? new Date(activeOrder.paid_at).toLocaleString('en-IN')
+											: '—'}
+									</span>
+								</div>
+							</div>
+
+							{#if paymentNotice}
+								<div class="notice-strip">{paymentNotice}</div>
+							{/if}
+
+							<div class="btn-row">
+								<button
+									type="button"
+									class="btn-soft"
+									disabled={!activeOrder.gateway_order_id || syncingPayment || refundingPayment}
+									onclick={() => syncOrderPayment(activeOrder.id)}
+								>
+									{syncingPayment ? 'Syncing…' : 'Sync from Razorpay'}
+								</button>
+								{#if editForm.paymentStatus === 'paid' && activeOrder.gateway_payment_id}
+									<button
+										type="button"
+										class="btn-danger-soft"
+										disabled={refundingPayment || syncingPayment}
+										onclick={() => refundOrderPayment(activeOrder.id)}
+									>
+										{refundingPayment ? 'Refunding…' : 'Refund Payment'}
+									</button>
 								{/if}
 							</div>
-						{/if}
-					</div>
-
-					<div class="form-grid">
-						<label class="field">
-							<span>Order Date</span>
-							<input class="pill-input" type="date" bind:value={editForm.orderDate} />
-						</label>
-
-						<label class="field">
-							<span>Vendor Order ID</span>
-							<input
-								class="pill-input"
-								type="text"
-								placeholder="e.g. AMZ-408 / FK-9921"
-								bind:value={editForm.externalOrderId}
-							/>
-						</label>
-					</div>
-
-					<label class="field">
-						<span>Source URL</span>
-						<input
-							class="pill-input"
-							type="url"
-							placeholder="https://vendor-site.com/product/..."
-							bind:value={editForm.sourceUrl}
-						/>
-					</label>
-				</div>
-
-				<div class="modal-section">
-					<div class="section-head">
-						<span class="section-kicker">Ordered Items & Delivery</span>
-					</div>
-
-					{#if activeOrder.shipping_address}
-						<div class="muted-sub wrap-text">
-							<strong>Address:</strong> {activeOrder.shipping_address}
 						</div>
-					{/if}
 
-					{#if activeOrder.items?.length}
-						<div class="order-items">
-							{#each activeOrder.items as item, i (item.sku || item.title || i)}
-								<div class="order-item-row">
-									{#if item.image_url}
-										<img src={item.image_url} alt={item.title} class="item-thumb" />
-									{/if}
-									<div class="min-w-0">
-										<div class="customer-name">{item.title} ×{item.quantity}</div>
-										{#if item.spec || item.sku}
-											<div class="muted-sub">
-												{[item.spec, item.sku ? `SKU: ${item.sku}` : ''].filter(Boolean).join(' · ')}
+						<div class="surface-box">
+							<div class="surface-head">
+								<strong>Items & Delivery</strong>
+								<span class="sub-text">{formatCurrency(activeOrder.total_amount, activeOrder.currency)}</span>
+							</div>
+							{#if activeOrder.shipping_address}
+								<p class="address-line"><strong>Address:</strong> {activeOrder.shipping_address}</p>
+							{/if}
+							{#if activeOrder.items?.length}
+								<div class="summary-items">
+									{#each activeOrder.items as item, i (item.sku || item.title || i)}
+										<div class="summary-item">
+											{#if item.image_url}
+												<img src={item.image_url} alt={item.title} class="thumb-md" />
+											{/if}
+											<div>
+												<div class="strong-text">{item.title} ×{item.quantity}</div>
+												<div class="sub-text">
+													{[item.spec, item.sku ? `SKU: ${item.sku}` : ''].filter(Boolean).join(' · ')}
+												</div>
+											</div>
+										</div>
+									{/each}
+								</div>
+							{/if}
+						</div>
+					{:else if activeTab === 'vendors'}
+						<div class="two-col">
+							<label class="field-group">
+								<span>Order Date</span>
+								<input class="input-control" type="date" bind:value={editForm.orderDate} />
+							</label>
+							<label class="field-group">
+								<span>Primary Vendor Order ID</span>
+								<input
+									class="input-control"
+									type="text"
+									placeholder="e.g. AMZ-408 / FK-9921"
+									bind:value={editForm.externalOrderId}
+								/>
+							</label>
+						</div>
+
+						<div class="vendor-cards">
+							{#each itemVendorRows as row, idx (row.key)}
+								{@const rowVendor = vendors.find((v) => String(v.id) === String(row.vendorId)) ?? null}
+								{@const rowFiltered = getFilteredVendors(row.vendorQuery)}
+								<div class="vendor-card">
+									<div class="vendor-card-top">
+										<div class="summary-item">
+											{#if row.imageUrl}
+												<img src={row.imageUrl} alt={row.itemTitle} class="thumb-sm" />
+											{/if}
+											<div>
+												<div class="strong-text">{row.itemTitle}</div>
+												{#if row.itemMeta}
+													<div class="sub-text">{row.itemMeta}</div>
+												{/if}
+											</div>
+										</div>
+										{#if rowVendor?.mobile}
+											<span class="pill">{rowVendor.mobile}</span>
+										{/if}
+									</div>
+
+									<div class="field-group combo-box" onclick={(e) => e.stopPropagation()}>
+										<span>Vendor</span>
+										<div class="combo-input-wrap">
+											<input
+												class="input-control"
+												type="text"
+												autocomplete="off"
+												placeholder="Search vendor…"
+												value={row.vendorQuery}
+												onfocus={() => {
+													itemVendorRows = itemVendorRows.map((r, i) => ({
+														...r,
+														dropdownOpen: i === idx
+													}));
+												}}
+												oninput={(e) => {
+													const val = e.currentTarget.value;
+													itemVendorRows = itemVendorRows.map((r, i) => {
+														if (i !== idx) return { ...r, dropdownOpen: false };
+														const matchedObj = vendors.find(
+															(v) => String(v.id) === String(r.vendorId)
+														);
+														return {
+															...r,
+															vendorQuery: val,
+															vendorId: matchedObj && val === matchedObj.name ? r.vendorId : '',
+															dropdownOpen: true
+														};
+													});
+												}}
+											/>
+											{#if row.vendorId || row.vendorQuery}
+												<button
+													type="button"
+													class="combo-x"
+													aria-label="Clear vendor"
+													onclick={() => selectRowVendor(idx, null)}
+												>
+													×
+												</button>
+											{/if}
+										</div>
+
+										{#if row.dropdownOpen}
+											<div class="combo-popover" role="listbox">
+												<button
+													type="button"
+													class="combo-item muted"
+													onclick={() => selectRowVendor(idx, null)}
+												>
+													No vendor assigned
+												</button>
+												{#if rowFiltered.length === 0}
+													<div class="combo-empty">No matching vendors</div>
+												{:else}
+													{#each rowFiltered as vendor (vendor.id)}
+														<button
+															type="button"
+															class="combo-item"
+															class:selected={String(vendor.id) === String(row.vendorId)}
+															onclick={() => selectRowVendor(idx, vendor)}
+														>
+															<span>{vendor.name}</span>
+															{#if vendor.mobile}
+																<span class="sub-text">{vendor.mobile}</span>
+															{/if}
+														</button>
+													{/each}
+												{/if}
 											</div>
 										{/if}
+									</div>
+
+									<div class="two-col">
+										<label class="field-group">
+											<span>Vendor Order ID</span>
+											<input
+												class="input-control"
+												type="text"
+												placeholder="e.g. AMZ-408"
+												bind:value={row.externalOrderId}
+											/>
+										</label>
+										<label class="field-group">
+											<span>Source URL</span>
+											<input
+												class="input-control"
+												type="url"
+												placeholder="https://…"
+												bind:value={row.sourceUrl}
+											/>
+										</label>
 									</div>
 								</div>
 							{/each}
 						</div>
 					{:else}
-						<div class="muted-sub">No structured items found in notes.</div>
+						<div class="two-col">
+							<label class="field-group">
+								<span>Shipping Agent</span>
+								<select class="input-control" bind:value={editForm.shippingAgent}>
+									<option value="">Select courier</option>
+									{#each SHIPPING_AGENTS as agent}
+										<option value={agent.value}>{agent.label}</option>
+									{/each}
+								</select>
+							</label>
+							<label class="field-group">
+								<span>Tracking Number / AWB</span>
+								<input
+									class="input-control"
+									type="text"
+									placeholder="AWB / tracking code"
+									bind:value={editForm.trackingNumber}
+								/>
+							</label>
+						</div>
+
+						<label class="field-group">
+							<span>Internal / Print Notes</span>
+							<textarea
+								class="input-control notes-box"
+								rows="5"
+								placeholder="Frame size, video link status, WhatsApp confirmation…"
+								bind:value={editForm.notes}
+							></textarea>
+						</label>
 					{/if}
 				</div>
 
-				<div class="modal-section">
-					<div class="section-head">
-						<span class="section-kicker">Dispatch & Notes</span>
-					</div>
-
-					<div class="form-grid">
-						<label class="field">
-							<span>Shipping Agent</span>
-							<select class="pill-input" bind:value={editForm.shippingAgent}>
-								<option value="">Select shipping agent</option>
-								{#each SHIPPING_AGENTS as agent}
-									<option value={agent.value}>{agent.label}</option>
-								{/each}
-							</select>
-						</label>
-
-						<label class="field">
-							<span>Tracking Number / AWB</span>
-							<input
-								class="pill-input"
-								type="text"
-								placeholder="e.g. AWB / tracking code"
-								bind:value={editForm.trackingNumber}
-							/>
-						</label>
-					</div>
-
-					<label class="field">
-						<span>Internal / Print Notes</span>
-						<textarea
-							class="pill-input notes-area"
-							rows="3"
-							placeholder="Frame size, video link status, WhatsApp confirmation..."
-							bind:value={editForm.notes}
-						></textarea>
-					</label>
-				</div>
-
-				<div class="panel-actions modal-footer">
+				<div class="drawer-footer">
 					<button
 						type="button"
-						class="danger-btn"
+						class="btn-danger-soft"
 						disabled={saving || deleting}
 						onclick={() => handleDeleteOrder(activeOrder)}
 					>
-						{deleting ? 'Deleting...' : 'Delete Order'}
+						{deleting ? 'Deleting…' : 'Delete'}
 					</button>
-					<div class="footer-right">
-						<button type="button" class="ghost-btn" onclick={closeDrawer}>Cancel</button>
-						<button type="submit" class="cta-btn" disabled={saving || deleting}>
-							{saving ? 'Saving...' : 'Save Order →'}
+					<div class="drawer-footer-right">
+						<button type="button" class="btn-soft" onclick={closeDrawer}>Cancel</button>
+						<button type="submit" class="btn-primary" disabled={saving || deleting}>
+							{saving ? 'Saving…' : 'Save Order'}
 						</button>
 					</div>
 				</div>
@@ -890,610 +1160,573 @@
 </section>
 
 <style>
-	.orders-page {
-		min-height: calc(100vh - 64px);
-		width: 100%;
-		min-width: 0;
-		padding: 20px 14px 84px;
-		background:
-			radial-gradient(circle at 18% 8%, rgba(247, 206, 202, 0.72), transparent 45%),
-			radial-gradient(circle at 88% 92%, rgba(244, 214, 208, 0.6), transparent 45%),
-			#f7f3ee;
-		box-sizing: border-box;
+	.om-page {
+		min-height: 100vh;
+		padding: 24px 16px 48px;
+		background: #faf7f4;
+		color: #1c1e1b;
 	}
 
-	.orders-shell {
-		width: 100%;
-		max-width: 1120px;
-		min-width: 0;
+	.om-shell {
+		max-width: 1280px;
 		margin: 0 auto;
 		display: flex;
 		flex-direction: column;
 		gap: 16px;
 	}
 
-	.hero-card,
-	.table-card {
-		width: 100%;
-		min-width: 0;
-		background: #ffffff;
-		border-radius: 28px;
-		border: 1px solid rgba(28, 30, 27, 0.08);
-		box-shadow: 0 20px 44px -26px rgba(28, 30, 27, 0.22);
-		overflow: hidden;
-		box-sizing: border-box;
-	}
-
-	.hero-card {
-		padding: 20px;
-		background: linear-gradient(180deg, #fce8e5 0%, #fff7f5 65%, #ffffff 100%);
-	}
-
-	.hero-top {
+	.om-header {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 14px;
-	}
-
-	.hero-copy,
-	.min-w-0 {
-		min-width: 0;
-	}
-
-	.eyebrow {
-		margin: 0;
-		font-size: 10px;
-		font-weight: 700;
-		letter-spacing: 0.18em;
-		text-transform: uppercase;
-		color: #c82514;
-	}
-
-	h1 {
-		margin: 4px 0 0;
-		font-family: Georgia, 'Times New Roman', serif;
-		font-size: 28px;
-		line-height: 1.15;
-		color: #1c1e1b;
-	}
-
-	.accent {
-		color: #e12611;
-	}
-
-	.subtitle {
-		margin: 6px 0 0;
-		font-size: 13px;
-		color: #4b4d48;
-	}
-
-	.hero-actions,
-	.panel-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
 		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
 	}
 
-	.stats-grid {
-		margin-top: 16px;
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-		gap: 10px;
-	}
-
-	.stat-pill {
-		background: #ffffff;
-		border: 1px solid rgba(28, 30, 27, 0.09);
-		border-radius: 18px;
-		padding: 12px 14px;
-		display: flex;
-		flex-direction: column;
-		gap: 3px;
-	}
-
-	.stat-pill.accent-stat {
-		background: #fff5f3;
-		border-color: rgba(225, 38, 17, 0.22);
-	}
-
-	.stat-label {
+	.om-kicker {
+		margin: 0 0 2px;
 		font-size: 11px;
 		font-weight: 700;
-		text-transform: uppercase;
 		letter-spacing: 0.08em;
-		color: #5c5e58;
+		text-transform: uppercase;
+		color: #9e3b24;
 	}
 
-	.stat-value {
-		font-size: 18px;
-		color: #1c1e1b;
-	}
-
-	.toolbar {
-		margin-top: 14px;
-		display: flex;
-		flex-wrap: wrap;
-		gap: 10px;
-		align-items: center;
-	}
-
-	.search-input,
-	.pill-input,
-	.filter-select {
-		width: 100%;
-		min-width: 0;
-		box-sizing: border-box;
-		padding: 11px 14px;
-		border-radius: 15px;
-		border: 1px solid rgba(28, 30, 27, 0.14);
-		background: #ffffff;
-		font-size: 13.5px;
-		color: #1c1e1b;
-		outline: none;
-		transition: border-color 0.15s ease, box-shadow 0.15s ease;
-	}
-
-	.search-input:focus,
-	.pill-input:focus,
-	.filter-select:focus {
-		border-color: #e12611;
-		box-shadow: 0 0 0 3px rgba(225, 38, 17, 0.12);
-	}
-
-	.search-input {
-		flex: 1 1 240px;
-		width: auto;
-	}
-
-	.filter-select {
-		width: auto;
-		text-transform: capitalize;
-		font-weight: 600;
-	}
-
-	.notes-area {
-		resize: vertical;
-		min-height: 76px;
-		font-family: inherit;
-	}
-
-	.cta-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		padding: 11px 18px;
-		border: 0;
-		border-radius: 999px;
-		background: linear-gradient(90deg, #ef2b12 0%, #c81b09 100%);
-		color: #ffffff;
-		font-size: 13px;
+	.om-header h1,
+	.drawer-top h2 {
+		margin: 0;
+		font-size: 24px;
+		line-height: 1.2;
 		font-weight: 700;
-		cursor: pointer;
-		white-space: nowrap;
-		box-shadow: 0 10px 20px -8px rgba(225, 38, 17, 0.55);
 	}
 
-	.ghost-btn {
-		display: inline-flex;
+	.om-header-actions,
+	.btn-row,
+	.row-actions,
+	.pager-controls,
+	.drawer-footer-right {
+		display: flex;
 		align-items: center;
-		justify-content: center;
-		padding: 10px 14px;
-		border-radius: 999px;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+
+	.kpi-row {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+		gap: 12px;
+	}
+
+	.kpi-card {
+		background: #ffffff;
+		border: 1px solid rgba(28, 30, 27, 0.09);
+		border-radius: 14px;
+		padding: 14px 16px;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+
+	.kpi-card span {
+		font-size: 12px;
+		color: #676a64;
+	}
+
+	.kpi-card strong {
+		font-size: 22px;
+	}
+
+	.kpi-accent {
+		border-color: rgba(185, 45, 21, 0.25);
+		background: #fff9f7;
+	}
+
+	.filter-bar {
+		display: flex;
+		gap: 10px;
+		flex-wrap: wrap;
+		background: #ffffff;
+		padding: 10px;
+		border-radius: 14px;
+		border: 1px solid rgba(28, 30, 27, 0.09);
+	}
+
+	.search-grow {
+		flex: 1 1 260px;
+	}
+
+	.status-select {
+		min-width: 150px;
+	}
+
+	.input-control {
+		height: 38px;
+		padding: 0 12px;
+		border-radius: 10px;
 		border: 1px solid rgba(28, 30, 27, 0.16);
 		background: #ffffff;
 		color: #1c1e1b;
-		font-size: 12.5px;
-		font-weight: 600;
-		text-decoration: none;
-		cursor: pointer;
-		white-space: nowrap;
+		font-size: 13px;
+		width: 100%;
+		box-sizing: border-box;
 	}
 
-	.danger-btn {
+	.notes-box {
+		height: auto;
+		padding: 10px 12px;
+		resize: vertical;
+	}
+
+	.btn-primary,
+	.btn-soft,
+	.btn-danger-soft,
+	.btn-mini {
+		border-radius: 10px;
+		font-size: 13px;
+		font-weight: 600;
+		cursor: pointer;
+		text-decoration: none;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
+		border: 1px solid transparent;
+	}
+
+	.btn-primary {
+		height: 38px;
+		padding: 0 16px;
+		background: #c92d14;
+		color: #ffffff;
+	}
+
+	.btn-soft {
+		height: 38px;
+		padding: 0 14px;
+		background: #f3efe9;
+		color: #1c1e1b;
+		border-color: rgba(28, 30, 27, 0.12);
+	}
+
+	.btn-danger-soft {
+		height: 36px;
+		padding: 0 14px;
+		background: #fff1f0;
+		color: #b42318;
+		border-color: rgba(180, 35, 24, 0.25);
+	}
+
+	.btn-mini {
+		height: 30px;
+		padding: 0 10px;
+		font-size: 12px;
+		background: #f3efe9;
+		color: #1c1e1b;
+	}
+
+	.btn-mini-danger {
+		background: #fff1f0;
+		color: #b42318;
+	}
+
+	.toast-banner {
 		padding: 10px 14px;
-		border-radius: 999px;
-		border: 1px solid rgba(185, 28, 28, 0.3);
-		background: #fef2f2;
-		color: #b91c1c;
-		font-size: 12.5px;
-		font-weight: 700;
-		cursor: pointer;
-		white-space: nowrap;
-	}
-
-	.banner {
-		padding: 12px 16px;
-		border-radius: 16px;
+		border-radius: 12px;
 		font-size: 13px;
-		font-weight: 600;
+		font-weight: 500;
 	}
 
-	.banner-ok {
-		background: #ecfdf5;
-		color: #065f46;
-		border: 1px solid rgba(5, 150, 105, 0.25);
+	.toast-banner.ok {
+		background: #ecfdf3;
+		color: #067647;
+		border: 1px solid #abefc6;
 	}
 
-	.banner-err {
-		background: #fef2f2;
-		color: #b91c1c;
-		border: 1px solid rgba(220, 38, 38, 0.25);
+	.toast-banner.err {
+		background: #fef3f2;
+		color: #b42318;
+		border: 1px solid #fecdca;
 	}
 
-	.table-wrap {
-		width: 100%;
+	.table-panel {
+		background: #ffffff;
+		border: 1px solid rgba(28, 30, 27, 0.09);
+		border-radius: 16px;
+		overflow: hidden;
+	}
+
+	.table-scroll {
 		overflow-x: auto;
 	}
 
-	table {
+	.orders-table {
 		width: 100%;
-		min-width: 840px;
 		border-collapse: collapse;
-		font-size: 13.5px;
+		font-size: 13px;
 	}
 
-	th,
-	td {
-		padding: 13px 16px;
-		text-align: left;
+	.orders-table th,
+	.orders-table td {
+		padding: 12px 14px;
 		border-bottom: 1px solid rgba(28, 30, 27, 0.07);
-		color: #1c1e1b;
-		vertical-align: middle;
+		vertical-align: top;
+		text-align: left;
 	}
 
-	th {
+	.orders-table th {
 		font-size: 11px;
 		text-transform: uppercase;
-		letter-spacing: 0.1em;
-		color: #5c5e58;
-		background: #faf8f6;
+		letter-spacing: 0.06em;
+		color: #676a64;
+		background: #fcfbfa;
 		white-space: nowrap;
 	}
 
+	.sticky-col {
+		position: sticky;
+		right: 0;
+		background: #ffffff;
+		box-shadow: -8px 0 12px -10px rgba(28, 30, 27, 0.14);
+	}
+
+	.orders-table th.sticky-col {
+		background: #fcfbfa;
+	}
+
+	.num,
 	.right {
 		text-align: right;
 	}
 
-	.actions-cell {
-		display: flex;
-		justify-content: flex-end;
-		gap: 6px;
+	.strong-text {
+		font-weight: 600;
 	}
 
-	.order-num,
-	.customer-name,
-	.amount-cell {
-		font-weight: 700;
-	}
-
-	.muted-sub {
+	.sub-text {
 		font-size: 12px;
-		color: #5c5e58;
-		white-space: nowrap;
+		color: #676a64;
 	}
 
-	.wrap-text {
-		white-space: normal;
-	}
-
-	.order-items {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-
-	.order-item-row {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
-
-	.item-thumb {
-		width: 36px;
-		height: 36px;
-		border-radius: 8px;
-		object-fit: cover;
-		flex-shrink: 0;
-		border: 1px solid rgba(28, 30, 27, 0.08);
-	}
-
-	.empty-cell {
-		text-align: center;
-		padding: 28px 16px;
-		color: #5c5e58;
-	}
-
-	.badge {
-		display: inline-block;
-		padding: 4px 10px;
-		border-radius: 999px;
-		font-size: 11.5px;
-		font-weight: 700;
-		text-transform: capitalize;
-		background: #f3f1ee;
-		color: #5c5e58;
-		white-space: nowrap;
-	}
-
-	.badge.paid,
-	.badge.shipped {
-		background: #ecfdf5;
-		color: #065f46;
-	}
-
-	.badge.cancelled {
-		background: #fce8e5;
-		color: #c82514;
-	}
-
-	.mini-btn {
-		padding: 6px 12px;
-		border-radius: 999px;
-		border: 1px solid rgba(28, 30, 27, 0.16);
-		background: #ffffff;
-		color: #1c1e1b;
-		font-size: 12px;
-		font-weight: 600;
-		cursor: pointer;
-	}
-
-	.danger-mini {
-		color: #b91c1c;
-		border-color: rgba(185, 28, 28, 0.28);
-		background: #fff5f5;
-	}
-
-	.pagination-bar {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-		padding: 14px 18px;
-		background: #faf8f6;
-		border-top: 1px solid rgba(28, 30, 27, 0.08);
-	}
-
-	.pagination-meta,
-	.page-indicator {
-		font-size: 12.5px;
-		color: #5c5e58;
-	}
-
-	.page-indicator {
-		font-weight: 700;
-		color: #1c1e1b;
-	}
-
-	.pagination-controls {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px;
-	}
-
-	.size-select {
-		padding: 9px 12px;
-		border-radius: 999px;
-		border: 1px solid rgba(28, 30, 27, 0.16);
-		background: #ffffff;
-		font-size: 12.5px;
-		font-weight: 600;
-	}
-
-	.modal-backdrop {
-		position: fixed;
-		inset: 0;
-		background: rgba(28, 30, 27, 0.5);
-		backdrop-filter: blur(4px);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		padding: 16px;
-		z-index: 60;
-	}
-
-	.modal-card {
-		width: 100%;
-		max-width: 620px;
-		max-height: 90dvh;
-		overflow-y: auto;
-		background: #ffffff;
-		border-radius: 28px;
-		padding: 22px;
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-		box-shadow: 0 28px 64px rgba(28, 30, 27, 0.34);
-		box-sizing: border-box;
-	}
-
-	.modal-head {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 12px;
-		padding-bottom: 10px;
-		border-bottom: 1px solid rgba(28, 30, 27, 0.08);
-	}
-
-	.modal-title {
-		margin: 4px 0 0;
-		font-family: Georgia, 'Times New Roman', serif;
-		font-size: 20px;
-		color: #1c1e1b;
-	}
-
-	.modal-section {
-		background: #faf8f6;
-		border: 1px solid rgba(28, 30, 27, 0.08);
-		border-radius: 20px;
-		padding: 14px;
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-	}
-
-	.vendor-section {
-		background: linear-gradient(180deg, #fff5f3 0%, #fcf9f7 100%);
-		border-color: rgba(225, 38, 17, 0.18);
-	}
-
-	.section-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-	}
-
-	.section-kicker {
-		font-size: 10.5px;
-		font-weight: 700;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
-		color: #5c5e58;
-	}
-
-	.vendor-section .section-kicker {
-		color: #c82514;
-	}
-
-	.vendor-chip {
-		font-size: 11px;
-		font-weight: 600;
-		padding: 3px 10px;
-		border-radius: 999px;
-		background: #ffffff;
-		border: 1px solid rgba(225, 38, 17, 0.22);
-		color: #1c1e1b;
-		max-width: 240px;
+	.truncate {
+		max-width: 190px;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
-	.form-grid {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+	.items-stack,
+	.summary-items,
+	.vendor-cards {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.item-mini,
+	.summary-item {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.item-mini-copy {
+		min-width: 0;
+		max-width: 240px;
+	}
+
+	.item-title-clamp {
+		font-weight: 600;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+	}
+
+	.thumb-sm {
+		width: 34px;
+		height: 34px;
+		border-radius: 8px;
+		object-fit: cover;
+		flex-shrink: 0;
+	}
+
+	.thumb-md {
+		width: 44px;
+		height: 44px;
+		border-radius: 10px;
+		object-fit: cover;
+		flex-shrink: 0;
+	}
+
+	.pill {
+		display: inline-flex;
+		align-items: center;
+		padding: 3px 9px;
+		border-radius: 999px;
+		font-size: 11px;
+		font-weight: 600;
+		text-transform: capitalize;
+		background: #f3efe9;
+		color: #363834;
+	}
+
+	.pill-paid,
+	.pill-ok {
+		background: #ecfdf3;
+		color: #067647;
+	}
+
+	.pill-refund {
+		background: #fef3f2;
+		color: #b42318;
+	}
+
+	.empty-state {
+		text-align: center;
+		padding: 32px;
+		color: #676a64;
+	}
+
+	.pager {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 12px 16px;
+		background: #fcfbfa;
+	}
+
+	.pager-size {
+		width: auto;
+		height: 34px;
+	}
+
+	.pager-label {
+		font-size: 12px;
+		color: #676a64;
+	}
+
+	/* Slide-over drawer */
+	.drawer-backdrop {
+		position: fixed;
+		inset: 0;
+		background: rgba(20, 21, 19, 0.42);
+		display: flex;
+		justify-content: flex-end;
+		z-index: 60;
+	}
+
+	.drawer-panel {
+		width: min(600px, 100vw);
+		height: 100%;
+		background: #ffffff;
+		display: flex;
+		flex-direction: column;
+		box-shadow: -16px 0 40px rgba(0, 0, 0, 0.16);
+	}
+
+	.drawer-top {
+		padding: 18px 20px;
+		border-bottom: 1px solid rgba(28, 30, 27, 0.08);
+		display: flex;
+		justify-content: space-between;
+		align-items: flex-start;
 		gap: 12px;
 	}
 
-	@media (max-width: 600px) {
-		.form-grid {
-			grid-template-columns: 1fr;
-		}
+	.drawer-tabs {
+		display: flex;
+		gap: 6px;
+		padding: 10px 20px;
+		border-bottom: 1px solid rgba(28, 30, 27, 0.08);
+		background: #fcfbfa;
 	}
 
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: 5px;
-		min-width: 0;
+	.tab-btn {
+		padding: 7px 12px;
+		border-radius: 999px;
+		border: 1px solid transparent;
+		background: transparent;
 		font-size: 12px;
 		font-weight: 600;
-		color: #1c1e1b;
-	}
-
-	.combo-wrap {
-		position: relative;
-	}
-
-	.combo-row {
-		position: relative;
-		display: flex;
-		align-items: center;
-		width: 100%;
-	}
-
-	.combo-row .pill-input {
-		padding-right: 36px;
-	}
-
-	.combo-clear {
-		position: absolute;
-		right: 10px;
-		width: 24px;
-		height: 24px;
-		border: 0;
-		border-radius: 999px;
-		background: rgba(28, 30, 27, 0.08);
-		font-size: 16px;
-		line-height: 1;
-		color: #1c1e1b;
+		color: #676a64;
 		cursor: pointer;
 	}
 
-	.combo-menu {
-		position: absolute;
-		top: calc(100% + 6px);
-		left: 0;
-		right: 0;
-		max-height: 220px;
-		overflow-y: auto;
-		background: #ffffff;
-		border: 1px solid rgba(28, 30, 27, 0.14);
-		border-radius: 16px;
-		box-shadow: 0 16px 34px rgba(28, 30, 27, 0.18);
-		z-index: 70;
-		padding: 6px;
+	.tab-btn.active {
+		background: #1c1e1b;
+		color: #ffffff;
 	}
 
-	.combo-option {
-		width: 100%;
+	.drawer-body {
+		flex: 1;
+		overflow-y: auto;
+		padding: 18px 20px;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+
+	.two-col {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+		gap: 12px;
+	}
+
+	.field-group {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+		font-size: 12px;
+		font-weight: 600;
+		color: #363834;
+	}
+
+	.surface-box,
+	.vendor-card {
+		border: 1px solid rgba(28, 30, 27, 0.1);
+		border-radius: 14px;
+		padding: 14px;
+		background: #fcfbfa;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+
+	.surface-head,
+	.vendor-card-top {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 10px;
-		padding: 9px 12px;
-		border: 0;
-		border-radius: 12px;
-		background: transparent;
-		text-align: left;
-		font-size: 13px;
-		color: #1c1e1b;
-		cursor: pointer;
 	}
 
-	.combo-option:hover,
-	.combo-option.selected {
-		background: #fce8e5;
-		color: #9f1b0d;
-		font-weight: 600;
+	.kv-list {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		font-size: 12px;
 	}
 
-	.combo-muted {
-		color: #5c5e58;
-		font-style: italic;
+	.kv-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
 	}
 
-	.combo-meta {
-		font-size: 11.5px;
-		color: #5c5e58;
+	.kv-row > span:first-child {
+		color: #676a64;
+	}
+
+	.kv-right {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+	}
+
+	.kv-right code {
+		font-size: 12px;
+		background: #f3efe9;
+		padding: 2px 7px;
+		border-radius: 6px;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
-	.combo-empty {
-		padding: 12px;
-		font-size: 12.5px;
-		color: #5c5e58;
-		text-align: center;
+	.copy-btn {
+		border: 1px solid rgba(28, 30, 27, 0.14);
+		background: #ffffff;
+		border-radius: 6px;
+		font-size: 11px;
+		padding: 2px 7px;
+		cursor: pointer;
 	}
 
-	.modal-footer {
-		justify-content: space-between;
-		padding-top: 4px;
+	.notice-strip {
+		font-size: 12px;
+		padding: 8px 10px;
+		border-radius: 8px;
+		background: #eef4ff;
+		color: #1d4ed8;
 	}
 
-	.footer-right {
+	.address-line {
+		margin: 0;
+		font-size: 12px;
+		color: #4b4e49;
+	}
+
+	.combo-box {
+		position: relative;
+	}
+
+	.combo-input-wrap {
+		position: relative;
 		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
 		align-items: center;
+	}
+
+	.combo-x {
+		position: absolute;
+		right: 8px;
+		border: none;
+		background: transparent;
+		font-size: 16px;
+		line-height: 1;
+		cursor: pointer;
+		color: #676a64;
+	}
+
+	.combo-popover {
+		position: absolute;
+		top: calc(100% + 4px);
+		left: 0;
+		right: 0;
+		z-index: 20;
+		background: #ffffff;
+		border: 1px solid rgba(28, 30, 27, 0.16);
+		border-radius: 10px;
+		box-shadow: 0 12px 24px rgba(0, 0, 0, 0.12);
+		max-height: 200px;
+		overflow-y: auto;
+	}
+
+	.combo-item {
+		width: 100%;
+		border: none;
+		background: transparent;
+		padding: 9px 12px;
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		font-size: 13px;
+		cursor: pointer;
+		text-align: left;
+	}
+
+	.combo-item:hover,
+	.combo-item.selected {
+		background: #f5f1ec;
+	}
+
+	.combo-item.muted,
+	.combo-empty {
+		color: #676a64;
+		font-size: 12px;
+		padding: 9px 12px;
+	}
+
+	.drawer-footer {
+		padding: 14px 20px;
+		border-top: 1px solid rgba(28, 30, 27, 0.08);
+		background: #ffffff;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
 	}
 </style>
