@@ -8,6 +8,15 @@ function hashPassword(password) {
 	return `${salt}:${derived}`;
 }
 
+function isStrongEnoughPassword(password) {
+	return (
+		typeof password === 'string' &&
+		password.length >= 8 &&
+		/[A-Za-z]/.test(password) &&
+		/\d/.test(password)
+	);
+}
+
 function isAdmin(locals) {
 	return Boolean(locals?.isAdmin || locals?.adminUser);
 }
@@ -16,6 +25,11 @@ function toIso(value) {
 	if (!value) return null;
 	const d = new Date(value);
 	return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+function sanitizeSessionIds(raw) {
+	if (!Array.isArray(raw)) return [];
+	return [...new Set(raw.map((v) => String(v ?? '').trim()).filter(Boolean))];
 }
 
 export async function GET({ params, locals }) {
@@ -56,6 +70,7 @@ export async function GET({ params, locals }) {
 			user: {
 				...user,
 				is_active: Boolean(user.is_active),
+				active_sessions: Number(user.active_sessions ?? 0),
 				created_at: toIso(user.created_at),
 				updated_at: toIso(user.updated_at)
 			}
@@ -95,10 +110,11 @@ export async function PATCH({ params, request, locals }) {
 		Object.prototype.hasOwnProperty.call(body, 'is_active');
 	const password = typeof body.password === 'string' ? body.password : '';
 	const revokeSessions = Boolean(body.revokeSessions ?? body.revoke_sessions);
+	const revokeSessionIds = sanitizeSessionIds(body.revokeSessionIds ?? body.revoke_session_ids);
 
-	if (password && password.length < 8) {
+	if (password && !isStrongEnoughPassword(password)) {
 		return json(
-			{ ok: false, message: 'Password must be at least 8 characters.' },
+			{ ok: false, message: 'Password must be 8+ characters with letters and a number.' },
 			{ status: 400 }
 		);
 	}
@@ -157,13 +173,17 @@ export async function PATCH({ params, request, locals }) {
 					RETURNING id, full_name, email, phone, is_active, created_at, updated_at
 				`;
 
-		if (!isActive || revokeSessions || nextPasswordHash) {
-			if (!isActive || revokeSessions) {
-				await sql`DELETE FROM sessions WHERE user_id = ${id}`;
-			}
-			if (nextPasswordHash) {
-				await sql`DELETE FROM password_reset_tokens WHERE user_id = ${id}`.catch(() => {});
-			}
+		if (!isActive || revokeSessions) {
+			await sql`DELETE FROM sessions WHERE user_id = ${id}`;
+		} else if (revokeSessionIds.length > 0) {
+			await sql`
+				DELETE FROM sessions
+				WHERE user_id = ${id} AND id::text = ANY(${revokeSessionIds})
+			`;
+		}
+
+		if (nextPasswordHash) {
+			await sql`DELETE FROM password_reset_tokens WHERE user_id = ${id}`.catch(() => {});
 		}
 
 		const sessionRows = await sql`
@@ -179,7 +199,7 @@ export async function PATCH({ params, request, locals }) {
 			user: {
 				...updated,
 				is_active: Boolean(updated.is_active),
-				active_sessions: sessionRows?.[0]?.active_sessions ?? 0,
+				active_sessions: Number(sessionRows?.[0]?.active_sessions ?? 0),
 				created_at: toIso(updated.created_at),
 				updated_at: toIso(updated.updated_at)
 			}
