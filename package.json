@@ -47,6 +47,7 @@
 	"dependencies": {
 		"@neondatabase/serverless": "^1.2.2",
 		"@tailwindcss/vite": "^4.1.13",
+		"nodemailer": "^11.4.1",
 		"papaparse": "^5.5.3",
 		"tailwindcss": "^4.1.13"
 	}
