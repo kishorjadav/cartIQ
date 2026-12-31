@@ -1,6 +1,6 @@
 <script>
 	import { onMount, tick } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { goto, preloadCode, preloadData } from '$app/navigation';
 	import { page } from '$app/state';
 
 	let {
@@ -26,6 +26,20 @@
 	let jelloTimer;
 	let jelloRaf = 0;
 
+	let mobileNavEl = $state(null);
+	let mobileBorderEl = $state(null);
+	let mobileBorderX = $state(0);
+	let mobileBorderWidth = $state(76);
+	let mobileBorderReady = $state(false);
+	let mobileMeasureRaf = 0;
+
+	let desktopNavEl = $state(null);
+	let desktopBorderEl = $state(null);
+	let desktopBorderX = $state(0);
+	let desktopBorderWidth = $state(108);
+	let desktopBorderReady = $state(false);
+	let desktopMeasureRaf = 0;
+
 	let categoryStripEl = $state(null);
 	let sliderCircleEl = $state(null);
 	let canScrollLeft = $state(false);
@@ -33,8 +47,10 @@
 	let failedImages = $state({});
 
 	let optimisticCategory = $state(null);
+	const prefetchedRoutes = new Set();
 
 	let path = $derived(page.url.pathname);
+	let searchParams = $derived(page.url.searchParams);
 	let isHome = $derived(path === '/' || path === '/home');
 
 	const resolvedCartCount = $derived(
@@ -64,13 +80,12 @@
 		allCategories.filter((c) => c.parent_id == null || c.parent_id === '')
 	);
 
-	// Index 0 is "For You"; 1..N are mainCategories
 	let stripItems = $derived([
 		{ id: 'all', name: 'For You', isAll: true },
 		...mainCategories.map((c) => ({ ...c, id: String(c.id), isAll: false }))
 	]);
 
-	let urlCategory = $derived(page.url.searchParams.get('category') || 'all');
+	let urlCategory = $derived(searchParams.get('category') || 'all');
 	let effectiveCategory = $derived(optimisticCategory ?? urlCategory);
 
 	let activeMainId = $derived.by(() => {
@@ -92,6 +107,13 @@
 
 	const showCategoryStrip = $derived(isHome && mainCategories.length > 0);
 	const mobileStripCollapsed = $derived(isMobile && scrolled && !categoriesExpanded);
+
+	function prefetchRoute(href) {
+		if (!href || prefetchedRoutes.has(href)) return;
+		prefetchedRoutes.add(href);
+		preloadCode(href).catch(() => {});
+		preloadData(href).catch(() => {});
+	}
 
 	function playJello(delayMs = 0) {
 		const el = sliderCircleEl;
@@ -177,26 +199,150 @@
 		}
 	}
 
-	onMount(() => {
+	function syncNotchFor(navEl, borderEl, minW, maxW, scaleFactor, snap = false) {
+		if (!navEl || !borderEl) return null;
+		const activeEl = navEl.querySelector('[data-nav-item].is-active');
+		if (!activeEl) return { ready: false, width: minW, x: 0 };
+		const navRect = navEl.getBoundingClientRect();
+		const itemRect = activeEl.getBoundingClientRect();
+		if (navRect.width <= 0 || itemRect.width <= 0) return null;
+
+		const width = Math.max(minW, Math.min(maxW, Math.round(itemRect.width * scaleFactor)));
+		const itemCenter = itemRect.left + itemRect.width / 2 - navRect.left;
+		const left = Math.round(itemCenter - width / 2);
+
+		if (snap) {
+			borderEl.style.setProperty('--notch-time-out', '0ms');
+			requestAnimationFrame(() => {
+				borderEl?.style.removeProperty('--notch-time-out');
+			});
+		}
+		return { ready: true, width, x: left };
+	}
+
+	function syncMobileBorder(snap = false) {
+		const res = syncNotchFor(mobileNavEl, mobileBorderEl, 60, 96, 1.08, snap);
+		if (!res) return;
+		mobileBorderReady = res.ready;
+		mobileBorderWidth = res.width;
+		mobileBorderX = res.x;
+	}
+
+	function syncDesktopBorder(snap = false) {
+		const res = syncNotchFor(desktopNavEl, desktopBorderEl, 84, 140, 1.15, snap);
+		if (!res) return;
+		const navWidth = desktopNavEl?.clientWidth ?? 0;
+		const pad = 18;
+		const clampedX =
+			navWidth > res.width + pad * 2
+				? Math.max(pad, Math.min(navWidth - res.width - pad, res.x))
+				: res.x;
+		desktopBorderReady = res.ready;
+		desktopBorderWidth = res.width;
+		desktopBorderX = clampedX;
+	}
+
+	function syncCartCount() {
 		storedCartCount = readCartCount();
-		const syncCart = () => {
-			storedCartCount = readCartCount();
-		};
-		window.addEventListener('storage', syncCart);
-		window.addEventListener('tol:cart-updated', syncCart);
-		window.addEventListener('pageshow', syncCart);
+	}
+
+	onMount(() => {
+		syncCartCount();
+		const warmTimer = setTimeout(() => {
+			for (const item of navItems) prefetchRoute(item.href);
+			if (typeof onCartClick !== 'function') prefetchRoute('/cart');
+		}, 250);
+
+		window.addEventListener('storage', syncCartCount);
+		window.addEventListener('tol:cart-updated', syncCartCount);
+		window.addEventListener('pageshow', syncCartCount);
 		return () => {
+			clearTimeout(warmTimer);
+			clearTimeout(navTimer);
 			clearTimeout(jelloTimer);
 			cancelAnimationFrame(jelloRaf);
-			window.removeEventListener('storage', syncCart);
-			window.removeEventListener('tol:cart-updated', syncCart);
-			window.removeEventListener('pageshow', syncCart);
+			cancelAnimationFrame(mobileMeasureRaf);
+			cancelAnimationFrame(desktopMeasureRaf);
+			window.removeEventListener('storage', syncCartCount);
+			window.removeEventListener('tol:cart-updated', syncCartCount);
+			window.removeEventListener('pageshow', syncCartCount);
 		};
 	});
 
+	const navItems = [
+		{ id: 'home', label: 'Home', href: '/home', match: (p) => p === '/' || p === '/home' },
+		{
+			id: 'category',
+			label: 'Category',
+			href: '/categories',
+			match: (p) => p === '/categories' || p.startsWith('/categories/')
+		},
+		{
+			id: 'blogs',
+			label: 'Blogs',
+			href: '/blogs',
+			match: (p) => p === '/blogs' || p.startsWith('/blogs/')
+		},
+		{
+			id: 'account',
+			label: 'Account',
+			href: '/account',
+			match: (p) => p === '/account' || p.startsWith('/account/')
+		}
+	];
+
+	const primaryNavItems = $derived(navItems.slice(0, 3));
+	const accountItem = $derived(navItems[3]);
+
+	const redirectTarget = $derived.by(() => {
+		const raw = searchParams.get('redirectTo') || searchParams.get('redirect') || '';
+		try {
+			return decodeURIComponent(raw);
+		} catch {
+			return raw;
+		}
+	});
+
+	const isLoginForAccount = $derived(
+		path === '/login' && (redirectTarget === '/account' || redirectTarget.startsWith('/account/'))
+	);
+	const isLoginForCart = $derived(
+		path === '/login' && (redirectTarget === '/cart' || redirectTarget.startsWith('/cart/'))
+	);
+
+	const accountActive = $derived(accountItem.match(path) || isLoginForAccount);
+	const cartActive = $derived(path === '/cart' || path.startsWith('/cart/') || isLoginForCart);
+
 	$effect(() => {
 		path;
-		storedCartCount = readCartCount();
+		redirectTarget;
+		accountActive;
+		cartActive;
+		cancelAnimationFrame(mobileMeasureRaf);
+		cancelAnimationFrame(desktopMeasureRaf);
+		if (isMobile) {
+			mobileMeasureRaf = requestAnimationFrame(() => syncMobileBorder(false));
+		} else {
+			desktopMeasureRaf = requestAnimationFrame(() => syncDesktopBorder(false));
+		}
+	});
+
+	$effect(() => {
+		if (!mobileNavEl || !isMobile) return;
+		const onResize = () => syncMobileBorder(true);
+		const ro = new ResizeObserver(onResize);
+		ro.observe(mobileNavEl);
+		requestAnimationFrame(() => syncMobileBorder(true));
+		return () => ro.disconnect();
+	});
+
+	$effect(() => {
+		if (!desktopNavEl || isMobile) return;
+		const onResize = () => syncDesktopBorder(true);
+		const ro = new ResizeObserver(onResize);
+		ro.observe(desktopNavEl);
+		requestAnimationFrame(() => syncDesktopBorder(true));
+		return () => ro.disconnect();
 	});
 
 	$effect(() => {
@@ -217,7 +363,7 @@
 			syncCategoryScrollArrows();
 			timer = setTimeout(() => {
 				if (!cancelled) syncCategoryScrollArrows();
-			}, 660);
+			}, 400);
 		});
 		return () => {
 			cancelled = true;
@@ -226,7 +372,7 @@
 	});
 
 	$effect(() => {
-		const urlQ = page.url.searchParams.get('q') ?? '';
+		const urlQ = searchParams.get('q') ?? '';
 		const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
 		const isFocused = activeEl === mobileInputEl || activeEl === desktopInputEl;
 
@@ -247,8 +393,10 @@
 			if (!mq.matches) {
 				categoriesExpanded = false;
 				mobileSearchOpen = false;
+				requestAnimationFrame(() => syncDesktopBorder(true));
 			} else {
 				desktopSearchOpen = false;
+				requestAnimationFrame(() => syncMobileBorder(true));
 			}
 		};
 		syncViewport();
@@ -283,32 +431,6 @@
 			window.removeEventListener('resize', syncCategoryScrollArrows);
 		};
 	});
-
-	const navItems = [
-		{ id: 'home', label: 'Home', href: '/home', match: (p) => p === '/' || p === '/home' },
-		{
-			id: 'category',
-			label: 'Category',
-			href: '/categories',
-			match: (p) => p === '/categories' || p.startsWith('/categories/')
-		},
-		{
-			id: 'blogs',
-			label: 'Blogs',
-			href: '/blogs',
-			match: (p) => p === '/blogs' || p.startsWith('/blogs/')
-		},
-		{
-			id: 'account',
-			label: 'Account',
-			href: '/account',
-			match: (p) => p === '/account' || p.startsWith('/account/')
-		}
-	];
-
-	const primaryNavItems = $derived(navItems.slice(0, 3));
-	const accountItem = $derived(navItems[3]);
-	const accountActive = $derived(accountItem.match(path));
 
 	function navigateFilters(next = {}, immediate = false) {
 		clearTimeout(navTimer);
@@ -345,7 +467,7 @@
 			return;
 		}
 		optimisticCategory = nextId;
-		playJello(280);
+		playJello(180);
 		tick().then(() => keepActiveInView());
 		navigateFilters({ category: nextId }, true);
 	}
@@ -395,6 +517,11 @@
 		navigateFilters({ q: searchText }, true);
 	}
 
+	function prefetchCart() {
+		if (typeof onCartClick === 'function') return;
+		prefetchRoute('/cart');
+	}
+
 	function handleCartPress() {
 		if (typeof onCartClick === 'function') {
 			onCartClick();
@@ -406,10 +533,10 @@
 
 <header
 	bind:clientHeight={headerHeight}
-	class="fixed inset-x-0 top-0 z-50 w-full transition-colors duration-200 {scrolled ||
+	class="fixed inset-x-0 top-0 z-50 w-full transition-colors duration-150 {scrolled ||
 	isHome
-		? 'border-b border-[#1E251A]/[0.08] bg-[#FAF5EE]/95 shadow-[0_6px_28px_-18px_rgba(30,37,26,0.35)] backdrop-blur-xl'
-		: 'bg-[#FAF5EE]/85 backdrop-blur-md'}"
+		? 'border-b border-[#1E251A]/[0.08] bg-[#FAF5EE]/96 shadow-[0_6px_24px_-18px_rgba(30,37,26,0.32)] md:border-b-0 md:shadow-none'
+		: 'bg-[#FAF5EE]/92'}"
 >
 	<!-- Top Bar -->
 	<div
@@ -418,6 +545,8 @@
 		<!-- Brand Wordmark -->
 		<a
 			href="/"
+			data-sveltekit-preload-data="hover"
+			onpointerdown={() => prefetchRoute('/')}
 			class="flex shrink-0 flex-col justify-self-start text-[#1E251A] no-underline transition-opacity duration-150 hover:opacity-80"
 		>
 			<span class="text-[17.5px] leading-none font-semibold tracking-[-0.03em] md:text-[21px]">
@@ -428,60 +557,113 @@
 			</span>
 		</a>
 
-		<!-- Desktop Pill Nav -->
+		<!-- Desktop Floating Notch Nav (curved wave underneath active tab) -->
 		<nav
+			bind:this={desktopNavEl}
 			aria-label="Primary"
-			class="hidden h-10 shrink-0 items-center justify-center gap-0.5 rounded-full border border-[#1E251A]/[0.06] bg-[#FFFFFF]/95 p-1 text-[12px] font-medium text-[#1E251A] shadow-[0_6px_24px_-8px_rgba(30,37,26,0.12)] backdrop-blur-md md:flex md:justify-self-center"
+			data-theme={variant === 'dark' ? 'dark' : 'light'}
+			class="loft-desktop-menu hidden md:flex md:justify-self-center"
 		>
 			{#each primaryNavItems as item (item.href)}
 				{@const active = item.match(path)}
 				<a
 					href={item.href}
+					data-nav-item
+					data-sveltekit-preload-data="hover"
+					onpointerdown={() => prefetchRoute(item.href)}
 					aria-current={active ? 'page' : undefined}
-					class="inline-flex h-8 items-center rounded-full px-3.5 no-underline transition-colors duration-150 {active
-						? 'bg-[linear-gradient(90deg,#2E3B29_0%,#4E5C46_100%)] font-semibold text-[#FAF5EE] shadow-[0_6px_16px_-6px_rgba(46,59,41,0.5)]'
-						: 'text-[#4E5C46] hover:bg-[#FAF5EE] hover:text-[#1E251A]'}"
+					class="loft-desktop-item {active ? 'is-active' : ''}"
 				>
-					{item.label}
+					<span class="loft-desktop-icon-wrap">
+						{#if item.id === 'home'}
+							<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.8'} stroke-linecap="round" stroke-linejoin="round">
+								<path d="M3 10.5 12 3l9 7.5" />
+								<path d="M5.5 9.5V20h13V9.5" />
+							</svg>
+						{:else if item.id === 'category'}
+							<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.8'} stroke-linecap="round" stroke-linejoin="round">
+								<rect x="3" y="3" width="7" height="7" rx="1.5" />
+								<rect x="14" y="3" width="7" height="7" rx="1.5" />
+								<rect x="3" y="14" width="7" height="7" rx="1.5" />
+								<rect x="14" y="14" width="7" height="7" rx="1.5" />
+							</svg>
+						{:else}
+							<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.8'} stroke-linecap="round" stroke-linejoin="round">
+								<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+								<path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+							</svg>
+						{/if}
+					</span>
+					<span>{item.label}</span>
 				</a>
 			{/each}
 
 			<button
 				type="button"
+				onpointerenter={prefetchCart}
+				onpointerdown={prefetchCart}
+				onfocus={prefetchCart}
 				onclick={handleCartPress}
+				data-nav-item
 				aria-label="Cart"
-				class="relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 transition-colors duration-150 {path ===
-				'/cart'
-					? 'bg-[linear-gradient(90deg,#2E3B29_0%,#4E5C46_100%)] font-semibold text-[#FAF5EE] shadow-[0_6px_16px_-6px_rgba(46,59,41,0.5)]'
-					: 'text-[#4E5C46] hover:bg-[#FAF5EE] hover:text-[#1E251A]'}"
+				aria-current={cartActive ? 'page' : undefined}
+				class="loft-desktop-item {cartActive ? 'is-active' : ''}"
 			>
-				<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-					<circle cx="8" cy="21" r="1" />
-					<circle cx="19" cy="21" r="1" />
-					<path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
-				</svg>
+				<span class="loft-desktop-icon-wrap relative">
+					<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={cartActive ? '2.35' : '1.8'} stroke-linecap="round" stroke-linejoin="round">
+						<circle cx="8" cy="21" r="1" />
+						<circle cx="19" cy="21" r="1" />
+						<path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
+					</svg>
+					{#if resolvedCartCount > 0}
+						<span class="absolute -top-1 -right-1.5 rounded-full bg-[#D3A25D] px-1 text-[8px] leading-tight font-bold text-[#1E251A] tabular-nums">
+							{resolvedCartCount}
+						</span>
+					{/if}
+				</span>
 				<span>Cart</span>
-				{#if resolvedCartCount > 0}
-					<span class="rounded-full bg-[#D3A25D] px-1.5 py-0.5 text-[9px] leading-none font-bold text-[#1E251A] tabular-nums">
-						{resolvedCartCount}
-					</span>
-				{/if}
 			</button>
 
 			<a
 				href={accountItem.href}
+				data-nav-item
+				data-sveltekit-preload-data="hover"
+				onpointerdown={() => prefetchRoute(accountItem.href)}
 				aria-current={accountActive ? 'page' : undefined}
-				class="inline-flex h-8 items-center rounded-full px-3.5 no-underline transition-colors duration-150 {accountActive
-					? 'bg-[linear-gradient(90deg,#2E3B29_0%,#4E5C46_100%)] font-semibold text-[#FAF5EE] shadow-[0_6px_16px_-6px_rgba(46,59,41,0.5)]'
-					: 'text-[#4E5C46] hover:bg-[#FAF5EE] hover:text-[#1E251A]'}"
+				class="loft-desktop-item {accountActive ? 'is-active' : ''}"
 			>
-				{accountItem.label}
+				<span class="loft-desktop-icon-wrap">
+					<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={accountActive ? '2.35' : '1.8'} stroke-linecap="round" stroke-linejoin="round">
+						<path d="M20 21a8 8 0 0 0-16 0" />
+						<circle cx="12" cy="8" r="4" />
+					</svg>
+				</span>
+				<span>{accountItem.label}</span>
 			</a>
+
+			<div
+				bind:this={desktopBorderEl}
+				aria-hidden="true"
+				class="loft-desktop-border {desktopBorderReady ? 'is-ready' : 'is-hidden'}"
+				style="width: {desktopBorderWidth}px; transform: translate3d({desktopBorderX}px, 0, 0);"
+			>
+				<svg
+					viewBox="0 0 200 32"
+					preserveAspectRatio="none"
+					shape-rendering="geometricPrecision"
+					class="block h-full w-full"
+				>
+					<path
+						d="M0,-2 L200,-2 L200,2 C176,2 162,6 146,16 C130,26 116,32 100,32 C84,32 70,26 54,16 C38,6 24,2 0,2 Z"
+						fill="var(--loft-menu-bg)"
+					/>
+				</svg>
+			</div>
 		</nav>
 
 		<!-- Mobile Search -->
 		<div
-			class="relative flex h-9 shrink-0 items-center justify-end transition-[width] duration-250 ease-out md:hidden {mobileSearchOpen
+			class="relative flex h-9 shrink-0 items-center justify-end transition-[width] duration-200 ease-out md:hidden {mobileSearchOpen
 				? 'w-[56%]'
 				: 'w-9'}"
 		>
@@ -503,7 +685,7 @@
 			<form
 				onsubmit={submitSearch}
 				role="search"
-				class="absolute inset-y-0 right-0 flex items-center gap-1.5 overflow-hidden rounded-full border border-[#1E251A]/[0.08] bg-[#FFFFFF] pr-1.5 pl-3 text-[#1E251A] shadow-[0_4px_16px_rgba(30,37,26,0.08)] transition-[width,opacity] duration-250 ease-out focus-within:border-[#2E3B29] focus-within:ring-2 focus-within:ring-[#2E3B29]/15 {mobileSearchOpen
+				class="absolute inset-y-0 right-0 flex items-center gap-1.5 overflow-hidden rounded-full border border-[#1E251A]/[0.08] bg-[#FFFFFF] pr-1.5 pl-3 text-[#1E251A] shadow-[0_4px_16px_rgba(30,37,26,0.08)] transition-[width,opacity] duration-200 ease-out focus-within:border-[#2E3B29] focus-within:ring-2 focus-within:ring-[#2E3B29]/15 {mobileSearchOpen
 					? 'pointer-events-auto w-full opacity-100'
 					: 'pointer-events-none w-9 opacity-0'}"
 			>
@@ -560,7 +742,7 @@
 			<form
 				onsubmit={submitSearch}
 				role="search"
-				class="absolute right-0 flex h-10 items-center gap-2 overflow-hidden rounded-full border border-[#1E251A]/[0.08] bg-[#FFFFFF] pr-2 pl-3.5 text-[#1E251A] shadow-[0_4px_16px_rgba(30,37,26,0.08)] transition-[width,opacity] duration-250 ease-out focus-within:border-[#2E3B29] focus-within:ring-2 focus-within:ring-[#2E3B29]/15 {desktopSearchOpen
+				class="absolute right-0 flex h-10 items-center gap-2 overflow-hidden rounded-full border border-[#1E251A]/[0.08] bg-[#FFFFFF] pr-2 pl-3.5 text-[#1E251A] shadow-[0_4px_16px_rgba(30,37,26,0.08)] transition-[width,opacity] duration-200 ease-out focus-within:border-[#2E3B29] focus-within:ring-2 focus-within:ring-[#2E3B29]/15 {desktopSearchOpen
 					? 'pointer-events-auto w-1/2 min-w-56 opacity-100'
 					: 'pointer-events-none w-10 min-w-0 opacity-0'}"
 			>
@@ -598,13 +780,13 @@
 		</div>
 	</div>
 
-	<!-- Category Strip: Smooth Scroll Collapse on Mobile + Symmetric Gutter + Halo -->
+	<!-- Category Strip -->
 	{#if showCategoryStrip}
 		<div
 			class="loft-cat-collapse {mobileStripCollapsed ? 'is-collapsed' : ''}"
 			aria-hidden={mobileStripCollapsed}
 		>
-			<div class="loft-cat-collapse-inner relative border-t border-[#1E251A]/[0.07] bg-[#FAF5EE]/96">
+			<div class="loft-cat-collapse-inner relative border-t border-[#1E251A]/[0.07] bg-[#FAF5EE]/96 md:border-t-0">
 				<div
 					aria-hidden="true"
 					class="pointer-events-none absolute inset-y-0 left-0 z-10 w-7 bg-gradient-to-r from-[#FAF5EE] via-[#FAF5EE]/80 to-transparent transition-opacity duration-150 md:w-12 {canScrollLeft
@@ -781,100 +963,108 @@
 	<div style="height: {headerHeight}px" aria-hidden="true"></div>
 {/if}
 
-<nav
-	aria-label="Mobile navigation"
-	class="fixed inset-x-0 bottom-0 z-50 flex w-full items-center justify-around border-t px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] backdrop-blur-xl transition-colors duration-150 md:hidden {variant === 'dark'
-		? 'border-[#FAF5EE]/10 bg-[#1E251A]/94 text-[#FAF5EE]'
-		: 'border-[#1E251A]/[0.07] bg-[#FFFFFF]/94 text-[#1E251A] shadow-[0_-6px_24px_rgba(30,37,26,0.06)]'}"
->
-	{#each primaryNavItems as item (item.href)}
-		{@const active = item.match(path)}
-		<a
-			href={item.href}
-			aria-current={active ? 'page' : undefined}
-			class="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-2 py-1 text-center no-underline transition-colors duration-150 {active
-				? variant === 'dark'
-					? 'text-[#D3A25D]'
-					: 'text-[#2E3B29]'
-				: variant === 'dark'
-					? 'text-[#FAF5EE]/55 hover:text-[#FAF5EE]/85'
-					: 'text-[#4E5C46]/70 hover:text-[#1E251A]'}"
-		>
-			{#if item.id === 'home'}
-				<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
-					<path d="M3 10.5 12 3l9 7.5" />
-					<path d="M5.5 9.5V20h13V9.5" />
-				</svg>
-			{:else if item.id === 'category'}
-				<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
-					<rect x="3" y="3" width="7" height="7" rx="1.5" />
-					<rect x="14" y="3" width="7" height="7" rx="1.5" />
-					<rect x="3" y="14" width="7" height="7" rx="1.5" />
-					<rect x="14" y="14" width="7" height="7" rx="1.5" />
-				</svg>
-			{:else}
-				<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
-					<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-					<path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-				</svg>
-			{/if}
-
-			<span class="truncate text-[10px] leading-none {active ? 'font-semibold' : 'font-medium'}">
-				{item.label}
-			</span>
-		</a>
-	{/each}
-
-	<button
-		type="button"
-		onclick={handleCartPress}
-		aria-label="Cart"
-		class="relative flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 px-2 py-1 text-center transition-colors duration-150 {path ===
-		'/cart'
-			? variant === 'dark'
-				? 'text-[#D3A25D]'
-				: 'text-[#2E3B29]'
-			: variant === 'dark'
-				? 'text-[#FAF5EE]/55 hover:text-[#FAF5EE]/85'
-				: 'text-[#4E5C46]/70 hover:text-[#1E251A]'}"
+<!-- Floating Curved-Notch Mobile Bottom Nav (hidden on desktop >= 768px) -->
+<div class="loft-floating-nav md:hidden" data-theme={variant === 'dark' ? 'dark' : 'light'}>
+	<nav
+		bind:this={mobileNavEl}
+		aria-label="Mobile navigation"
+		class="loft-floating-menu"
 	>
-		<span class="relative inline-flex">
-			<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={path === '/cart' ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
-				<circle cx="8" cy="21" r="1" />
-				<circle cx="19" cy="21" r="1" />
-				<path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
-			</svg>
-			{#if resolvedCartCount > 0}
-				<span class="absolute -top-1.5 -right-2.5 rounded-full bg-[#D3A25D] px-1 text-[8px] leading-tight font-bold text-[#1E251A] tabular-nums">
-					{resolvedCartCount}
+		{#each primaryNavItems as item (item.href)}
+			{@const active = item.match(path)}
+			<a
+				href={item.href}
+				data-nav-item
+				data-sveltekit-preload-data="hover"
+				onpointerdown={() => prefetchRoute(item.href)}
+				aria-current={active ? 'page' : undefined}
+				class="loft-floating-item {active ? 'is-active' : ''}"
+			>
+				<span class="loft-floating-icon-wrap">
+					{#if item.id === 'home'}
+						<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.8'} stroke-linecap="round" stroke-linejoin="round">
+							<path d="M3 10.5 12 3l9 7.5" />
+							<path d="M5.5 9.5V20h13V9.5" />
+						</svg>
+					{:else if item.id === 'category'}
+						<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.8'} stroke-linecap="round" stroke-linejoin="round">
+							<rect x="3" y="3" width="7" height="7" rx="1.5" />
+							<rect x="14" y="3" width="7" height="7" rx="1.5" />
+							<rect x="3" y="14" width="7" height="7" rx="1.5" />
+							<rect x="14" y="14" width="7" height="7" rx="1.5" />
+						</svg>
+					{:else}
+						<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={active ? '2.35' : '1.8'} stroke-linecap="round" stroke-linejoin="round">
+							<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+							<path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+						</svg>
+					{/if}
 				</span>
-			{/if}
-		</span>
-		<span class="truncate text-[10px] leading-none {path === '/cart' ? 'font-semibold' : 'font-medium'}">
-			Cart
-		</span>
-	</button>
+				<span class="loft-floating-label">{item.label}</span>
+			</a>
+		{/each}
 
-	<a
-		href={accountItem.href}
-		aria-current={accountActive ? 'page' : undefined}
-		class="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-2 py-1 text-center no-underline transition-colors duration-150 {accountActive
-			? variant === 'dark'
-				? 'text-[#D3A25D]'
-				: 'text-[#2E3B29]'
-			: variant === 'dark'
-				? 'text-[#FAF5EE]/55 hover:text-[#FAF5EE]/85'
-				: 'text-[#4E5C46]/70 hover:text-[#1E251A]'}"
-	>
-		<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={accountActive ? '2.35' : '1.7'} stroke-linecap="round" stroke-linejoin="round">
-			<path d="M20 21a8 8 0 0 0-16 0" />
-			<circle cx="12" cy="8" r="4" />
-		</svg>
-		<span class="truncate text-[10px] leading-none {accountActive ? 'font-semibold' : 'font-medium'}">
-			{accountItem.label}
-		</span>
-	</a>
-</nav>
+		<button
+			type="button"
+			onpointerdown={prefetchCart}
+			onclick={handleCartPress}
+			data-nav-item
+			aria-label="Cart"
+			aria-current={cartActive ? 'page' : undefined}
+			class="loft-floating-item {cartActive ? 'is-active' : ''}"
+		>
+			<span class="loft-floating-icon-wrap relative">
+				<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={cartActive ? '2.35' : '1.8'} stroke-linecap="round" stroke-linejoin="round">
+					<circle cx="8" cy="21" r="1" />
+					<circle cx="19" cy="21" r="1" />
+					<path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
+				</svg>
+				{#if resolvedCartCount > 0}
+					<span class="absolute -top-0.5 -right-1 rounded-full bg-[#D3A25D] px-1 text-[8px] leading-tight font-bold text-[#1E251A] tabular-nums">
+						{resolvedCartCount}
+					</span>
+				{/if}
+			</span>
+			<span class="loft-floating-label">Cart</span>
+		</button>
+
+		<a
+			href={accountItem.href}
+			data-nav-item
+			data-sveltekit-preload-data="hover"
+			onpointerdown={() => prefetchRoute(accountItem.href)}
+			aria-current={accountActive ? 'page' : undefined}
+			class="loft-floating-item {accountActive ? 'is-active' : ''}"
+		>
+			<span class="loft-floating-icon-wrap">
+				<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={accountActive ? '2.35' : '1.8'} stroke-linecap="round" stroke-linejoin="round">
+					<path d="M20 21a8 8 0 0 0-16 0" />
+					<circle cx="12" cy="8" r="4" />
+				</svg>
+			</span>
+			<span class="loft-floating-label">{accountItem.label}</span>
+		</a>
+
+		<div
+			bind:this={mobileBorderEl}
+			aria-hidden="true"
+			class="loft-floating-border {mobileBorderReady ? 'is-ready' : 'is-hidden'}"
+			style="width: {mobileBorderWidth}px; transform: translate3d({mobileBorderX}px, 0, 0);"
+		>
+			<svg
+				viewBox="0 0 200 28"
+				preserveAspectRatio="none"
+				shape-rendering="geometricPrecision"
+				class="block h-full w-full"
+			>
+				<path
+					d="M0,28 C28,28 46,24 66,13 C82,4 91,0 100,0 C109,0 118,4 134,13 C154,24 172,28 200,28 Z"
+					fill="var(--loft-menu-bg)"
+				/>
+			</svg>
+		</div>
+	</nav>
+</div>
 
 <style>
 	.no-scrollbar::-webkit-scrollbar {
@@ -885,24 +1075,263 @@
 		scrollbar-width: none;
 	}
 
-	/* Slower, eased vertical collapse on mobile without blocking horizontal scrolling */
+	/* Desktop Floating Notch Nav */
+	.loft-desktop-menu {
+		--loft-menu-bg: #1e251a;
+		--loft-item-active-bg: #faf5ee;
+		--loft-item-active-fg: #1e251a;
+		--loft-item-fg: rgba(250, 245, 238, 0.78);
+		--loft-duration: 0.46s;
+		--loft-ease: cubic-bezier(0.22, 1, 0.36, 1);
+		position: relative;
+		align-items: center;
+		gap: 0.25rem;
+		height: 2.75rem;
+		padding: 0.25rem 0.45rem;
+		border-radius: 9999px;
+		background-color: var(--loft-menu-bg);
+		box-shadow: none;
+		filter: none;
+	}
+
+	.loft-desktop-menu[data-theme='dark'] {
+		--loft-menu-bg: #1d1d27;
+	}
+
+	.loft-desktop-item {
+		position: relative;
+		z-index: 2;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		height: 2.25rem;
+		padding: 0 0.85rem;
+		border-radius: 9999px;
+		color: var(--loft-item-fg);
+		font-size: 12px;
+		font-weight: 500;
+		text-decoration: none;
+		white-space: nowrap;
+		cursor: pointer;
+		transition: color 0.24s var(--loft-ease);
+	}
+
+	.loft-desktop-item:hover {
+		color: #faf5ee;
+	}
+
+	.loft-desktop-icon-wrap {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.65rem;
+		height: 1.65rem;
+		border-radius: 9999px;
+		transition:
+			transform 0.42s var(--loft-ease) 0.04s,
+			background-color 0.35s var(--loft-ease),
+			box-shadow 0.35s var(--loft-ease);
+	}
+
+	.loft-desktop-icon-wrap::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border-radius: 9999px;
+		background-color: var(--loft-item-active-bg);
+		transform: scale(0);
+		transition: transform 0.38s var(--loft-ease) 0.04s;
+	}
+
+	.loft-desktop-item.is-active {
+		color: #faf5ee;
+		font-weight: 600;
+	}
+
+	.loft-desktop-item.is-active .loft-desktop-icon-wrap {
+		color: var(--loft-item-active-fg);
+		transform: translate3d(0, -0.15rem, 0);
+		box-shadow: 0 4px 10px -3px rgba(0, 0, 0, 0.35);
+	}
+
+	.loft-desktop-item.is-active .loft-desktop-icon-wrap::before {
+		transform: scale(1);
+	}
+
+	.loft-desktop-border {
+		position: absolute;
+		left: 0;
+		top: calc(100% - 2px);
+		height: 0.78rem;
+		background: transparent;
+		pointer-events: none;
+		z-index: 20;
+		will-change: transform;
+		transition:
+			transform var(--notch-time-out, var(--loft-duration)) var(--loft-ease),
+			width 0.14s ease-out,
+			opacity 0.2s ease;
+	}
+
+	.loft-desktop-border.is-hidden {
+		opacity: 0;
+	}
+
+	/* Floating curved-notch mobile bottom nav */
+	.loft-floating-nav {
+		--loft-menu-bg: #1e251a;
+		--loft-item-active-bg: #faf5ee;
+		--loft-item-active-fg: #1e251a;
+		--loft-item-fg: rgba(250, 245, 238, 0.75);
+		--loft-duration: 0.46s;
+		--loft-ease: cubic-bezier(0.22, 1, 0.36, 1);
+		position: fixed;
+		inset-x: 0;
+		bottom: 0;
+		z-index: 50;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		padding: 0.65rem 0.625rem max(0.55rem, env(safe-area-inset-bottom));
+		pointer-events: none;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	@media (min-width: 768px) {
+		.loft-floating-nav {
+			display: none;
+		}
+	}
+
+	.loft-floating-nav[data-theme='dark'] {
+		--loft-menu-bg: #1d1d27;
+	}
+
+	.loft-floating-menu {
+		position: relative;
+		pointer-events: auto;
+		display: flex;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 0.125rem;
+		width: 100%;
+		max-width: 28rem;
+		padding: 0.42rem 0.32rem 0.38rem;
+		border-radius: 1.15rem;
+		background-color: var(--loft-menu-bg);
+		box-shadow: 0 12px 28px -10px rgba(30, 37, 26, 0.48);
+	}
+
+	.loft-floating-item {
+		position: relative;
+		z-index: 2;
+		flex: 1 1 0;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 0.28rem;
+		padding: 0.1rem 0.05rem;
+		color: var(--loft-item-fg);
+		text-decoration: none;
+		text-align: center;
+		cursor: pointer;
+		transition: color 0.24s var(--loft-ease);
+	}
+
+	.loft-floating-icon-wrap {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 2.35rem;
+		height: 2.35rem;
+		border-radius: 9999px;
+		transition:
+			transform 0.42s var(--loft-ease) 0.04s,
+			background-color 0.35s var(--loft-ease),
+			box-shadow 0.35s var(--loft-ease);
+	}
+
+	.loft-floating-icon-wrap::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border-radius: 9999px;
+		background-color: var(--loft-item-active-bg);
+		transform: scale(0);
+		transition: transform 0.38s var(--loft-ease) 0.04s;
+	}
+
+	.loft-floating-item.is-active {
+		color: #faf5ee;
+		font-weight: 600;
+	}
+
+	.loft-floating-item.is-active .loft-floating-icon-wrap {
+		color: var(--loft-item-active-fg);
+		transform: translate3d(0, -0.55rem, 0);
+		box-shadow: 0 6px 14px -4px rgba(0, 0, 0, 0.35);
+	}
+
+	.loft-floating-item.is-active .loft-floating-icon-wrap::before {
+		transform: scale(1);
+	}
+
+	.loft-floating-label {
+		display: block;
+		width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		text-align: center;
+		font-size: 0.625rem;
+		line-height: 1.1;
+		letter-spacing: -0.01em;
+	}
+
+	.loft-floating-border {
+		position: absolute;
+		left: 0;
+		bottom: calc(100% - 1px);
+		height: 0.62rem;
+		background: transparent;
+		pointer-events: none;
+		z-index: 1;
+		will-change: transform;
+		transition:
+			transform var(--notch-time-out, var(--loft-duration)) var(--loft-ease),
+			width 0.14s ease-out,
+			opacity 0.2s ease;
+	}
+
+	.loft-floating-border.is-hidden {
+		opacity: 0;
+	}
+
+	/* Vertical collapse on mobile without blocking horizontal scrolling */
 	.loft-cat-collapse {
 		max-height: 12rem;
 		overflow: hidden;
-		transition: max-height 0.62s cubic-bezier(0.2, 0.85, 0.25, 1);
+		transition: max-height 0.32s cubic-bezier(0.2, 0.85, 0.25, 1);
 	}
 
 	.loft-cat-collapse-inner {
 		opacity: 1;
 		transform: translate3d(0, 0, 0);
 		transition:
-			opacity 0.45s ease-out 0.06s,
-			transform 0.62s cubic-bezier(0.2, 0.85, 0.25, 1);
+			opacity 0.22s ease-out,
+			transform 0.32s cubic-bezier(0.2, 0.85, 0.25, 1);
 	}
 
 	.loft-cat-collapse.is-collapsed {
 		max-height: 0;
-		transition: max-height 0.58s cubic-bezier(0.32, 0, 0.67, 1);
+		transition: max-height 0.28s cubic-bezier(0.32, 0, 0.67, 1);
 	}
 
 	.loft-cat-collapse.is-collapsed .loft-cat-collapse-inner {
@@ -910,8 +1339,8 @@
 		transform: translate3d(0, -0.65rem, 0);
 		pointer-events: none;
 		transition:
-			opacity 0.34s ease-in,
-			transform 0.58s cubic-bezier(0.32, 0, 0.67, 1);
+			opacity 0.18s ease-in,
+			transform 0.28s cubic-bezier(0.32, 0, 0.67, 1);
 	}
 
 	.loft-cat-scroller {
@@ -1011,7 +1440,7 @@
 		-webkit-tap-highlight-color: transparent;
 		touch-action: pan-x;
 		user-select: none;
-		transition: color 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+		transition: color 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 	}
 
 	.jello-tab-btn:active {
@@ -1045,9 +1474,9 @@
 		box-shadow: none;
 		-webkit-tap-highlight-color: transparent;
 		transition:
-			color 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-			border-color 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-			background 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+			color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+			border-color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+			background 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 	}
 
 	.jello-glyph {
@@ -1098,7 +1527,6 @@
 		}
 	}
 
-	/* Anchored to the exact vertical center of .jello-tab-icon inside .jello-tabs-inner */
 	.jello-slider-track {
 		position: absolute;
 		top: calc(0.25rem + var(--circle-size) / 2);
@@ -1111,8 +1539,7 @@
 		pointer-events: none;
 		z-index: 0;
 		transform: translate3d(calc(var(--active-index, 0) * var(--slot-w)), -50%, 0);
-		transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
-		will-change: transform;
+		transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
 	}
 
 	.jello-slider-halo {
@@ -1124,11 +1551,10 @@
 		border: 1px solid rgba(46, 59, 41, 0.16);
 		box-shadow: 0 6px 16px -10px rgba(30, 37, 26, 0.28);
 		transform-origin: center;
-		will-change: transform;
 	}
 
 	.animate-loft-settle {
-		animation: loft-settle 1.1s cubic-bezier(0.22, 1, 0.36, 1) both;
+		animation: loft-settle 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
 	}
 
 	@keyframes loft-settle {
@@ -1150,6 +1576,14 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
+		.loft-desktop-item,
+		.loft-desktop-icon-wrap,
+		.loft-desktop-icon-wrap::before,
+		.loft-desktop-border,
+		.loft-floating-item,
+		.loft-floating-icon-wrap,
+		.loft-floating-icon-wrap::before,
+		.loft-floating-border,
 		.loft-cat-collapse,
 		.loft-cat-collapse-inner,
 		.jello-slider-track {
