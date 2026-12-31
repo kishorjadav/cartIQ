@@ -6,6 +6,32 @@ function generateOrderNumber() {
 	return `TOM-${rand}`;
 }
 
+function normalizeCustomFields(raw) {
+	if (!raw) return {};
+	if (Array.isArray(raw)) {
+		return raw
+			.map((entry, idx) => ({
+				key: String(entry?.key ?? entry?.id ?? entry?.name ?? `field_${idx + 1}`).trim(),
+				label: String(entry?.label ?? entry?.name ?? entry?.key ?? `Field ${idx + 1}`).trim(),
+				value:
+					typeof entry?.value === 'object' && entry?.value !== null
+						? JSON.stringify(entry.value)
+						: String(entry?.value ?? '').trim()
+			}))
+			.filter((e) => e.value !== '');
+	}
+	if (typeof raw === 'object') {
+		const out = {};
+		for (const [k, v] of Object.entries(raw)) {
+			if (v == null) continue;
+			const val = typeof v === 'object' ? JSON.stringify(v) : String(v).trim();
+			if (val !== '') out[k] = val;
+		}
+		return out;
+	}
+	return {};
+}
+
 export async function load({ locals, url }) {
 	if (!locals.user) {
 		const next = encodeURIComponent(url.pathname + url.search);
@@ -89,7 +115,12 @@ export const actions = {
 						size: String(it?.size ?? '').trim(),
 						variant: String(it?.variant ?? '').trim(),
 						quantity: Math.max(Number(it?.qty ?? it?.quantity ?? 1) || 1, 1),
-						image_url: String(it?.image_url ?? it?.preview ?? it?.image ?? '').trim()
+						image_url: String(it?.image_url ?? it?.preview ?? it?.image ?? '').trim(),
+						customFields: normalizeCustomFields(
+							it?.customFields ?? it?.custom_fields ?? it?.buyer_fields ?? null
+						),
+						orderRef: String(it?.orderRef ?? it?.order_ref ?? '').trim(),
+						mediaNote: String(it?.mediaNote ?? it?.media_note ?? '').trim()
 					}));
 				}
 			} catch {

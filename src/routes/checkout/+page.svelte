@@ -72,6 +72,32 @@
 		}
 	}
 
+	function normalizeCustomFields(raw) {
+		if (!raw) return {};
+		if (Array.isArray(raw)) {
+			return raw
+				.map((entry, idx) => ({
+					key: String(entry?.key ?? entry?.id ?? entry?.name ?? `field_${idx + 1}`).trim(),
+					label: String(entry?.label ?? entry?.name ?? entry?.key ?? `Field ${idx + 1}`).trim(),
+					value:
+						typeof entry?.value === 'object' && entry?.value !== null
+							? JSON.stringify(entry.value)
+							: String(entry?.value ?? '').trim()
+				}))
+				.filter((e) => e.value !== '');
+		}
+		if (typeof raw === 'object') {
+			const out = {};
+			for (const [k, v] of Object.entries(raw)) {
+				if (v == null) continue;
+				const val = typeof v === 'object' ? JSON.stringify(v) : String(v).trim();
+				if (val !== '') out[k] = val;
+			}
+			return out;
+		}
+		return {};
+	}
+
 	function normalizeItem(item) {
 		const qty = Math.max(Number(item?.qty ?? item?.quantity ?? 1) || 1, 1);
 		const color = String(
@@ -85,6 +111,12 @@
 			item?.image_url ?? item?.preview ?? item?.image ?? item?.thumbnail ?? ''
 		).trim();
 
+		const customFields = normalizeCustomFields(
+			item?.customFields ?? item?.custom_fields ?? item?.buyer_fields ?? null
+		);
+		const orderRefVal = String(item?.orderRef ?? item?.order_ref ?? '').trim();
+		const mediaNote = String(item?.mediaNote ?? item?.media_note ?? '').trim();
+
 		return {
 			id: item?.product_id ?? item?.id ?? null,
 			variant_id: item?.variant_id ?? item?.variantId ?? null,
@@ -96,7 +128,10 @@
 			variant,
 			qty,
 			price: Number(item?.price ?? item?.unitPrice ?? 0) || 0,
-			image_url: imageUrl
+			image_url: imageUrl,
+			customFields,
+			orderRef: orderRefVal,
+			mediaNote
 		};
 	}
 
@@ -219,7 +254,10 @@
 				size: it.size,
 				variant: it.variant,
 				quantity: it.qty,
-				image_url: it.image_url
+				image_url: it.image_url,
+				customFields: it.customFields,
+				orderRef: it.orderRef,
+				mediaNote: it.mediaNote
 			}))
 		});
 

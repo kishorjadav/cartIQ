@@ -65,7 +65,10 @@ function parsePipeNotesItems(notes) {
 				sku: '',
 				slug: '',
 				quantity,
-				image_url: ''
+				image_url: '',
+				customFields: null,
+				orderRef: '',
+				mediaNote: ''
 			};
 		});
 }
@@ -95,6 +98,9 @@ function parseOrderNotes(notes, fallbackItemsCount = 1) {
 	let parsedItemVendors = null;
 	let shippingAddress = '';
 	let shipping = null;
+	let customFields = null;
+	let orderRef = '';
+	let mediaNote = '';
 
 	if (raw.startsWith('{') || raw.startsWith('[')) {
 		try {
@@ -109,6 +115,9 @@ function parseOrderNotes(notes, fallbackItemsCount = 1) {
 				shippingAddress =
 					String(parsed.address || parsed.shipping_address || '').trim() ||
 					formatShippingObj(parsed.shipping);
+				customFields = parsed.customFields ?? parsed.custom_fields ?? parsed.buyer_fields ?? null;
+				orderRef = String(parsed.orderRef ?? parsed.order_ref ?? '').trim();
+				mediaNote = String(parsed.mediaNote ?? parsed.media_note ?? '').trim();
 			}
 
 			const list = Array.isArray(parsed)
@@ -130,7 +139,10 @@ function parseOrderNotes(notes, fallbackItemsCount = 1) {
 					sku: String(entry.sku || '').trim(),
 					slug: String(entry.slug || '').toLowerCase().trim(),
 					quantity: Math.max(Number(entry.quantity ?? entry.qty ?? 1) || 1, 1),
-					image_url: isSafeImageUrl(img) ? img.trim() : ''
+					image_url: isSafeImageUrl(img) ? img.trim() : '',
+					customFields: entry.customFields ?? entry.custom_fields ?? entry.buyer_fields ?? null,
+					orderRef: String(entry.orderRef ?? entry.order_ref ?? '').trim(),
+					mediaNote: String(entry.mediaNote ?? entry.media_note ?? '').trim()
 				});
 			}
 		} catch {
@@ -150,6 +162,9 @@ function parseOrderNotes(notes, fallbackItemsCount = 1) {
 		itemVendors: parsedItemVendors,
 		shippingAddress,
 		shipping,
+		customFields,
+		orderRef,
+		mediaNote,
 		itemsCount:
 			parsedItems.length > 0
 				? parsedItems.reduce((s, it) => s + it.quantity, 0)
@@ -376,6 +391,10 @@ export async function load({ locals, url }) {
 			return {
 				...o,
 				items,
+				custom_fields: parsed.customFields,
+				customFields: parsed.customFields,
+				order_ref: parsed.orderRef || null,
+				media_note: parsed.mediaNote || null,
 				item_vendors: parsed.itemVendors,
 				shipping_address: parsed.shippingAddress,
 				shipping: parsed.shipping,

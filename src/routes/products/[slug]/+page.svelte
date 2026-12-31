@@ -442,6 +442,29 @@
 	);
 	const rawDescription = $derived(String(product.description ?? '').trim());
 	const isLoremDescription = $derived(/lorem ipsum/i.test(rawDescription));
+	const descriptionLines = $derived.by(() => {
+		if (!rawDescription || isLoremDescription) return [];
+		return rawDescription
+			.split(/\r?\n|(?<=\.)\s+(?=[A-Z])/)
+			.map((s) => s.replace(/^[-•*]\s*/, '').trim())
+			.filter(Boolean);
+	});
+	const dispatchText = $derived(
+		String(
+			product.dispatch_time ??
+				product.dispatch_days ??
+				product.dispatch_note ??
+				'24–48h Dispatch'
+		).trim()
+	);
+	const deliveryText = $derived(
+		String(
+			product.delivery_time ??
+				product.delivery_days ??
+				product.delivery_note ??
+				'3–4 Working Days Delivery'
+		).trim()
+	);
 	const highlights = $derived(
 		normalizeHighlights(product.highlights ?? product.benefits ?? product.features)
 	);
@@ -834,18 +857,23 @@
 				</div>
 			{/if}
 
-			{#if rawDescription && !isLoremDescription}
+			{#if descriptionLines.length > 0}
 				<div class="mt-3.5">
-					<p class="break-words text-sm leading-relaxed text-[#4E5C46] {descriptionExpanded ? '' : 'line-clamp-2'}">
-						{rawDescription}
-					</p>
-					{#if rawDescription.length > 140}
+					<ul class="space-y-1.5 text-sm leading-relaxed text-[#4E5C46]">
+						{#each descriptionExpanded ? descriptionLines : descriptionLines.slice(0, 3) as line, i (`${i}-${line}`)}
+							<li class="flex items-start gap-2.5">
+								<span class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D3A25D]"></span>
+								<span class="break-words">{line}</span>
+							</li>
+						{/each}
+					</ul>
+					{#if descriptionLines.length > 3}
 						<button
 							type="button"
 							onclick={() => (descriptionExpanded = !descriptionExpanded)}
-							class="mt-1 cursor-pointer text-xs font-semibold text-[#2E3B29] underline decoration-[#D6AF91] decoration-2 underline-offset-4"
+							class="mt-1.5 cursor-pointer text-xs font-semibold text-[#2E3B29] underline decoration-[#D6AF91] decoration-2 underline-offset-4"
 						>
-							{descriptionExpanded ? 'Show less' : 'Read more'}
+							{descriptionExpanded ? 'Show less' : `Read more (${descriptionLines.length - 3} more)`}
 						</button>
 					{/if}
 				</div>
@@ -1010,8 +1038,8 @@
 
 				<!-- Trust Micro-Strip -->
 				<div class="mt-3.5 grid grid-cols-3 gap-2 text-center text-[11px] text-[#4E5C46]">
-					<div class="rounded-xl bg-[#FAF5EE] px-2 py-2 font-medium">24–48h Dispatch</div>
-					<div class="rounded-xl bg-[#FAF5EE] px-2 py-2 font-medium">7-Day Exchange</div>
+					<div class="rounded-xl bg-[#FAF5EE] px-2 py-2 font-medium">{dispatchText}</div>
+					<div class="rounded-xl bg-[#FAF5EE] px-2 py-2 font-medium">{deliveryText}</div>
 					<div class="rounded-xl bg-[#FAF5EE] px-2 py-2 font-medium">Quality Checked</div>
 				</div>
 			</div>
@@ -1077,8 +1105,9 @@
 						{/if}
 					{:else}
 						<div class="space-y-2 rounded-2xl bg-[#FAF5EE] p-3.5 text-xs text-[#4E5C46]">
-							<p><strong class="text-[#1E251A]">Dispatch:</strong> Ships within 24–48 business hours.</p>
-							<p><strong class="text-[#1E251A]">Returns:</strong> Easy exchange within 7 days of delivery for unworn items.</p>
+							<p><strong class="text-[#1E251A]">Dispatch:</strong> {dispatchText}.</p>
+							<p><strong class="text-[#1E251A]">Delivery:</strong> {deliveryText}.</p>
+							<p><strong class="text-[#1E251A]">Returns:</strong> No Exchanges: Because each item is custom-made with your personal details and photos, no returns or exchanges are available once the order is placed.</p>
 						</div>
 					{/if}
 				</div>

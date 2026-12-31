@@ -76,6 +76,231 @@
 		banner = { type, text };
 	}
 
+	function parseJsonSafeValue(raw) {
+		if (!raw) return null;
+		if (typeof raw === 'object') return raw;
+		if (typeof raw !== 'string') return null;
+		const trimmed = raw.trim();
+		if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return null;
+		try {
+			return JSON.parse(trimmed);
+		} catch {
+			return null;
+		}
+	}
+
+	function formatNotesForDisplay(rawNotes) {
+		const raw = typeof rawNotes === 'string' ? rawNotes.trim() : '';
+		if (!raw) return '';
+		const parsed = parseJsonSafeValue(raw);
+		if (parsed && typeof parsed === 'object') {
+			try {
+				return JSON.stringify(parsed, null, 2);
+			} catch {
+				return raw;
+			}
+		}
+		return raw;
+	}
+
+	function buildReadableNotesSummary(rawNotes, order) {
+		const parsed = parseJsonSafeValue(rawNotes);
+		if (!parsed || typeof parsed !== 'object') {
+			const text = String(rawNotes || '').trim();
+			return text ? { lines: [text], items: [] } : { lines: [], items: [] };
+		}
+
+		const lines = [];
+		const address = parsed.address || parsed.shipping_address || order?.shipping_address || '';
+		if (address) lines.push(`Address: ${address}`);
+
+		const phone = parsed.shipping?.phone || order?.customer_phone || '';
+		if (phone) lines.push(`Phone: ${phone}`);
+
+		const pricing = parsed.pricing;
+		if (pricing && typeof pricing === 'object') {
+			const parts = [];
+			if (pricing.subtotal != null) parts.push(`Subtotal ₹${pricing.subtotal}`);
+			if (pricing.shipping_fee != null) parts.push(`Shipping ₹${pricing.shipping_fee}`);
+			if (pricing.total_amount != null) parts.push(`Total ₹${pricing.total_amount}`);
+			if (parts.length) lines.push(parts.join(' · '));
+		}
+
+		if (parsed.whatsapp) lines.push(`WhatsApp: ${parsed.whatsapp}`);
+		if (parsed.orderRef || parsed.order_ref) {
+			lines.push(`Order Ref: ${parsed.orderRef || parsed.order_ref}`);
+		}
+		if (parsed.mediaNote || parsed.media_note) {
+			lines.push(`Media Note: ${parsed.mediaNote || parsed.media_note}`);
+		}
+
+		const items = Array.isArray(parsed.items)
+			? parsed.items.map((it, idx) => {
+					const title = it?.title || it?.name || `Item ${idx + 1}`;
+					const qty = it?.quantity ?? it?.qty ?? 1;
+					const cf =
+						parseJsonSafeValue(it?.customFields ?? it?.custom_fields) ??
+						it?.customFields ??
+						it?.custom_fields ??
+						{};
+					const fields =
+						cf && typeof cf === 'object'
+							? Object.entries(cf)
+									.filter(([, v]) => v != null && String(v).trim() !== '')
+									.map(([k, v]) => `${prettifyFieldKey(k)}: ${String(v).trim()}`)
+							: [];
+					return {
+						label: `${title} ×${qty}`,
+						fields,
+						orderRef: String(it?.orderRef ?? it?.order_ref ?? '').trim(),
+						mediaNote: String(it?.mediaNote ?? it?.media_note ?? '').trim()
+					};
+				})
+			: [];
+
+		return { lines, items };
+	}
+
+	function handleFormatNotesJson() {
+		editForm.notes = formatNotesForDisplay(editForm.notes);
+	}
+
+	function isHttpUrl(val) {
+		return /^https?:\/\/\S+$/i.test(String(val || '').trim());
+	}
+
+	function prettifyFieldKey(key) {
+		return String(key || '')
+			.replace(/[_-]+/g, ' ')
+			.replace(/([a-z])([A-Z])/g, '$1 $2')
+			.replace(/\b\w/g, (c) => c.toUpperCase())
+			.trim();
+	}
+
+	function collectEntriesFromObject(obj, prefix = '', out = []) {
+		if (!obj || typeof obj !== 'object') return out;
+		if (Array.isArray(obj)) {
+			obj.forEach((entry, idx) => {
+				if (!entry) return;
+				if (typeof entry === 'object') {
+					const label = String(
+						entry.label ?? entry.name ?? entry.field ?? `Field ${idx + 1}`
+					).trim();
+					const val = entry.value ?? entry.answer ?? entry.text ?? '';
+					if (val !== '' && val != null) {
+						out.push({
+							label: prefix ? `${prefix} · ${label}` : label,
+							value: String(val).trim()
+						});
+					}
+				} else {
+					out.push({ label: prefix || `Item ${idx + 1}`, value: String(entry).trim() });
+				}
+			});
+			return out;
+		}
+
+		for (const [k, v] of Object.entries(obj)) {
+			if (v == null || v === '') continue;
+			const label = prefix ? `${prefix} · ${prettifyFieldKey(k)}` : prettifyFieldKey(k);
+			if (typeof v === 'object') {
+				collectEntriesFromObject(v, label, out);
+			} else {
+				out.push({ label, value: String(v).trim() });
+			}
+		}
+		return out;
+	}
+
+	function extractOrderCustomData(order) {
+		if (!order) return [];
+		const entries = [];
+		const seen = new Set();
+		const pushEntry = (label, value) => {
+			const cleanVal = String(value ?? '').trim();
+			if (!cleanVal) return;
+			const key = `${String(label).toLowerCase()}::${cleanVal.toLowerCase()}`;
+			if (seen.has(key)) return;
+			seen.add(key);
+			entries.push({ label: String(label || 'Custom Field'), value: cleanVal });
+		};
+
+		const directSources = [
+			order.custom_fields,
+			order.customFields,
+			order.buyer_fields,
+			order.custom_data,
+			order.metadata?.custom_fields,
+			order.metadata?.customFields
+		];
+
+		for (const src of directSources) {
+			const parsed = parseJsonSafeValue(src) ?? src;
+			if (parsed && typeof parsed === 'object') {
+				for (const e of collectEntriesFromObject(parsed)) {
+					pushEntry(e.label, e.value);
+				}
+			}
+		}
+
+		if (order.order_ref || order.orderRef) {
+			pushEntry('Marketplace Order ID', order.order_ref || order.orderRef);
+		}
+		if (order.media_note || order.mediaNote) {
+			pushEntry('Photo / Video Link', order.media_note || order.mediaNote);
+		}
+
+		const notesParsed = parseJsonSafeValue(order.notes);
+		if (notesParsed && typeof notesParsed === 'object' && !Array.isArray(notesParsed)) {
+			for (const src of [
+				notesParsed.customFields,
+				notesParsed.custom_fields,
+				notesParsed.buyer_fields
+			]) {
+				if (src && typeof src === 'object') {
+					for (const e of collectEntriesFromObject(src)) {
+						pushEntry(e.label, e.value);
+					}
+				}
+			}
+			if (notesParsed.orderRef || notesParsed.order_ref) {
+				pushEntry('Marketplace Order ID', notesParsed.orderRef || notesParsed.order_ref);
+			}
+			if (notesParsed.mediaNote || notesParsed.media_note) {
+				pushEntry('Photo / Video Link', notesParsed.mediaNote || notesParsed.media_note);
+			}
+		}
+
+		if (Array.isArray(order.items)) {
+			order.items.forEach((item, idx) => {
+				const itemPrefix = order.items.length > 1 ? `Item ${idx + 1}` : '';
+				const itemFields =
+					parseJsonSafeValue(item?.customFields ?? item?.custom_fields) ??
+					item?.customFields ??
+					item?.custom_fields;
+				if (itemFields && typeof itemFields === 'object') {
+					for (const e of collectEntriesFromObject(itemFields, itemPrefix)) {
+						pushEntry(e.label, e.value);
+					}
+				}
+				if (item?.orderRef || item?.order_ref) {
+					pushEntry(
+						itemPrefix ? `${itemPrefix} · Order Ref` : 'Marketplace Order ID',
+						item.orderRef || item.order_ref
+					);
+				}
+				if (item?.mediaNote || item?.media_note) {
+					pushEntry(
+						itemPrefix ? `${itemPrefix} · Media Note` : 'Photo / Video Link',
+						item.mediaNote || item.media_note
+					);
+				}
+			});
+		}
+
+		return entries;
+	}
+
 	function toDateInputValue(isoOrDate) {
 		if (!isoOrDate) return '';
 		const d = new Date(isoOrDate);
@@ -315,6 +540,9 @@
 			...prev,
 			...next,
 			items: nextItems,
+			custom_fields: next.custom_fields ?? next.customFields ?? prev?.custom_fields ?? null,
+			customFields: next.customFields ?? next.custom_fields ?? prev?.customFields ?? null,
+			metadata: next.metadata ?? prev?.metadata ?? null,
 			item_vendors: next.item_vendors ?? prev?.item_vendors ?? null,
 			shipping_address: next.shipping_address ?? prev?.shipping_address ?? '',
 			vendor_id: next.vendor_id ?? prev?.vendor_id ?? null,
@@ -400,7 +628,7 @@
 			sourceUrl: order.source_url || primaryRow?.sourceUrl || '',
 			shippingAgent: (order.shipping_agent || '').toLowerCase(),
 			trackingNumber: order.tracking_number || '',
-			notes: order.notes || ''
+			notes: formatNotesForDisplay(order.notes)
 		};
 	}
 
@@ -493,11 +721,17 @@
 			const resolvedSourceUrl =
 				normalizeUrl(editForm.sourceUrl) || normalizeUrl(primaryRow?.sourceUrl) || null;
 
+			const parsedNotes = parseJsonSafeValue(editForm.notes);
+			const normalizedNotes = parsedNotes
+				? JSON.stringify(parsedNotes)
+				: String(editForm.notes || '').trim();
+
 			const res = await fetch(`/api/admin/orders/${encodeURIComponent(activeOrder.id)}`, {
 				method: 'PATCH',
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({
 					...editForm,
+					notes: normalizedNotes,
 					vendorId: resolvedVendorId,
 					shippingAgent: editForm.shippingAgent || null,
 					externalOrderId: resolvedExternalOrderId,
@@ -568,6 +802,7 @@
 		pagination.total === 0 ? 0 : (pagination.page - 1) * pagination.pageSize + 1
 	);
 	const rangeEnd = $derived(Math.min(pagination.page * pagination.pageSize, pagination.total));
+	const activeCustomEntries = $derived(extractOrderCustomData(activeOrder));
 </script>
 
 <section class="om-page">
@@ -658,6 +893,7 @@
 							</tr>
 						{:else}
 							{#each orders as order (order.id)}
+								{@const rowCustomEntries = extractOrderCustomData(order)}
 								<tr>
 									<td>
 										<div class="strong-text">{order.order_number || order.id}</div>
@@ -669,7 +905,9 @@
 									</td>
 									<td>
 										<div class="strong-text">{order.customer_name || '—'}</div>
-										<div class="sub-text truncate">{order.customer_email || order.customer_phone || ''}</div>
+										<div class="sub-text truncate">
+											{order.customer_email || order.customer_phone || ''}
+										</div>
 									</td>
 									<td>
 										{#if order.items?.length}
@@ -689,6 +927,14 @@
 												{/each}
 												{#if order.items.length > 2}
 													<div class="sub-text">+{order.items.length - 2} more</div>
+												{/if}
+												{#if rowCustomEntries.length > 0}
+													<div class="custom-badge">
+														Custom: {rowCustomEntries
+															.slice(0, 2)
+															.map((e) => e.value)
+															.join(' · ')}
+													</div>
 												{/if}
 											</div>
 										{:else}
@@ -872,6 +1118,50 @@
 
 						<div class="surface-box">
 							<div class="surface-head">
+								<strong>Custom Frame / Buyer Details</strong>
+								<span class="pill">{activeCustomEntries.length} field(s)</span>
+							</div>
+
+							{#if activeCustomEntries.length > 0}
+								<div class="kv-list">
+									{#each activeCustomEntries as entry, idx (`${entry.label}-${idx}`)}
+										<div class="kv-row">
+											<span>{entry.label}</span>
+											<div class="kv-right">
+												{#if isHttpUrl(entry.value)}
+													<a
+														href={entry.value}
+														target="_blank"
+														rel="noopener noreferrer"
+														class="link-pill"
+													>
+														Open Link ↗
+													</a>
+												{:else}
+													<code title={entry.value}>{entry.value}</code>
+												{/if}
+												<button
+													type="button"
+													class="copy-btn"
+													onclick={() => copyText(entry.value, `cf_${idx}`)}
+												>
+													{copiedKey === `cf_${idx}` ? 'Copied' : 'Copy'}
+												</button>
+											</div>
+										</div>
+									{/each}
+								</div>
+							{:else}
+								<p class="sub-text no-margin">
+									No custom form fields found on this order record. Verify checkout/order creation saves
+									<code>custom_fields</code> (or <code>items[].customFields</code>) and returns it from
+									<code>/api/admin/orders</code>.
+								</p>
+							{/if}
+						</div>
+
+						<div class="surface-box">
+							<div class="surface-head">
 								<strong>Gateway Reconciliation</strong>
 								<span class="pill">{activeOrder.payment_provider || 'manual'}</span>
 							</div>
@@ -946,7 +1236,9 @@
 						<div class="surface-box">
 							<div class="surface-head">
 								<strong>Items & Delivery</strong>
-								<span class="sub-text">{formatCurrency(activeOrder.total_amount, activeOrder.currency)}</span>
+								<span class="sub-text"
+									>{formatCurrency(activeOrder.total_amount, activeOrder.currency)}</span
+								>
 							</div>
 							{#if activeOrder.shipping_address}
 								<p class="address-line"><strong>Address:</strong> {activeOrder.shipping_address}</p>
@@ -1105,6 +1397,7 @@
 							{/each}
 						</div>
 					{:else}
+						{@const notesSummary = buildReadableNotesSummary(editForm.notes, activeOrder)}
 						<div class="two-col">
 							<label class="field-group">
 								<span>Shipping Agent</span>
@@ -1126,11 +1419,47 @@
 							</label>
 						</div>
 
+						{#if notesSummary.lines.length > 0 || notesSummary.items.length > 0}
+							<div class="surface-box">
+								<div class="surface-head">
+									<strong>Readable Notes Summary</strong>
+									<button type="button" class="copy-btn" onclick={handleFormatNotesJson}>
+										Format JSON
+									</button>
+								</div>
+								{#if notesSummary.lines.length > 0}
+									<div class="readable-lines">
+										{#each notesSummary.lines as line}
+											<div>{line}</div>
+										{/each}
+									</div>
+								{/if}
+								{#if notesSummary.items.length > 0}
+									<div class="readable-items">
+										{#each notesSummary.items as it}
+											<div class="readable-item">
+												<div class="strong-text">{it.label}</div>
+												{#if it.fields.length > 0}
+													<div class="sub-text">{it.fields.join(' · ')}</div>
+												{/if}
+												{#if it.orderRef}
+													<div class="sub-text">Order Ref: {it.orderRef}</div>
+												{/if}
+												{#if it.mediaNote}
+													<div class="sub-text">Media Note: {it.mediaNote}</div>
+												{/if}
+											</div>
+										{/each}
+									</div>
+								{/if}
+							</div>
+						{/if}
+
 						<label class="field-group">
-							<span>Internal / Print Notes</span>
+							<span>Internal / Print Notes (JSON or text)</span>
 							<textarea
-								class="input-control notes-box"
-								rows="5"
+								class="input-control notes-box mono-notes"
+								rows="10"
 								placeholder="Frame size, video link status, WhatsApp confirmation…"
 								bind:value={editForm.notes}
 							></textarea>
@@ -1277,6 +1606,27 @@
 		resize: vertical;
 	}
 
+	.mono-notes {
+		font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+		font-size: 12px;
+		line-height: 1.45;
+		white-space: pre;
+		overflow-x: auto;
+	}
+
+	.readable-lines,
+	.readable-items {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		font-size: 12px;
+	}
+
+	.readable-item {
+		padding-top: 6px;
+		border-top: 1px dashed rgba(28, 30, 27, 0.12);
+	}
+
 	.btn-primary,
 	.btn-soft,
 	.btn-danger-soft,
@@ -1406,6 +1756,23 @@
 		color: #676a64;
 	}
 
+	.no-margin {
+		margin: 0;
+	}
+
+	.custom-badge {
+		font-size: 11px;
+		color: #7c4a2d;
+		background: #faf5ee;
+		border: 1px solid rgba(211, 162, 93, 0.35);
+		border-radius: 6px;
+		padding: 2px 7px;
+		max-width: 240px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
 	.truncate {
 		max-width: 190px;
 		overflow: hidden;
@@ -1507,7 +1874,6 @@
 		color: #676a64;
 	}
 
-	/* Slide-over drawer */
 	.drawer-backdrop {
 		position: fixed;
 		inset: 0;
@@ -1634,6 +2000,18 @@
 		border-radius: 6px;
 		overflow: hidden;
 		text-overflow: ellipsis;
+		white-space: nowrap;
+		max-width: 280px;
+	}
+
+	.link-pill {
+		font-size: 11px;
+		font-weight: 600;
+		color: #2e3b29;
+		background: #f3efe9;
+		padding: 2px 8px;
+		border-radius: 6px;
+		text-decoration: none;
 		white-space: nowrap;
 	}
 
