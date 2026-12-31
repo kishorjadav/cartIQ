@@ -90,9 +90,16 @@ export async function load({ params, url }) {
 	const benefits = parseJsonSafe(row.benefits, []);
 	const gallery = normalizeGallery(row.gallery, row.thumbnail_url, variants);
 
+	const dispatchLabel = String(row.dispatch_label ?? '').trim() || '24–48h Dispatch';
+	const deliveryLabel = String(row.delivery_label ?? '').trim() || '3–4 Working Days Delivery';
+
 	const product = {
 		...row,
 		title: row.title ?? row.name ?? row.product_name ?? 'Untitled Product',
+		dispatch_label: dispatchLabel,
+		delivery_label: deliveryLabel,
+		dispatchLabel,
+		deliveryLabel,
 		prices: prices && typeof prices === 'object' ? prices : {},
 		regions: Array.isArray(regions) ? regions : ['IN', 'US'],
 		benefits: Array.isArray(benefits) ? benefits : [],
@@ -110,6 +117,8 @@ export async function load({ params, url }) {
 					p.slug,
 					p.title,
 					p.summary,
+					p.dispatch_label,
+					p.delivery_label,
 					p.prices,
 					p.thumbnail_url,
 					p.gallery,
@@ -156,6 +165,8 @@ export async function load({ params, url }) {
 		const normalized = {
 			...item,
 			title: item.title ?? item.name ?? item.product_name ?? 'Untitled Product',
+			dispatch_label: String(item.dispatch_label ?? '').trim() || dispatchLabel,
+			delivery_label: String(item.delivery_label ?? '').trim() || deliveryLabel,
 			category_name: categoryName,
 			subtitle: item.summary || categoryName,
 			prices: relPrices,

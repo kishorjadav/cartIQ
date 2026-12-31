@@ -176,6 +176,9 @@ export const actions = {
 				? toNumberOrNull(fd.get('height_cm'))
 				: (existing?.height_cm ?? null);
 
+			const dispatchLabel = textOr('dispatch_label', existing?.dispatch_label || '');
+			const deliveryLabel = textOr('delivery_label', existing?.delivery_label || '');
+
 			const existingRegions = existing
 				? (typeof existing.regions === 'string' ? parseJsonSafe(existing.regions, ['IN']) : existing.regions)
 				: ['IN'];
@@ -256,6 +259,8 @@ export const actions = {
 						length_cm = ${lengthCm},
 						width_cm = ${widthCm},
 						height_cm = ${heightCm},
+						dispatch_label = ${dispatchLabel},
+						delivery_label = ${deliveryLabel},
 						regions = ${JSON.stringify(regions)}::jsonb,
 						prices = ${JSON.stringify(prices)}::jsonb,
 						thumbnail_url = ${thumbnailUrl},
@@ -277,6 +282,7 @@ export const actions = {
 						title, slug, brand, status, category_id, subcategory_id,
 						sku, stock_qty, hsn_code, tax_rate, tax_inclusive,
 						weight_grams, length_cm, width_cm, height_cm,
+						dispatch_label, delivery_label,
 						regions, prices, thumbnail_url, thumbnail_alt, gallery,
 						summary, description, benefits,
 						is_customizable, linked_video_enabled, custom_fields, linked_video_config
@@ -284,6 +290,7 @@ export const actions = {
 						${title}, ${slug}, ${brand}, ${status}, ${categoryId}, ${subcategoryId},
 						${sku}, ${stockQty}, ${hsnCode}, ${taxRate}, ${taxInclusive},
 						${weightGrams}, ${lengthCm}, ${widthCm}, ${heightCm},
+						${dispatchLabel}, ${deliveryLabel},
 						${JSON.stringify(regions)}::jsonb,
 						${JSON.stringify(prices)}::jsonb,
 						${thumbnailUrl}, ${thumbnailAlt},

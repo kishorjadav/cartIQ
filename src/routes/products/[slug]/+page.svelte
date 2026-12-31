@@ -215,6 +215,53 @@
 		return Array.isArray(product?.sizes) ? product.sizes.filter(Boolean) : [];
 	});
 
+	const optionGroups = $derived.by(() => {
+		const groups = new Map();
+
+		for (const v of variants) {
+			const opts = parseJsonObject(v?.options) ?? v?.options ?? {};
+			const entries = Object.entries(opts).filter(
+				([, val]) => String(val ?? '').trim() !== ''
+			);
+
+			if (entries.length === 0) {
+				const fallbackLabel = String(v?.title ?? v?.sku ?? 'Option').trim();
+				if (!groups.has('option')) {
+					groups.set('option', { key: 'option', label: 'Option', values: [] });
+				}
+				const g = groups.get('option');
+				if (!g.values.some((x) => x.toLowerCase() === fallbackLabel.toLowerCase())) {
+					g.values.push(fallbackLabel);
+				}
+				continue;
+			}
+
+			for (const [rawKey, rawVal] of entries) {
+				const key = String(rawKey).trim().toLowerCase();
+				const val = String(rawVal).trim();
+				if (!groups.has(key)) {
+					groups.set(key, {
+						key,
+						label: key.replaceAll('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+						values: []
+					});
+				}
+				const g = groups.get(key);
+				if (!g.values.some((x) => x.toLowerCase() === val.toLowerCase())) {
+					g.values.push(val);
+				}
+			}
+		}
+
+		return Array.from(groups.values());
+	});
+
+	const hasOnlyStandardColorSize = $derived.by(() => {
+		if (optionGroups.length === 0) return true;
+		return optionGroups.every((g) => g.key === 'color' || g.key === 'size');
+	});
+
+	let selectedVariantId = $state(variants[0]?.id ?? null);
 	let selectedColor = $state(variants[0] ? extractColor(variants[0]) : '');
 	let selectedSize = $state(
 		variants[0] ? extractSize(variants[0]) || product?.sizes?.[0] || '' : product?.sizes?.[0] ?? ''
@@ -281,6 +328,15 @@
 	});
 
 	$effect(() => {
+		if (variants.length > 0) {
+			const exists = variants.some((v) => String(v.id) === String(selectedVariantId));
+			if (!exists) {
+				selectedVariantId = variants[0].id;
+			}
+		} else {
+			selectedVariantId = null;
+		}
+
 		if (colorOptions.length > 0) {
 			const exists = colorOptions.some(
 				(c) => c.toLowerCase() === String(selectedColor ?? '').toLowerCase()
@@ -312,10 +368,13 @@
 	});
 
 	const activeVariant = $derived.by(() => {
-		if (matchingVariants.length === 0) return null;
+		if (variants.length === 0) return null;
+		const byId = variants.find((v) => String(v.id) === String(selectedVariantId));
+		if (byId) return byId;
+
 		const sizeTarget = String(selectedSize ?? '').toLowerCase();
 		const exact = matchingVariants.find((v) => extractSize(v).toLowerCase() === sizeTarget);
-		return exact ?? matchingVariants[0];
+		return exact ?? matchingVariants[0] ?? variants[0];
 	});
 
 	const activePricing = $derived.by(() => {
@@ -451,19 +510,23 @@
 	});
 	const dispatchText = $derived(
 		String(
-			product.dispatch_time ??
+			product.dispatch_label ??
+				product.dispatchLabel ??
+				product.dispatch_time ??
 				product.dispatch_days ??
 				product.dispatch_note ??
 				'24–48h Dispatch'
-		).trim()
+		).trim() || '24–48h Dispatch'
 	);
 	const deliveryText = $derived(
 		String(
-			product.delivery_time ??
+			product.delivery_label ??
+				product.deliveryLabel ??
+				product.delivery_time ??
 				product.delivery_days ??
 				product.delivery_note ??
 				'3–4 Working Days Delivery'
-		).trim()
+		).trim() || '3–4 Working Days Delivery'
 	);
 	const highlights = $derived(
 		normalizeHighlights(product.highlights ?? product.benefits ?? product.features)
@@ -485,6 +548,7 @@
 		if (product.category_name) pairs.push(['Category', product.category_name]);
 		if (product.subcategory_name) pairs.push(['Subcategory', product.subcategory_name]);
 		if (activeVariant?.sku || product.sku) pairs.push(['SKU', activeVariant?.sku ?? product.sku]);
+		if (activeVariant?.title) pairs.push(['Variant', activeVariant.title]);
 		if (selectedColor) pairs.push(['Color', selectedColor]);
 		if (sizeOptions.length > 0 && selectedSize) pairs.push(['Size', selectedSize]);
 		if (activeVariant?.material || product.material) {
@@ -513,16 +577,46 @@
 		const exactMatch = colorVars.find(
 			(v) => extractSize(v).toLowerCase() === currentSizeTarget
 		);
+		const chosenVariant = exactMatch ?? colorVars[0];
+		selectedVariantId = chosenVariant.id;
 
-		if (!exactMatch) {
-			const fallbackSize = extractSize(colorVars[0]);
-			if (fallbackSize) selectedSize = fallbackSize;
-		}
+		const fallbackSize = extractSize(chosenVariant);
+		if (!exactMatch && fallbackSize) selectedSize = fallbackSize;
 	}
 
 	function selectSize(size) {
 		selectedSize = size;
 		activeImageIndex = 0;
+
+		const sizeTarget = String(size).toLowerCase();
+		const match =
+			matchingVariants.find((v) => extractSize(v).toLowerCase() === sizeTarget) ??
+			variants.find((v) => extractSize(v).toLowerCase() === sizeTarget);
+		if (match) {
+			selectedVariantId = match.id;
+			const c = extractColor(match);
+			if (c) selectedColor = c;
+		}
+	}
+
+	function selectVariantByGroupValue(key, value) {
+		const target = String(value).toLowerCase();
+		const match = variants.find((v) => {
+			if (key === 'option') {
+				return String(v?.title ?? '').trim().toLowerCase() === target;
+			}
+			const opts = parseJsonObject(v?.options) ?? v?.options ?? {};
+			return String(opts?.[key] ?? '').trim().toLowerCase() === target;
+		});
+
+		if (match) {
+			selectedVariantId = match.id;
+			activeImageIndex = 0;
+			const c = extractColor(match);
+			const s = extractSize(match);
+			if (c) selectedColor = c;
+			if (s) selectedSize = s;
+		}
 	}
 
 	function stepGallery(delta) {
@@ -576,6 +670,7 @@
 			href: product.href,
 			color: selectedColor || null,
 			size: selectedSize || null,
+			variant: activeVariant?.title ?? null,
 			qty: safeQty,
 			unitPrice,
 			image: activeImage,
@@ -685,7 +780,7 @@
 				<img
 					bind:this={heroImgEl}
 					src={activeImage}
-					alt={`${product.title ?? product.name}${selectedColor ? ` - ${selectedColor}` : ''}`}
+					alt={`${product.title ?? product.name}${activeVariant?.title ? ` - ${activeVariant.title}` : ''}`}
 					loading="eager"
 					decoding="async"
 					referrerpolicy="no-referrer"
@@ -712,7 +807,7 @@
 							</span>
 						{/if}
 						<span class="rounded-full bg-[#FAF5EE]/92 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#2E3B29] backdrop-blur-md">
-							{selectedColor || product.category_name || 'Edition'}
+							{activeVariant?.title || selectedColor || product.category_name || 'Edition'}
 						</span>
 					</div>
 
@@ -936,6 +1031,38 @@
 							</button>
 						{/each}
 					</div>
+				</div>
+			{/if}
+
+			<!-- Dynamic Custom Variant Axes & Fallback Options -->
+			{#if !hasOnlyStandardColorSize}
+				<div class="mt-5 space-y-4 border-t border-[#1E251A]/[0.07] pt-5">
+					{#each optionGroups.filter((g) => g.key !== 'color' && g.key !== 'size') as group (group.key)}
+						<div>
+							<div class="mb-2 flex items-center justify-between text-xs">
+								<span class="font-semibold uppercase tracking-[0.14em] text-[#4E5C46]">{group.label}</span>
+								<span class="font-semibold text-[#1E251A]">{activeVariant?.title ?? ''}</span>
+							</div>
+							<div class="flex flex-wrap gap-2">
+								{#each group.values as val (val)}
+									{@const isSelected =
+										group.key === 'option'
+											? String(activeVariant?.title ?? '').toLowerCase() === val.toLowerCase()
+											: String(activeVariant?.options?.[group.key] ?? '').toLowerCase() ===
+												val.toLowerCase()}
+									<button
+										type="button"
+										onclick={() => selectVariantByGroupValue(group.key, val)}
+										class="cursor-pointer rounded-full px-4 py-2 text-xs font-medium transition {isSelected
+											? 'bg-[#2E3B29] text-[#FAF5EE] shadow-[0_6px_16px_rgba(46,59,41,0.2)]'
+											: 'bg-[#FAF5EE] text-[#1E251A] hover:bg-[#E9E3D6]'}"
+									>
+										{val}
+									</button>
+								{/each}
+							</div>
+						</div>
+					{/each}
 				</div>
 			{/if}
 
