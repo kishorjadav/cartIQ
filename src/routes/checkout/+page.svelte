@@ -328,7 +328,7 @@
 						<span>Cart</span>
 					</a>
 					<p class="m-0 text-[10.5px] font-bold uppercase tracking-[0.18em] text-[#4E5C46]">
-						Treasure Of Memories
+						The Order Loft
 					</p>
 				</div>
 				<h1 class="mt-2 text-[30px] font-semibold leading-[1.12] tracking-[-0.03em] text-[#1E251A] lg:text-[34px]">

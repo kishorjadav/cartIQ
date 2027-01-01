@@ -72,6 +72,9 @@ async function loadCatalog(sql) {
 		const list = variantsByProduct.get(v.product_id) || [];
 		list.push({
 			...v,
+			summary: v.summary || '',
+			description: v.description || '',
+			benefits: typeof v.benefits === 'string' ? parseJsonSafe(v.benefits, []) : (v.benefits || []),
 			options: typeof v.options === 'string' ? parseJsonSafe(v.options, {}) : (v.options || {}),
 			prices: typeof v.prices === 'string' ? parseJsonSafe(v.prices, {}) : (v.prices || {}),
 			gallery: typeof v.gallery === 'string' ? parseJsonSafe(v.gallery, []) : (v.gallery || [])
@@ -338,18 +341,26 @@ export const actions = {
 				: [];
 			const existing = existingRows[0] || null;
 
+			const has = (key) => fd.has(key);
+			const textOr = (key, fallback) => (has(key) ? String(fd.get(key) ?? '').trim() : fallback);
+
 			const stockQty = toNumberOrNull(fd.get('stock_qty')) ?? existing?.stock_qty ?? 0;
 			const sortOrder = toNumberOrNull(fd.get('sort_order')) ?? existing?.sort_order ?? 0;
 			const isActive = parseBool(fd.get('is_active'), existing?.is_active ?? true);
 
-			const options = parseJsonSafe(
-				fd.get('options_json'),
-				existing?.options || {}
-			);
-			const prices = parseJsonSafe(
-				fd.get('prices_json'),
-				existing?.prices || {}
-			);
+			const summary = textOr('summary', existing?.summary || '');
+			const description = textOr('description', existing?.description || '');
+			const existingBenefits = existing
+				? (typeof existing.benefits === 'string'
+						? parseJsonSafe(existing.benefits, [])
+						: (existing.benefits || []))
+				: [];
+			const benefits = has('benefits_text')
+				? parseLines(fd.get('benefits_text'))
+				: existingBenefits;
+
+			const options = parseJsonSafe(fd.get('options_json'), existing?.options || {});
+			const prices = parseJsonSafe(fd.get('prices_json'), existing?.prices || {});
 
 			const secondaryUrls = parseLines(fd.get('secondary_images_text'));
 			const gallery = secondaryUrls.map((url, sort) => ({ url, alt: title, sort }));
@@ -368,6 +379,9 @@ export const actions = {
 						stock_qty = ${stockQty},
 						sort_order = ${sortOrder},
 						is_active = ${isActive},
+						summary = ${summary},
+						description = ${description},
+						benefits = ${JSON.stringify(benefits)}::jsonb,
 						options = ${JSON.stringify(options)}::jsonb,
 						prices = ${JSON.stringify(prices)}::jsonb,
 						image_url = ${imageUrl},
@@ -380,9 +394,11 @@ export const actions = {
 				const inserted = await sql`
 					INSERT INTO "tho-category-product-variants" (
 						product_id, title, sku, stock_qty, sort_order, is_active,
+						summary, description, benefits,
 						options, prices, image_url, image_alt, gallery
 					) VALUES (
 						${productId}, ${title}, ${sku}, ${stockQty}, ${sortOrder}, ${isActive},
+						${summary}, ${description}, ${JSON.stringify(benefits)}::jsonb,
 						${JSON.stringify(options)}::jsonb,
 						${JSON.stringify(prices)}::jsonb,
 						${imageUrl}, ${title},

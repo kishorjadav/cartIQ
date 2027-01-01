@@ -239,7 +239,7 @@
 				sku: entry.sku ?? entry.variantSku ?? null,
 				slug: entry.slug ?? '',
 				title: entry.title ?? entry.name ?? 'Untitled piece',
-				brand: entry.brand ?? 'Treasure Of Memories',
+				brand: entry.brand ?? 'The Order Loft',
 				category: entry.category ?? entry.category_name ?? null,
 				href: entry.href ?? (entry.slug ? `/products/${entry.slug}` : '/home'),
 				color: entry.color ?? null,
@@ -650,13 +650,13 @@
 	<div
 		in:fly={{ y: 16, duration: 200, easing: cubicOut }}
 		out:fade={{ duration: 150 }}
-		class="fixed right-5 bottom-24 z-50 rounded-full bg-[#2E3B29] px-4 py-2 text-xs font-medium text-[#FAF5EE] shadow-[0_12px_28px_rgba(30,37,26,0.28)] md:bottom-6"
+		class="fixed right-5 bottom-44 z-50 rounded-full bg-[#2E3B29] px-4 py-2 text-xs font-medium text-[#FAF5EE] shadow-[0_12px_28px_rgba(30,37,26,0.28)] md:bottom-6"
 	>
 		{toast}
 	</div>
 {/if}
 
-<main class="mx-auto w-full max-w-[1340px] overflow-x-clip bg-[#FAF5EE] px-3.5 pt-5 pb-36 text-[#1E251A] sm:px-6 md:px-10 md:pt-7 md:pb-16">
+<main class="mx-auto w-full max-w-[1340px] overflow-x-clip bg-[#FAF5EE] px-3.5 pt-5 pb-48 text-[#1E251A] sm:px-6 md:px-10 md:pt-7 md:pb-16">
 	<div class="mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-[#1E251A]/[0.07] pb-4">
 		<div class="min-w-0">
 			<div class="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#4E5C46]">
@@ -1127,7 +1127,7 @@
 											<p class="mt-1.5 border-t border-[#1E251A]/[0.07] pt-1.5 text-[10px] text-[#4E5C46]">
 												No media attached yet — upload via Edit or share after checkout on
 												<a
-													href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(`Hi Treasure Of Memories, I want to share media for: ${item.title}`)}`}
+													href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(`Hi The Order Loft, I want to share media for: ${item.title}`)}`}
 													target="_blank"
 													rel="noopener noreferrer"
 													class="font-semibold text-[#2E3B29] underline decoration-[#D6AF91] decoration-2 underline-offset-2"
@@ -1299,7 +1299,7 @@
 	<div
 		in:fly={{ y: 24, duration: 220, easing: cubicOut }}
 		out:fly={{ y: 24, duration: 180, easing: cubicOut }}
-		class="fixed inset-x-0 bottom-[56px] z-40 flex items-center justify-between gap-3 border-t border-[#1E251A]/[0.07] bg-[#FFFFFF]/95 px-4 py-2.5 shadow-[0_-4px_20px_rgba(30,37,26,0.06)] backdrop-blur-xl lg:hidden"
+		class="fixed inset-x-0 bottom-[calc(5.75rem+env(safe-area-inset-bottom,0px))] z-40 flex items-center justify-between gap-3 border-t border-[#1E251A]/[0.07] bg-[#FFFFFF]/95 px-4 py-2.5 shadow-[0_-4px_20px_rgba(30,37,26,0.06)] backdrop-blur-xl lg:hidden"
 		style="padding-bottom: max(0.625rem, env(safe-area-inset-bottom));"
 	>
 		<div class="min-w-0">

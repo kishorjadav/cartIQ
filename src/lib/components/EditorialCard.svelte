@@ -315,7 +315,7 @@
 <article
 	onpointerenter={() => (isHovered = true)}
 	onpointerleave={() => (isHovered = false)}
-	class="editorial-card group relative flex w-full min-w-0 flex-col overflow-hidden rounded-[22px] border border-[#1E251A]/[0.12] bg-[#FFFFFF] text-[#1C1E1B] ring-1 ring-[#E9E3D6]/80"
+	class="editorial-card group relative flex w-full min-w-0 flex-col overflow-hidden rounded-[20px] border border-[#1E251A]/[0.12] bg-[#FFFFFF] text-[#1C1E1B] ring-1 ring-[#E9E3D6]/80 sm:rounded-[22px]"
 	class:is-hovered={isHovered}
 >
 	<button
@@ -325,18 +325,18 @@
 		aria-label="Open {item?.title ?? 'product'}{pricing.currentLabel ? ` — ${pricing.currentLabel}` : ''}"
 	>
 		<!-- Uniform Editorial Header -->
-		<div class="flex h-10 shrink-0 items-center justify-between gap-2 px-3.5">
-			<span class="truncate text-[9.5px] font-semibold uppercase tracking-[0.18em] text-[#4E5C46] transition-colors duration-500 group-hover:text-[#1E251A]">
+		<div class="flex h-9 shrink-0 items-center justify-between gap-1.5 px-3 sm:h-10 sm:gap-2 sm:px-3.5">
+			<span class="min-w-0 truncate text-[9px] font-semibold uppercase tracking-[0.1em] text-[#4E5C46] transition-colors duration-500 group-hover:text-[#1E251A] sm:text-[9.5px] sm:tracking-[0.18em]">
 				{item?.brand || item?.category_name || 'Editorial'}
 			</span>
 			{#if primaryActive}
 				<span
-					class="max-w-[48%] shrink-0 truncate rounded-full bg-[#FAF5EE] px-2.5 py-0.5 text-[9px] font-medium text-[#2E3B29] transition-colors duration-500 group-hover:bg-[#E9E3D6]"
+					class="max-w-[46%] shrink-0 truncate rounded-full bg-[#FAF5EE] px-2 py-0.5 text-[8.5px] font-medium text-[#2E3B29] transition-colors duration-500 group-hover:bg-[#E9E3D6] sm:px-2.5 sm:text-[9px]"
 				>
 					{primaryActive}
 				</span>
 			{:else if pricing.discountPct > 0}
-				<span class="shrink-0 rounded-full bg-[#2E3B29] px-2.5 py-0.5 text-[9px] font-semibold tracking-wide text-[#FAF5EE]">
+				<span class="shrink-0 rounded-full bg-[#2E3B29] px-2 py-0.5 text-[8.5px] font-semibold tracking-wide text-[#FAF5EE] sm:px-2.5 sm:text-[9px]">
 					{pricing.discountPct}% OFF
 				</span>
 			{/if}
@@ -388,29 +388,29 @@
 			{/if}
 		</div>
 
-		<!-- Bottom Meta Row: Balanced single-row editorial lockup -->
-		<div class="flex min-h-[60px] shrink-0 items-center justify-between gap-2.5 px-3.5 py-2.5">
-			<div class="min-w-0 flex-1">
-				<h3 class="truncate text-[12px] capitalize font-semibold leading-tight tracking-[-0.015em] text-[#1E251A] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5">
+		<!-- Bottom Meta Row: Full-width title/subtitle + price/CTA row -->
+		<div class="flex shrink-0 flex-col gap-2 px-3 py-2.5 sm:px-3.5 sm:py-3">
+			<div class="min-w-0">
+				<h3 class="line-clamp-2 text-[12.5px] font-semibold capitalize leading-snug tracking-[-0.015em] text-[#1E251A] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5 sm:text-[13.5px]">
 					{item?.title ?? 'Untitled Product'}
 				</h3>
-				<p class="mt-0.5 truncate text-[10px] text-[#4E5C46]">
+				<p class="mt-0.5 truncate text-[10.5px] text-[#4E5C46] sm:text-[11px]">
 					{item?.subtitle || item?.category_name || 'Daily formulation'}
 				</p>
 			</div>
 
-			<div class="flex shrink-0 items-center gap-2.5 whitespace-nowrap tabular-nums">
+			<div class="flex items-end justify-between gap-2 border-t border-[#1E251A]/[0.06] pt-2 tabular-nums">
 				{#if pricing.currentLabel}
-					<div class="flex flex-col items-end leading-none">
-						<div class="flex items-baseline gap-1.5">
+					<div class="flex min-w-0 flex-col leading-none">
+						<div class="flex flex-wrap items-baseline gap-1.5">
+							<span class="text-[13px] font-semibold tracking-tight text-[#1E251A] sm:text-[14px]">
+								{pricing.currentLabel}
+							</span>
 							{#if pricing.scratchLabel}
 								<span class="text-[10px] font-normal text-[#4E5C46]/65 line-through">
 									{pricing.scratchLabel}
 								</span>
 							{/if}
-							<span class="text-[13px] font-semibold tracking-tight text-[#1E251A]">
-								{pricing.currentLabel}
-							</span>
 						</div>
 						{#if pricing.discountPct > 0}
 							<span class="mt-1 text-[9px] font-semibold tracking-wide text-[#2E3B29]">
@@ -418,6 +418,8 @@
 							</span>
 						{/if}
 					</div>
+				{:else}
+					<span></span>
 				{/if}
 
 				<span

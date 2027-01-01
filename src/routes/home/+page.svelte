@@ -296,7 +296,7 @@
 
 <Carousel />
 
-<section class="w-full bg-[#FAF5EE] px-5 py-10 text-[#1E251A] md:px-10 lg:px-14">
+<section class="w-full bg-[#FAF5EE] px-2.5 py-6 text-[#1E251A] md:px-10 md:py-10 lg:px-14">
 	{#if toast}
 		<div
 			class="fixed right-5 top-28 z-50 rounded-full bg-[#2E3B29] px-4 py-2 text-xs font-medium text-[#FAF5EE] shadow-[0_12px_28px_rgba(30,37,26,0.25)]"
@@ -314,10 +314,10 @@
 	{/if}
 
 	<div
-		class="mx-auto max-w-[1440px] px-1 pt-2 pb-[calc(5.5rem+env(safe-area-inset-bottom))] scroll-pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:px-10 md:pb-14 md:scroll-pb-14"
+		class="mx-auto max-w-[1440px] px-0 pt-2 pb-[calc(5.5rem+env(safe-area-inset-bottom))] scroll-pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:px-10 md:pb-14 md:scroll-pb-14"
 	>
-		<div id="catalog" class="rounded-[28px] bg-[#FFFFFF] p-5 shadow-[0_14px_40px_-18px_rgba(30,37,26,0.08)] sm:p-7 md:p-9">
-			<header class="mb-6 flex flex-col gap-3 border-b border-[#1E251A]/[0.07] pb-5 sm:flex-row sm:items-end sm:justify-between">
+		<div id="catalog" class="rounded-[22px] bg-[#FFFFFF] p-3 shadow-[0_14px_40px_-18px_rgba(30,37,26,0.08)] sm:rounded-[28px] sm:p-7 md:p-9">
+			<header class="mb-5 flex flex-col gap-3 border-b border-[#1E251A]/[0.07] pb-4 sm:mb-6 sm:pb-5 sm:flex-row sm:items-end sm:justify-between">
 				<div class="space-y-1">
 					<div class="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#4E5C46]">
 						<span class="inline-block h-1.5 w-1.5 rounded-full bg-[#D3A25D]"></span>
@@ -339,7 +339,7 @@
 			</header>
 
 			{#if breadcrumbNodes.length > 1 || subcategories.length > 0}
-				<div class="mb-8 space-y-3 rounded-2xl bg-[#FAF5EE] p-4 sm:p-5">
+				<div class="mb-6 space-y-3 rounded-2xl bg-[#FAF5EE] p-3.5 sm:mb-8 sm:p-5">
 					{#if breadcrumbNodes.length > 1}
 						<nav aria-label="Category trail" class="flex flex-wrap items-center gap-1.5 text-xs text-[#4E5C46]">
 							{#each breadcrumbNodes as node, idx (node.id)}
@@ -454,7 +454,7 @@
 					</div>
 				</div>
 			{:else}
-				<div class="grid grid-cols-2 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+				<div class="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
 					{#each renderedEditorial as product, i (product.id ?? `${i}-${product.slug ?? product.href}`)}
 						<EditorialCard
 							item={product}

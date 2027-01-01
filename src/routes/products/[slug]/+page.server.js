@@ -82,7 +82,10 @@ export async function load({ params, url }) {
 		...v,
 		options: parseJsonSafe(v.options, {}),
 		prices: parseJsonSafe(v.prices, {}),
-		gallery: parseJsonSafe(v.gallery, [])
+		gallery: parseJsonSafe(v.gallery, []),
+		summary: String(v.summary ?? '').trim(),
+		description: String(v.description ?? '').trim(),
+		benefits: parseJsonSafe(v.benefits, [])
 	}));
 
 	const prices = parseJsonSafe(row.prices, {});
@@ -152,7 +155,10 @@ export async function load({ params, url }) {
 			...v,
 			options: parseJsonSafe(v.options, {}),
 			prices: parseJsonSafe(v.prices, {}),
-			gallery: parseJsonSafe(v.gallery, [])
+			gallery: parseJsonSafe(v.gallery, []),
+			summary: String(v.summary ?? '').trim(),
+			description: String(v.description ?? '').trim(),
+			benefits: parseJsonSafe(v.benefits, [])
 		});
 		relatedVariantMap.set(v.product_id, arr);
 	}

@@ -360,6 +360,9 @@
 				price_in: v.prices?.IN ?? priceIn,
 				price_us: v.prices?.US ?? priceUs,
 				stock_qty: v.stock_qty ?? 0,
+				summary: v.summary || '',
+				description: v.description || '',
+				benefits_text: Array.isArray(v.benefits) ? v.benefits.join('\n') : '',
 				image_url: v.image_url || '',
 				secondary_urls: Array.isArray(v.gallery) ? v.gallery.map((g) => g.url).join('\n') : '',
 				sort_order: v.sort_order ?? idx,
@@ -526,6 +529,9 @@
 				price_in: priceIn,
 				price_us: priceUs,
 				stock_qty: 0,
+				summary: preset.summary || '',
+				description: preset.description || '',
+				benefits_text: preset.benefits_text || '',
 				image_url: thumbnailUrl || '',
 				secondary_urls: secondaryProductUrls || '',
 				sort_order: idx,
@@ -577,6 +583,9 @@
 				price_in: priceIn,
 				price_us: priceUs,
 				stock_qty: 0,
+				summary: '',
+				description: '',
+				benefits_text: '',
 				image_url: thumbnailUrl || '',
 				secondary_urls: secondaryProductUrls || '',
 				sort_order: variantDrafts.length + created.length,
@@ -595,6 +604,9 @@
 			attrs: { ...(src.attrs || {}) },
 			title: src.title ? `${src.title} (Copy)` : '',
 			sku: src.sku ? `${src.sku}-COPY-${variantDrafts.length + 1}` : '',
+			summary: src.summary || '',
+			description: src.description || '',
+			benefits_text: src.benefits_text || '',
 			sort_order: variantDrafts.length
 		};
 		variantDrafts = [...variantDrafts.slice(0, idx + 1), copy, ...variantDrafts.slice(idx + 1)];
@@ -1535,6 +1547,38 @@
 									</label>
 								</div>
 
+								<div class="space-y-2 rounded-lg border border-[#2c1f17]/10 bg-white/75 p-2.5">
+									<div class="text-[10px] font-semibold uppercase tracking-wider opacity-65">
+										Optional Copy Overrides (defaults to main product if blank)
+									</div>
+									<label class="block space-y-1">
+										<span class="text-[11px]">Short Summary</span>
+										<input
+											bind:value={v.summary}
+											placeholder={productSummary || 'Uses main product summary'}
+											class="sek-input-wrap w-full rounded-lg border border-[#2c1f17]/15 bg-white px-2.5 py-1.5 text-[11px]"
+										/>
+									</label>
+									<label class="block space-y-1">
+										<span class="text-[11px]">Description</span>
+										<textarea
+											rows="2"
+											bind:value={v.description}
+											placeholder={productDescription || 'Uses main product description'}
+											class="sek-input-wrap w-full rounded-lg border border-[#2c1f17]/15 bg-white px-2.5 py-1.5 text-[11px]"
+										></textarea>
+									</label>
+									<label class="block space-y-1">
+										<span class="text-[11px]">Highlights (one per line)</span>
+										<textarea
+											rows="2"
+											bind:value={v.benefits_text}
+											placeholder={productBenefitsText || 'Uses main product highlights'}
+											class="sek-input-wrap w-full rounded-lg border border-[#2c1f17]/15 bg-white px-2.5 py-1.5 text-[11px]"
+										></textarea>
+									</label>
+								</div>
+
 								{#if buildPreviewStrip(v.image_url, v.secondary_urls).length > 0}
 									<div class="flex flex-wrap gap-2.5 rounded-lg border border-[#2c1f17]/10 bg-white/80 p-2">
 										{#each buildPreviewStrip(v.image_url, v.secondary_urls) as img, i}
@@ -1616,6 +1660,9 @@
 									<input type="hidden" name="title" value={v.title} />
 									<input type="hidden" name="sku" value={v.sku} />
 									<input type="hidden" name="stock_qty" value={v.stock_qty} />
+									<input type="hidden" name="summary" value={v.summary || ''} />
+									<input type="hidden" name="description" value={v.description || ''} />
+									<input type="hidden" name="benefits_text" value={v.benefits_text || ''} />
 									<input type="hidden" name="image_url" value={v.image_url} />
 									<input type="hidden" name="secondary_images_text" value={v.secondary_urls} />
 									<input type="hidden" name="options_json" value={buildOptionsJson(v)} />

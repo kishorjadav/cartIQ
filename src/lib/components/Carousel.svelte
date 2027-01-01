@@ -532,7 +532,7 @@
 		{#key active.id}
 			<div class="absolute inset-0" in:fade={{ duration: 420 }}>
 				{#if active.assetKind === 'jasmine'}
-					<svg class="animate-float-delayed absolute -left-8 top-[30%] h-24 w-24 opacity-60 blur-[2px] md:h-36 md:w-36" viewBox="0 0 120 120">
+					<svg class="animate-float-delayed absolute -left-8 top-[28%] h-20 w-20 opacity-55 blur-[1.5px] md:h-36 md:w-36" viewBox="0 0 120 120">
 						<path d="M58 66 L52 96" stroke="#4E5C46" stroke-width="4" stroke-linecap="round" />
 						<g transform="translate(60 56)">
 							{#each [0, 72, 144, 216, 288] as deg}
@@ -541,7 +541,7 @@
 							<circle r="6" fill="#D3A25D" />
 						</g>
 					</svg>
-					<svg class="animate-float-slow absolute left-[9%] top-[16%] h-16 w-16 opacity-70 md:h-24 md:w-24" viewBox="0 0 120 120">
+					<svg class="animate-float-slow absolute left-[6%] top-[10%] h-14 w-14 opacity-65 md:left-[9%] md:top-[16%] md:h-24 md:w-24" viewBox="0 0 120 120">
 						<path d="M62 68 L68 98" stroke="#4E5C46" stroke-width="3.5" stroke-linecap="round" />
 						<g transform="translate(60 56) rotate(-14)">
 							{#each [0, 72, 144, 216, 288] as deg}
@@ -550,22 +550,7 @@
 							<circle r="5.5" fill="#D3A25D" />
 						</g>
 					</svg>
-					<svg class="animate-float-delayed absolute left-[24%] top-[12%] hidden h-16 w-16 opacity-65 sm:block" viewBox="0 0 120 120">
-						<g transform="translate(60 56) rotate(22)">
-							{#each [0, 72, 144, 216, 288] as deg}
-								<ellipse cx="0" cy="-22" rx="10" ry="22" fill="#FAF5EE" transform="rotate({deg})" />
-							{/each}
-							<circle r="5" fill="#D3A25D" />
-						</g>
-					</svg>
-					<svg class="animate-float-slow absolute left-[34%] top-[24%] hidden h-12 w-12 opacity-60 md:block" viewBox="0 0 80 80">
-						<circle cx="40" cy="40" r="24" fill="#FFFFFF" />
-						<path d="M24 44 C26 26, 52 24, 56 42" fill="none" stroke="#D3A25D" stroke-width="3" stroke-linecap="round" />
-					</svg>
-					<svg class="animate-float-delayed absolute left-[58%] top-[15%] hidden h-12 w-12 opacity-55 md:block" viewBox="0 0 80 80">
-						<circle cx="40" cy="40" r="22" fill="#FAF5EE" />
-					</svg>
-					<svg class="animate-float-slow absolute right-[28%] top-[15%] hidden h-16 w-16 opacity-65 sm:block" viewBox="0 0 120 120">
+					<svg class="animate-float-delayed absolute right-[6%] top-[12%] h-14 w-14 opacity-60 sm:right-[28%] sm:top-[15%] sm:h-16 sm:w-16" viewBox="0 0 120 120">
 						<g transform="translate(60 56) rotate(12)">
 							{#each [0, 72, 144, 216, 288] as deg}
 								<ellipse cx="0" cy="-21" rx="9.5" ry="21" fill="#FFFFFF" transform="rotate({deg})" />
@@ -577,99 +562,45 @@
 						<circle cx="60" cy="64" r="42" fill="#FAF5EE" />
 						<path d="M26 66 C28 38, 66 24, 86 48" fill="none" stroke="#D3A25D" stroke-width="4" stroke-linecap="round" />
 					</svg>
-					<svg class="animate-float-slow absolute bottom-[16%] right-[20%] hidden h-16 w-16 opacity-65 md:block" viewBox="0 0 120 120">
-						<g transform="translate(60 56) rotate(-25)">
-							{#each [0, 72, 144, 216, 288] as deg}
-								<ellipse cx="0" cy="-21" rx="9.5" ry="21" fill="#FFFFFF" transform="rotate({deg})" />
-							{/each}
-							<circle r="5" fill="#D3A25D" />
-						</g>
-					</svg>
 				{:else if active.assetKind === 'dew'}
-					<svg class="animate-float-delayed absolute -left-10 top-[28%] h-28 w-28 opacity-55 blur-[3px] md:h-40 md:w-40" viewBox="0 0 120 120">
+					<svg class="animate-float-delayed absolute -left-8 top-[28%] h-20 w-20 opacity-55 blur-[2px] md:h-40 md:w-40" viewBox="0 0 120 120">
 						<circle cx="60" cy="60" r="46" fill="#D3A25D" opacity="0.6" />
 						<ellipse cx="42" cy="35" rx="16" ry="8" transform="rotate(-28 42 35)" fill="#FAF5EE" opacity="0.85" />
 					</svg>
-					<svg class="animate-float-slow absolute left-[10%] top-[16%] h-16 w-16 opacity-70 md:h-24 md:w-24" viewBox="0 0 120 120">
+					<svg class="animate-float-slow absolute left-[6%] top-[10%] h-14 w-14 opacity-65 md:left-[10%] md:top-[16%] md:h-24 md:w-24" viewBox="0 0 120 120">
 						<circle cx="60" cy="60" r="42" fill="#D3A25D" opacity="0.65" />
 						<ellipse cx="44" cy="36" rx="13" ry="7" transform="rotate(-26 44 36)" fill="#FFFFFF" opacity="0.85" />
 					</svg>
-					<svg class="animate-float-delayed absolute left-[24%] top-[12%] hidden h-14 w-14 opacity-60 sm:block" viewBox="0 0 120 120">
-						<circle cx="60" cy="60" r="38" fill="#D3A25D" opacity="0.5" />
-					</svg>
-					<svg class="animate-float-slow absolute left-[32%] top-[27%] hidden h-14 w-14 opacity-65 md:block" viewBox="0 0 80 80" fill="none">
-						<path d="M22 62 Q42 42 60 18 M30 52 L22 36 M42 42 L62 40" stroke="#2E3B29" stroke-width="3.2" stroke-linecap="round" />
-					</svg>
-					<svg class="animate-float-delayed absolute left-[56%] top-[14%] hidden h-12 w-12 opacity-60 md:block" viewBox="0 0 80 80" fill="none">
-						<path d="M18 58 Q40 40 62 22 M30 48 L24 30" stroke="#2E3B29" stroke-width="3" stroke-linecap="round" />
-					</svg>
-					<svg class="animate-float-slow absolute right-[29%] top-[16%] hidden h-16 w-16 opacity-65 sm:block" viewBox="0 0 120 120">
+					<svg class="animate-float-delayed absolute right-[6%] top-[12%] h-14 w-14 opacity-60 sm:right-[29%] sm:top-[16%] sm:h-16 sm:w-16" viewBox="0 0 120 120">
 						<circle cx="60" cy="60" r="40" fill="#D3A25D" opacity="0.55" />
 					</svg>
-					<svg class="animate-float-delayed absolute right-[10%] top-[34%] hidden h-28 w-28 opacity-55 blur-[1px] lg:block" viewBox="0 0 120 120" fill="none">
-						<path d="M24 98 Q60 66 96 26 M40 82 L28 54 M58 64 L92 60" stroke="#2E3B29" stroke-width="4.5" stroke-linecap="round" />
-					</svg>
-					<svg class="animate-float-slow absolute bottom-[18%] right-[22%] hidden h-14 w-14 opacity-65 md:block" viewBox="0 0 120 120">
-						<circle cx="60" cy="60" r="38" fill="#D3A25D" opacity="0.6" />
-					</svg>
 				{:else if active.assetKind === 'cloud'}
-					<svg class="animate-float-delayed absolute -left-8 top-[30%] h-28 w-28 opacity-60 blur-[2.5px] md:h-36 md:w-36" viewBox="0 0 120 120">
+					<svg class="animate-float-delayed absolute -left-8 top-[28%] h-20 w-20 opacity-55 blur-[2px] md:h-36 md:w-36" viewBox="0 0 120 120">
 						<ellipse cx="52" cy="56" rx="26" ry="14" transform="rotate(-18 52 56)" fill="#FFFFFF" />
 						<ellipse cx="70" cy="68" rx="20" ry="11" transform="rotate(16 70 68)" fill="#D3A25D" opacity="0.45" />
 					</svg>
-					<svg class="animate-float-slow absolute left-[12%] top-[16%] h-16 w-16 opacity-70 md:h-24 md:w-24" viewBox="0 0 120 120">
+					<svg class="animate-float-slow absolute left-[6%] top-[10%] h-14 w-14 opacity-65 md:left-[12%] md:top-[16%] md:h-24 md:w-24" viewBox="0 0 120 120">
 						<circle cx="60" cy="60" r="34" fill="#FFFFFF" />
 					</svg>
-					<svg class="animate-float-delayed absolute left-[24%] top-[12%] hidden h-14 w-14 opacity-60 sm:block" viewBox="0 0 120 120">
-						<ellipse cx="56" cy="56" rx="24" ry="12" fill="#FAF5EE" />
-					</svg>
-					<svg class="animate-float-slow absolute left-[34%] top-[27%] hidden h-12 w-12 opacity-65 md:block" viewBox="0 0 80 80">
-						<circle cx="40" cy="42" r="21" fill="#FFFFFF" />
-					</svg>
-					<svg class="animate-float-delayed absolute left-[56%] top-[15%] hidden h-12 w-12 opacity-60 md:block" viewBox="0 0 80 80">
-						<circle cx="40" cy="42" r="20" fill="#FAF5EE" />
-					</svg>
-					<svg class="animate-float-slow absolute right-[29%] top-[16%] hidden h-16 w-16 opacity-65 sm:block" viewBox="0 0 120 120">
+					<svg class="animate-float-delayed absolute right-[6%] top-[12%] h-14 w-14 opacity-60 sm:right-[29%] sm:top-[16%] sm:h-16 sm:w-16" viewBox="0 0 120 120">
 						<ellipse cx="54" cy="54" rx="22" ry="11" fill="#FFFFFF" />
 					</svg>
-					<svg class="animate-float-delayed absolute right-[10%] top-[36%] hidden h-28 w-28 opacity-55 lg:block" viewBox="0 0 120 120">
-						<path d="M62 24 C74 36, 98 54, 96 74 C94 94, 72 104, 52 98" fill="#FAF5EE" stroke="#4E5C46" stroke-width="3.2" stroke-linecap="round" />
-					</svg>
-					<svg class="animate-float-slow absolute bottom-[18%] right-[22%] hidden h-16 w-16 opacity-60 md:block" viewBox="0 0 120 120">
-						<ellipse cx="58" cy="58" rx="22" ry="11" fill="#D3A25D" opacity="0.5" />
-					</svg>
 				{:else if active.assetKind === 'rose'}
-					<svg class="animate-float-delayed absolute -left-8 top-[30%] h-28 w-28 opacity-60 blur-[2.5px] md:h-36 md:w-36" viewBox="0 0 120 120">
+					<svg class="animate-float-delayed absolute -left-8 top-[28%] h-20 w-20 opacity-55 blur-[2px] md:h-36 md:w-36" viewBox="0 0 120 120">
 						<path d="M60 16 C92 26 106 62 86 94 C68 112 36 104 26 76 Z" fill="#E8C6BA" />
 					</svg>
-					<svg class="animate-float-slow absolute left-[14%] top-[16%] h-16 w-16 opacity-70 md:h-24 md:w-24" viewBox="0 0 120 120">
+					<svg class="animate-float-slow absolute left-[6%] top-[10%] h-14 w-14 opacity-65 md:left-[14%] md:top-[16%] md:h-24 md:w-24" viewBox="0 0 120 120">
 						<path d="M58 16 C88 24 102 58 84 88 C66 106 38 98 28 74 Z" fill="#FAF5EE" />
 					</svg>
-					<svg class="animate-float-delayed absolute left-[24%] top-[12%] hidden h-14 w-14 opacity-60 sm:block" viewBox="0 0 120 120">
-						<path d="M60 18 C88 26 98 56 80 84 Z" fill="#E8C6BA" />
-					</svg>
-					<svg class="animate-float-slow absolute left-[34%] top-[27%] hidden h-12 w-12 opacity-65 md:block" viewBox="0 0 100 100">
-						<circle cx="48" cy="52" r="14" fill="#FFFFFF" opacity="0.7" />
-					</svg>
-					<svg class="animate-float-delayed absolute left-[56%] top-[15%] hidden h-12 w-12 opacity-60 md:block" viewBox="0 0 100 100">
-						<circle cx="52" cy="48" r="11" fill="#FFFFFF" opacity="0.65" />
-					</svg>
-					<svg class="animate-float-slow absolute right-[29%] top-[16%] hidden h-16 w-16 opacity-65 sm:block" viewBox="0 0 120 120">
+					<svg class="animate-float-delayed absolute right-[6%] top-[12%] h-14 w-14 opacity-60 sm:right-[29%] sm:top-[16%] sm:h-16 sm:w-16" viewBox="0 0 120 120">
 						<path d="M58 20 C86 28 96 56 78 84 Z" fill="#FAF5EE" />
 					</svg>
-					<svg class="animate-float-delayed absolute right-[10%] top-[34%] hidden h-28 w-28 opacity-55 lg:block" viewBox="0 0 120 120">
-						<circle cx="54" cy="62" r="22" fill="#FFFFFF" opacity="0.7" />
-						<circle cx="78" cy="44" r="13" fill="#D3A25D" opacity="0.35" />
-					</svg>
-					<svg class="animate-float-slow absolute bottom-[18%] right-[22%] hidden h-16 w-16 opacity-60 md:block" viewBox="0 0 120 120">
-						<path d="M60 22 C84 30 94 56 78 80 Z" fill="#E8C6BA" />
-					</svg>
 				{:else if active.assetKind === 'night'}
-					<svg class="animate-float-delayed absolute -left-8 top-[32%] h-28 w-28 opacity-55 blur-[2.5px] md:h-36 md:w-36" viewBox="0 0 120 120">
+					<svg class="animate-float-delayed absolute -left-8 top-[28%] h-20 w-20 opacity-55 blur-[2px] md:h-36 md:w-36" viewBox="0 0 120 120">
 						<path d="M30 86 Q60 60 88 30" stroke="#D3A25D" stroke-width="4" stroke-linecap="round" fill="none" />
 						<ellipse cx="46" cy="52" rx="14" ry="18" transform="rotate(-24 46 52)" fill="#D3A25D" opacity="0.75" />
 					</svg>
-					<svg class="animate-float-slow absolute left-[12%] top-[16%] h-16 w-16 opacity-65 md:h-24 md:w-24" viewBox="0 0 120 120">
+					<svg class="animate-float-slow absolute left-[6%] top-[10%] h-14 w-14 opacity-65 md:left-[12%] md:top-[16%] md:h-24 md:w-24" viewBox="0 0 120 120">
 						<g transform="translate(60 56)">
 							{#each [0, 72, 144, 216, 288] as deg}
 								<ellipse cx="0" cy="-20" rx="8" ry="18" fill="#FAF5EE" opacity="0.85" transform="rotate({deg})" />
@@ -677,51 +608,20 @@
 							<circle r="5" fill="#D3A25D" />
 						</g>
 					</svg>
-					<svg class="animate-float-delayed absolute left-[24%] top-[12%] hidden h-14 w-14 opacity-55 sm:block" viewBox="0 0 120 120">
-						<ellipse cx="52" cy="58" rx="14" ry="18" fill="#D3A25D" opacity="0.6" />
-					</svg>
-					<svg class="animate-float-slow absolute left-[34%] top-[27%] hidden h-12 w-12 opacity-60 md:block" viewBox="0 0 100 100">
-						<circle cx="50" cy="50" r="14" fill="#FAF5EE" opacity="0.7" />
-					</svg>
-					<svg class="animate-float-delayed absolute left-[56%] top-[15%] hidden h-12 w-12 opacity-55 md:block" viewBox="0 0 100 100">
-						<circle cx="50" cy="50" r="11" fill="#D3A25D" opacity="0.65" />
-					</svg>
-					<svg class="animate-float-slow absolute right-[29%] top-[16%] hidden h-16 w-16 opacity-60 sm:block" viewBox="0 0 120 120">
+					<svg class="animate-float-delayed absolute right-[6%] top-[12%] h-14 w-14 opacity-60 sm:right-[29%] sm:top-[16%] sm:h-16 sm:w-16" viewBox="0 0 120 120">
 						<ellipse cx="48" cy="56" rx="13" ry="16" fill="#D3A25D" opacity="0.65" />
 					</svg>
-					<svg class="animate-float-delayed absolute right-[10%] top-[36%] hidden h-28 w-28 opacity-55 lg:block" viewBox="0 0 120 120">
-						<ellipse cx="48" cy="62" rx="22" ry="12" transform="rotate(-28 48 62)" fill="#4E5C46" opacity="0.85" />
-					</svg>
-					<svg class="animate-float-slow absolute bottom-[18%] right-[22%] hidden h-16 w-16 opacity-60 md:block" viewBox="0 0 120 120">
-						<ellipse cx="56" cy="56" rx="13" ry="16" fill="#D3A25D" opacity="0.6" />
-					</svg>
 				{:else}
-					<svg class="animate-float-delayed absolute -left-8 top-[31%] h-28 w-28 opacity-60 blur-[2.5px] md:h-36 md:w-36" viewBox="0 0 120 120">
+					<svg class="animate-float-delayed absolute -left-8 top-[28%] h-20 w-20 opacity-55 blur-[2px] md:h-36 md:w-36" viewBox="0 0 120 120">
 						<path d="M26 88 Q62 56 94 26" stroke="#2E3B29" stroke-width="4" stroke-linecap="round" fill="none" />
 						<ellipse cx="46" cy="54" rx="16" ry="10" transform="rotate(-32 46 54)" fill="#4E5C46" />
 						<ellipse cx="72" cy="40" rx="14" ry="8" transform="rotate(14 72 40)" fill="#FAF5EE" />
 					</svg>
-					<svg class="animate-float-slow absolute left-[12%] top-[16%] h-16 w-16 opacity-70 md:h-24 md:w-24" viewBox="0 0 120 120">
+					<svg class="animate-float-slow absolute left-[6%] top-[10%] h-14 w-14 opacity-65 md:left-[12%] md:top-[16%] md:h-24 md:w-24" viewBox="0 0 120 120">
 						<ellipse cx="60" cy="60" rx="22" ry="32" transform="rotate(18 60 60)" fill="#FAF5EE" stroke="#D3A25D" stroke-width="2.5" />
 					</svg>
-					<svg class="animate-float-delayed absolute left-[24%] top-[12%] hidden h-14 w-14 opacity-60 sm:block" viewBox="0 0 120 120">
-						<ellipse cx="60" cy="60" rx="16" ry="24" transform="rotate(-20 60 60)" fill="#FFFFFF" />
-					</svg>
-					<svg class="animate-float-slow absolute left-[34%] top-[27%] hidden h-12 w-12 opacity-65 md:block" viewBox="0 0 80 80">
-						<path d="M18 62 Q40 42 62 20" stroke="#2E3B29" stroke-width="3.5" stroke-linecap="round" fill="none" />
-					</svg>
-					<svg class="animate-float-delayed absolute left-[56%] top-[15%] hidden h-12 w-12 opacity-60 md:block" viewBox="0 0 80 80">
-						<ellipse cx="40" cy="40" rx="14" ry="20" fill="#FAF5EE" />
-					</svg>
-					<svg class="animate-float-slow absolute right-[29%] top-[16%] hidden h-16 w-16 opacity-65 sm:block" viewBox="0 0 120 120">
+					<svg class="animate-float-delayed absolute right-[6%] top-[12%] h-14 w-14 opacity-60 sm:right-[29%] sm:top-[16%] sm:h-16 sm:w-16" viewBox="0 0 120 120">
 						<ellipse cx="60" cy="60" rx="18" ry="26" transform="rotate(24 60 60)" fill="#FAF5EE" />
-					</svg>
-					<svg class="animate-float-delayed absolute right-[10%] top-[34%] hidden h-28 w-28 opacity-55 lg:block" viewBox="0 0 120 120">
-						<path d="M24 84 Q60 54 96 24" stroke="#2E3B29" stroke-width="4" stroke-linecap="round" fill="none" />
-						<ellipse cx="66" cy="52" rx="20" ry="11" transform="rotate(-20 66 52)" fill="#4E5C46" opacity="0.85" />
-					</svg>
-					<svg class="animate-float-slow absolute bottom-[18%] right-[22%] hidden h-16 w-16 opacity-60 md:block" viewBox="0 0 120 120">
-						<ellipse cx="60" cy="60" rx="16" ry="24" fill="#D3A25D" opacity="0.45" />
 					</svg>
 				{/if}
 			</div>
@@ -729,7 +629,7 @@
 	</div>
 
 	<!-- Main Responsive Container -->
-	<div class="relative z-10 mx-auto flex w-full max-w-[1380px] flex-col gap-4 px-4 pt-4 pb-4 sm:px-8 md:gap-6 md:px-10 md:py-8">
+	<div class="relative z-10 mx-auto flex w-full max-w-[1380px] flex-col gap-3 px-3 pt-4 pb-6 sm:gap-4 sm:px-8 md:gap-6 md:px-10 md:py-8">
 		<div class="grid grid-cols-1 items-center gap-2.5 md:grid-cols-12 md:gap-8">
 			<!-- Editorial Card -->
 			<div class="order-2 md:order-1 md:col-span-5 lg:col-span-4">
@@ -810,11 +710,11 @@
 				{/key}
 			</div>
 
-			<!-- Product Stage (no overflow clip / no seam) -->
-			<div class="order-1 -mx-4 flex items-center justify-center sm:mx-0 md:order-2 md:col-span-7 lg:col-span-5">
+			<!-- Product Stage -->
+			<div class="order-1 -mx-3 flex items-center justify-center sm:mx-0 md:order-2 md:col-span-7 lg:col-span-5">
 				{#key active.id}
 					<div
-						class="product-float-bob relative flex h-[340px] w-full items-center justify-center sm:h-[380px] lg:h-[470px]"
+						class="product-float-bob relative flex h-[300px] w-full items-center justify-center sm:h-[380px] lg:h-[470px]"
 						in:fly={{ x: direction * 60, duration: 480, easing: cubicOut }}
 					>
 						{#if activeImageSrc && !failedImages[active.id]}
@@ -822,7 +722,7 @@
 								src={activeImageSrc}
 								alt="{active.title} ({active.size})"
 								onerror={() => handleImageError(active)}
-								class="h-full w-full scale-125 object-contain sm:scale-115"
+								class="h-full w-full scale-115 object-contain sm:scale-115"
 							/>
 						{:else}
 							<div class="flex h-44 w-44 items-center justify-center rounded-2xl border border-[#1E251A]/15 bg-[#FFFFFF]/70 text-xs font-semibold text-[#1E251A]">
@@ -875,23 +775,23 @@
 			</div>
 		</div>
 
-		<!-- Controls Pill (Desktop only) -->
-		<div class="no-scrollbar mx-auto hidden max-w-full items-center gap-2 overflow-x-auto rounded-full border border-[#1E251A]/15 bg-[#1E251A]/95 px-3.5 py-1.5 text-[#FAF5EE] md:flex">
+		<!-- Controls Pill (Mobile + Desktop) -->
+		<div class="no-scrollbar mx-auto flex max-w-full items-center gap-1.5 overflow-x-auto rounded-full border border-[#1E251A]/15 bg-[#1E251A]/95 px-2.5 py-1.5 text-[#FAF5EE] sm:gap-2 sm:px-3.5">
 			<button
 				type="button"
 				onclick={prev}
-				class="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-xs transition hover:bg-[#FAF5EE]/15"
+				class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-xs transition hover:bg-[#FAF5EE]/15 sm:h-7 sm:w-7"
 				aria-label="Previous slide"
 			>
 				←
 			</button>
 
-			<div class="flex items-center gap-1.5 px-0.5">
+			<div class="flex items-center gap-1 px-0.5 sm:gap-1.5">
 				{#each SLIDES as slide, i}
 					<button
 						type="button"
 						onclick={() => goTo(i)}
-						class="relative flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-all {i === activeIndex
+						class="relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-all sm:h-9 sm:w-9 {i === activeIndex
 							? 'ring-2 ring-[#D3A25D]'
 							: 'opacity-70 hover:opacity-100'}"
 						aria-label="Go to {slide.title}"
@@ -918,7 +818,7 @@
 			<button
 				type="button"
 				onclick={next}
-				class="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-xs transition hover:bg-[#FAF5EE]/15"
+				class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-xs transition hover:bg-[#FAF5EE]/15 sm:h-7 sm:w-7"
 				aria-label="Next slide"
 			>
 				→
@@ -926,17 +826,17 @@
 
 			<span class="mx-0.5 h-4 w-px shrink-0 bg-[#FAF5EE]/20"></span>
 
-			<span class="min-w-[38px] shrink-0 text-center text-[10px] font-medium tabular-nums opacity-85">
+			<span class="min-w-[34px] shrink-0 text-center text-[9.5px] font-medium tabular-nums opacity-85 sm:min-w-[38px] sm:text-[10px]">
 				0{activeIndex + 1} / 0{SLIDES.length}
 			</span>
 
 			<button
 				type="button"
 				onclick={togglePlay}
-				class="relative flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition hover:bg-[#FAF5EE]/15"
+				class="relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition hover:bg-[#FAF5EE]/15 sm:h-8 sm:w-8"
 				aria-label={isPlaying ? 'Pause autoplay' : 'Play autoplay'}
 			>
-				<svg class="h-8 w-8 -rotate-90" viewBox="0 0 28 28">
+				<svg class="h-7 w-7 -rotate-90 sm:h-8 sm:w-8" viewBox="0 0 28 28">
 					<circle cx="14" cy="14" r="11" stroke="rgba(250,245,238,0.25)" stroke-width="1.5" fill="none" />
 					<circle
 						cx="14"
@@ -950,7 +850,7 @@
 						stroke-linecap="round"
 					/>
 				</svg>
-				<span class="absolute text-[9px] leading-none">{isPlaying ? '❚❚' : '▶'}</span>
+				<span class="absolute text-[8.5px] leading-none sm:text-[9px]">{isPlaying ? '❚❚' : '▶'}</span>
 			</button>
 		</div>
 	</div>

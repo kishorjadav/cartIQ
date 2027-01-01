@@ -267,6 +267,8 @@
 		variants[0] ? extractSize(variants[0]) || product?.sizes?.[0] || '' : product?.sizes?.[0] ?? ''
 	);
 	let activeImageIndex = $state(0);
+	let swipeDirection = $state(1); // 1 = next (slide from right), -1 = prev (slide from left)
+	let slideKey = $state(0);
 	let quantity = $state(1);
 	let orderRef = $state('');
 	let mediaNote = $state('');
@@ -284,6 +286,11 @@
 	let lightboxOpen = $state(false);
 	let zoomActive = $state(false);
 	let zoomOrigin = $state('50% 50%');
+
+	// Touch swipe state for mobile gallery
+	let touchStartX = 0;
+	let touchStartY = 0;
+	let touchSwiped = false;
 
 	function readStoredCartCount() {
 		if (typeof window === 'undefined') return 0;
@@ -402,6 +409,20 @@
 		};
 	});
 
+	const isOutOfStock = $derived.by(() => {
+		if (activeVariant && activeVariant.stock_qty !== undefined && activeVariant.stock_qty !== null) {
+			return Number(activeVariant.stock_qty) <= 0;
+		}
+		if (product?.stock_qty !== undefined && product?.stock_qty !== null) {
+			return Number(product.stock_qty) <= 0;
+		}
+		return false;
+	});
+
+	const displayHeading = $derived(
+		String(activeVariant?.title ?? product.title ?? product.name ?? 'Untitled Product').trim()
+	);
+
 	const totalPriceLabel = $derived.by(() => {
 		const unit = activePricing?.current ?? Number(product.price ?? 0);
 		const safeQty = Math.max(1, Number(quantity) || 1);
@@ -497,9 +518,22 @@
 	});
 
 	const shortSummary = $derived(
-		String(product.short_summary ?? product.summary ?? '').trim()
+		String(
+			activeVariant?.summary?.trim() ||
+				product.short_summary ||
+				product.summary ||
+				''
+		).trim()
 	);
-	const rawDescription = $derived(String(product.description ?? '').trim());
+
+	const rawDescription = $derived(
+		String(
+			activeVariant?.description?.trim() ||
+				product.description ||
+				''
+		).trim()
+	);
+
 	const isLoremDescription = $derived(/lorem ipsum/i.test(rawDescription));
 	const descriptionLines = $derived.by(() => {
 		if (!rawDescription || isLoremDescription) return [];
@@ -508,9 +542,11 @@
 			.map((s) => s.replace(/^[-•*]\s*/, '').trim())
 			.filter(Boolean);
 	});
+
 	const dispatchText = $derived(
 		String(
-			product.dispatch_label ??
+			activeVariant?.dispatch_label ??
+				product.dispatch_label ??
 				product.dispatchLabel ??
 				product.dispatch_time ??
 				product.dispatch_days ??
@@ -518,9 +554,11 @@
 				'24–48h Dispatch'
 		).trim() || '24–48h Dispatch'
 	);
+
 	const deliveryText = $derived(
 		String(
-			product.delivery_label ??
+			activeVariant?.delivery_label ??
+				product.delivery_label ??
 				product.deliveryLabel ??
 				product.delivery_time ??
 				product.delivery_days ??
@@ -528,9 +566,21 @@
 				'3–4 Working Days Delivery'
 		).trim() || '3–4 Working Days Delivery'
 	);
-	const highlights = $derived(
+
+	const variantHighlights = $derived(
+		normalizeHighlights(
+			activeVariant?.benefits ?? activeVariant?.highlights ?? activeVariant?.features
+		)
+	);
+
+	const productHighlights = $derived(
 		normalizeHighlights(product.highlights ?? product.benefits ?? product.features)
 	);
+
+	const highlights = $derived(
+		variantHighlights.length > 0 ? variantHighlights : productHighlights
+	);
+
 	const quickPills = $derived.by(() => {
 		const pills = [];
 		for (const line of highlights) {
@@ -542,6 +592,7 @@
 		}
 		return pills;
 	});
+
 	const detailPairs = $derived.by(() => {
 		const pairs = [];
 		if (product.brand) pairs.push(['Brand', product.brand]);
@@ -567,7 +618,10 @@
 
 	function selectColor(color) {
 		selectedColor = color;
+		swipeDirection = 1;
 		activeImageIndex = 0;
+		slideKey += 1;
+		descriptionExpanded = false;
 
 		const target = String(color).toLowerCase();
 		const colorVars = variants.filter((v) => extractColor(v).toLowerCase() === target);
@@ -586,7 +640,10 @@
 
 	function selectSize(size) {
 		selectedSize = size;
+		swipeDirection = 1;
 		activeImageIndex = 0;
+		slideKey += 1;
+		descriptionExpanded = false;
 
 		const sizeTarget = String(size).toLowerCase();
 		const match =
@@ -611,7 +668,10 @@
 
 		if (match) {
 			selectedVariantId = match.id;
+			swipeDirection = 1;
 			activeImageIndex = 0;
+			slideKey += 1;
+			descriptionExpanded = false;
 			const c = extractColor(match);
 			const s = extractSize(match);
 			if (c) selectedColor = c;
@@ -619,10 +679,51 @@
 		}
 	}
 
+	function selectGalleryIndex(index) {
+		const len = displayGallery.length;
+		if (len <= 1) return;
+		const nextIdx = ((index % len) + len) % len;
+		if (nextIdx === activeImageIndex) return;
+		swipeDirection = nextIdx > activeImageIndex ? 1 : -1;
+		activeImageIndex = nextIdx;
+		slideKey += 1;
+	}
+
 	function stepGallery(delta) {
 		const len = displayGallery.length;
 		if (len <= 1) return;
+		swipeDirection = delta >= 0 ? 1 : -1;
 		activeImageIndex = (activeImageIndex + delta + len) % len;
+		slideKey += 1;
+	}
+
+	function handleTouchStart(e) {
+		const touch = e.changedTouches?.[0];
+		if (!touch) return;
+		touchStartX = touch.clientX;
+		touchStartY = touch.clientY;
+		touchSwiped = false;
+	}
+
+	function handleTouchMove(e) {
+		const touch = e.changedTouches?.[0];
+		if (!touch || displayGallery.length <= 1) return;
+		const dx = touch.clientX - touchStartX;
+		const dy = touch.clientY - touchStartY;
+		if (Math.abs(dx) > 24 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+			touchSwiped = true;
+		}
+	}
+
+	function handleTouchEnd(e) {
+		const touch = e.changedTouches?.[0];
+		if (!touch || displayGallery.length <= 1) return;
+		const dx = touch.clientX - touchStartX;
+		const dy = touch.clientY - touchStartY;
+		if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+			stepGallery(dx < 0 ? 1 : -1);
+			touchSwiped = true;
+		}
 	}
 
 	function handleZoomMove(e) {
@@ -657,6 +758,7 @@
 	}
 
 	function addToCart() {
+		if (isOutOfStock) return;
 		const safeQty = Math.max(1, Math.min(99, Number(quantity) || 1));
 		const unitPrice = activePricing?.current ?? Number(product.price ?? 0);
 		const item = {
@@ -664,7 +766,7 @@
 			variantId: activeVariant?.id ?? null,
 			sku: activeVariant?.sku ?? product.sku ?? null,
 			slug: product.slug,
-			title: product.title ?? product.name,
+			title: displayHeading,
 			brand: product.brand ?? 'The Order Loft',
 			category: product.category_name ?? null,
 			href: product.href,
@@ -697,6 +799,7 @@
 	}
 
 	async function buyNow() {
+		if (isOutOfStock) return;
 		addToCart();
 		await goto('/cart');
 	}
@@ -704,7 +807,7 @@
 
 <Header spacer={true} {cartCount} />
 
-<main class="mx-auto max-w-[1360px] bg-[#FAF5EE] px-4 pt-5 pb-32 text-[#1E251A] md:px-10 md:pb-16">
+<main class="mx-auto max-w-[1360px] bg-[#FAF5EE] px-4 pt-5 pb-48 text-[#1E251A] md:px-10 md:pb-16">
 	<!-- Top Bar -->
 	<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
 		<div class="flex min-w-0 flex-wrap items-center gap-2.5">
@@ -764,40 +867,52 @@
 					zoomOrigin = '50% 50%';
 				}}
 				onmousemove={handleZoomMove}
-				onclick={() => (lightboxOpen = true)}
+				ontouchstart={handleTouchStart}
+				ontouchmove={handleTouchMove}
+				ontouchend={handleTouchEnd}
+				onclick={() => {
+					if (touchSwiped) {
+						touchSwiped = false;
+						return;
+					}
+					lightboxOpen = true;
+				}}
 				onkeydown={(e) => {
 					if (e.key === 'Enter' || e.key === ' ') {
 						e.preventDefault();
 						lightboxOpen = true;
 					}
 				}}
-				class="group relative aspect-[4/4.35] w-full cursor-zoom-in overflow-hidden rounded-[28px] bg-gradient-to-b from-[#FAF5EE] via-[#E9E3D6] to-[#D6AF91]/35 shadow-[0_22px_48px_-20px_rgba(30,37,26,0.18)]"
+				class="group relative aspect-[4/4.35] w-full cursor-zoom-in touch-pan-y overflow-hidden rounded-[28px] bg-gradient-to-b from-[#FAF5EE] via-[#E9E3D6] to-[#D6AF91]/35 shadow-[0_22px_48px_-20px_rgba(30,37,26,0.18)]"
 			>
 				{#if !heroLoaded}
 					<div class="absolute inset-0 animate-pulse bg-[#1E251A]/[0.05]" aria-hidden="true"></div>
 				{/if}
 
-				<img
-					bind:this={heroImgEl}
-					src={activeImage}
-					alt={`${product.title ?? product.name}${activeVariant?.title ? ` - ${activeVariant.title}` : ''}`}
-					loading="eager"
-					decoding="async"
-					referrerpolicy="no-referrer"
-					onload={() => (heroLoaded = true)}
-					onerror={(e) => {
-						const img = e.currentTarget;
-						if (img.dataset.fallbackApplied !== '1') {
-							img.dataset.fallbackApplied = '1';
-							img.src = FALLBACK_PRODUCT_IMAGE;
-						}
-						heroLoaded = true;
-					}}
-					style:transform-origin={zoomOrigin}
-					class="h-full w-full object-cover transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] {heroLoaded
-						? 'opacity-100'
-						: 'opacity-0'} {zoomActive ? 'scale-[1.58]' : 'scale-100'}"
-				/>
+				{#key `${slideKey}-${activeImage}`}
+					<img
+						bind:this={heroImgEl}
+						src={activeImage}
+						alt={`${displayHeading}${activeVariant?.title ? ` - ${activeVariant.title}` : ''}`}
+						loading="eager"
+						decoding="async"
+						referrerpolicy="no-referrer"
+						onload={() => (heroLoaded = true)}
+						onerror={(e) => {
+							const img = e.currentTarget;
+							if (img.dataset.fallbackApplied !== '1') {
+								img.dataset.fallbackApplied = '1';
+								img.src = FALLBACK_PRODUCT_IMAGE;
+							}
+							heroLoaded = true;
+						}}
+						style:transform-origin={zoomOrigin}
+						style:--slide-from={swipeDirection > 0 ? '36px' : '-36px'}
+						class="gallery-slide-in h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] {zoomActive
+							? 'scale-[1.58]'
+							: 'scale-100'}"
+					/>
+				{/key}
 
 				<div class="pointer-events-none absolute inset-x-4 top-4 flex items-center justify-between gap-2">
 					<div class="flex items-center gap-2">
@@ -845,20 +960,20 @@
 
 				<div class="pointer-events-none absolute inset-x-4 bottom-4 flex items-center justify-between">
 					<span class="rounded-full bg-[#1E251A]/75 px-3 py-1 text-[10px] font-medium text-[#FAF5EE] backdrop-blur-md">
-						{zoomActive ? 'Click for fullscreen' : 'Hover to zoom'}
+						{displayGallery.length > 1 ? 'Swipe or hover to zoom' : zoomActive ? 'Click for fullscreen' : 'Hover to zoom'}
 					</span>
 				</div>
 			</div>
 
 			{#if displayGallery.length > 1}
-				<div class="flex gap-2.5 overflow-x-auto pb-1">
+				<div class="flex gap-3 overflow-x-auto px-1 py-1.5">
 					{#each displayGallery as img, i (`${i}-${img}`)}
 						<button
 							type="button"
-							onclick={() => (activeImageIndex = i)}
+							onclick={() => selectGalleryIndex(i)}
 							class="h-16 w-16 shrink-0 cursor-pointer overflow-hidden rounded-2xl transition-all duration-300 {activeImageIndex === i
-								? 'scale-[1.04] ring-2 ring-[#2E3B29] shadow-[0_6px_14px_rgba(46,59,41,0.18)]'
-								: 'opacity-60 hover:opacity-100'}"
+								? 'ring-2 ring-[#2E3B29] ring-offset-2 ring-offset-[#FAF5EE] shadow-[0_6px_14px_rgba(46,59,41,0.18)]'
+								: 'opacity-65 hover:opacity-100'}"
 						>
 							<img
 								src={img}
@@ -904,11 +1019,13 @@
 				</div>
 
 				{#if activeVariant?.stock_qty != null}
-					<span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold {activeVariant.stock_qty <= 2
-						? 'bg-[#D3A25D]/20 text-[#1E251A]'
-						: 'bg-[#4E5C46]/12 text-[#2E3B29]'}">
-						<span class="h-1.5 w-1.5 rounded-full {activeVariant.stock_qty <= 2 ? 'bg-[#D3A25D]' : 'bg-[#2E3B29]'}"></span>
-						{activeVariant.stock_qty > 0
+					<span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold {isOutOfStock
+						? 'bg-[#B91C1C]/12 text-[#991B1B]'
+						: activeVariant.stock_qty <= 2
+							? 'bg-[#D3A25D]/20 text-[#1E251A]'
+							: 'bg-[#4E5C46]/12 text-[#2E3B29]'}">
+						<span class="h-1.5 w-1.5 rounded-full {isOutOfStock ? 'bg-[#B91C1C]' : activeVariant.stock_qty <= 2 ? 'bg-[#D3A25D]' : 'bg-[#2E3B29]'}"></span>
+						{!isOutOfStock
 							? activeVariant.stock_qty <= 2
 								? `Only ${activeVariant.stock_qty} left`
 								: `${activeVariant.stock_qty} in stock`
@@ -918,7 +1035,7 @@
 			</div>
 
 			<h1 class="mt-3.5 line-clamp-2 capitalize break-words text-2xl font-semibold leading-tight tracking-[-0.025em] text-[#1E251A] sm:text-[2.15rem]">
-				{product.title ?? product.name}
+				{displayHeading}
 			</h1>
 
 			{#if shortSummary}
@@ -1123,8 +1240,11 @@
 						<button
 							type="button"
 							onclick={decrementQty}
+							disabled={isOutOfStock}
 							aria-label="Decrease quantity"
-							class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-base font-semibold text-[#1E251A] transition hover:bg-[#E9E3D6] active:scale-90"
+							class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base font-semibold text-[#1E251A] transition {isOutOfStock
+								? 'cursor-not-allowed opacity-40'
+								: 'cursor-pointer hover:bg-[#E9E3D6] active:scale-90'}"
 						>
 							−
 						</button>
@@ -1133,14 +1253,18 @@
 							min="1"
 							max="99"
 							bind:value={quantity}
+							disabled={isOutOfStock}
 							aria-label="Quantity"
-							class="w-9 shrink-0 bg-transparent text-center text-xs font-semibold tabular-nums text-[#1E251A] outline-none"
+							class="w-9 shrink-0 bg-transparent text-center text-xs font-semibold tabular-nums text-[#1E251A] outline-none disabled:opacity-50"
 						/>
 						<button
 							type="button"
 							onclick={incrementQty}
+							disabled={isOutOfStock}
 							aria-label="Increase quantity"
-							class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-base font-semibold text-[#1E251A] transition hover:bg-[#E9E3D6] active:scale-90"
+							class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base font-semibold text-[#1E251A] transition {isOutOfStock
+								? 'cursor-not-allowed opacity-40'
+								: 'cursor-pointer hover:bg-[#E9E3D6] active:scale-90'}"
 						>
 							+
 						</button>
@@ -1149,17 +1273,23 @@
 					<button
 						type="button"
 						onclick={addToCart}
-						class="h-12 shrink-0 whitespace-nowrap cursor-pointer rounded-full bg-[#4E5C46] px-5 text-xs font-semibold text-[#FAF5EE] transition hover:bg-[#2E3B29] active:scale-[0.98]"
+						disabled={isOutOfStock}
+						class="h-12 shrink-0 whitespace-nowrap rounded-full px-5 text-xs font-semibold text-[#FAF5EE] transition {isOutOfStock
+							? 'cursor-not-allowed bg-[#4E5C46]/35 opacity-60'
+							: 'cursor-pointer bg-[#4E5C46] hover:bg-[#2E3B29] active:scale-[0.98]'}"
 					>
-						{addedToast ? 'Added ✓' : 'Add to Cart'}
+						{isOutOfStock ? 'Out of Stock' : addedToast ? 'Added ✓' : 'Add to Cart'}
 					</button>
 
 					<button
 						type="button"
 						onclick={buyNow}
-						class="h-12 min-w-0 flex-1 whitespace-nowrap cursor-pointer rounded-full bg-[#2E3B29] px-5 text-xs font-semibold tracking-wide text-[#FAF5EE] shadow-[0_10px_24px_-10px_rgba(46,59,41,0.55)] transition hover:bg-[#1E251A] active:scale-[0.98]"
+						disabled={isOutOfStock}
+						class="h-12 min-w-0 flex-1 whitespace-nowrap rounded-full px-5 text-xs font-semibold tracking-wide text-[#FAF5EE] transition {isOutOfStock
+							? 'cursor-not-allowed bg-[#2E3B29]/35 opacity-60 shadow-none'
+							: 'cursor-pointer bg-[#2E3B29] shadow-[0_10px_24px_-10px_rgba(46,59,41,0.55)] hover:bg-[#1E251A] active:scale-[0.98]'}"
 					>
-						Buy Now
+						{isOutOfStock ? 'Unavailable' : 'Buy Now'}
 					</button>
 				</div>
 
@@ -1259,7 +1389,7 @@
 </main>
 
 {#if addedToast}
-	<div class="fixed right-5 bottom-24 z-50 flex items-center gap-3 rounded-full bg-[#2E3B29] px-4 py-2.5 text-xs font-medium text-[#FAF5EE] shadow-[0_12px_28px_rgba(30,37,26,0.28)] sm:bottom-6">
+	<div class="fixed right-5 bottom-44 z-50 flex items-center gap-3 rounded-full bg-[#2E3B29] px-4 py-2.5 text-xs font-medium text-[#FAF5EE] shadow-[0_12px_28px_rgba(30,37,26,0.28)] sm:bottom-6">
 		<span>Added to cart</span>
 		<button
 			type="button"
@@ -1334,7 +1464,7 @@
 		</button>
 		<img
 			src={activeImage}
-			alt={product.title ?? product.name}
+			alt={displayHeading}
 			class="max-h-[88vh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
 			onclick={(e) => e.stopPropagation()}
 		/>
@@ -1342,13 +1472,14 @@
 {/if}
 
 <!-- Mobile Sticky Purchase Bar -->
-<div class="fixed inset-x-0 bottom-[56px] z-40 flex items-center gap-2 border-t border-[#1E251A]/[0.07] bg-[#FFFFFF]/95 px-3 py-2.5 backdrop-blur-xl sm:hidden">
+<div class="fixed inset-x-0 bottom-[calc(5.75rem+env(safe-area-inset-bottom,0px))] z-40 flex items-center gap-2 border-t border-[#1E251A]/[0.07] bg-[#FFFFFF]/95 px-3 py-2.5 backdrop-blur-xl sm:hidden">
 	<div class="flex h-10 shrink-0 items-center rounded-full bg-[#FAF5EE] px-1">
 		<button
 			type="button"
 			onclick={decrementQty}
+			disabled={isOutOfStock}
 			aria-label="Decrease quantity"
-			class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-sm font-semibold text-[#1E251A]"
+			class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-[#1E251A] disabled:cursor-not-allowed disabled:opacity-40"
 		>
 			−
 		</button>
@@ -1357,14 +1488,16 @@
 			min="1"
 			max="99"
 			bind:value={quantity}
+			disabled={isOutOfStock}
 			aria-label="Quantity"
-			class="w-9 shrink-0 bg-transparent text-center text-xs font-semibold tabular-nums text-[#1E251A] outline-none"
+			class="w-9 shrink-0 bg-transparent text-center text-xs font-semibold tabular-nums text-[#1E251A] outline-none disabled:opacity-50"
 		/>
 		<button
 			type="button"
 			onclick={incrementQty}
+			disabled={isOutOfStock}
 			aria-label="Increase quantity"
-			class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-sm font-semibold text-[#1E251A]"
+			class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-[#1E251A] disabled:cursor-not-allowed disabled:opacity-40"
 		>
 			+
 		</button>
@@ -1372,15 +1505,44 @@
 	<button
 		type="button"
 		onclick={addToCart}
-		class="h-10 min-w-0 flex-1 whitespace-nowrap cursor-pointer rounded-full bg-[#4E5C46] text-xs font-semibold text-[#FAF5EE]"
+		disabled={isOutOfStock}
+		class="h-10 min-w-0 flex-1 whitespace-nowrap rounded-full text-xs font-semibold text-[#FAF5EE] {isOutOfStock
+			? 'cursor-not-allowed bg-[#4E5C46]/35 opacity-60'
+			: 'cursor-pointer bg-[#4E5C46]'}"
 	>
-		{addedToast ? 'Added ✓' : 'Add'}
+		{isOutOfStock ? 'Sold Out' : addedToast ? 'Added ✓' : 'Add'}
 	</button>
 	<button
 		type="button"
 		onclick={buyNow}
-		class="h-10 min-w-0 flex-[1.2] whitespace-nowrap cursor-pointer rounded-full bg-[#2E3B29] text-xs font-semibold text-[#FAF5EE]"
+		disabled={isOutOfStock}
+		class="h-10 min-w-0 flex-[1.2] whitespace-nowrap rounded-full text-xs font-semibold text-[#FAF5EE] {isOutOfStock
+			? 'cursor-not-allowed bg-[#2E3B29]/35 opacity-60'
+			: 'cursor-pointer bg-[#2E3B29]'}"
 	>
-		Buy · {totalPriceLabel}
+		{isOutOfStock ? 'Unavailable' : `Buy · ${totalPriceLabel}`}
 	</button>
 </div>
+
+<style>
+	.gallery-slide-in {
+		animation: gallerySlide 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+	}
+
+	@keyframes gallerySlide {
+		from {
+			opacity: 0.45;
+			transform: translate3d(var(--slide-from, 28px), 0, 0);
+		}
+		to {
+			opacity: 1;
+			transform: translate3d(0, 0, 0);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.gallery-slide-in {
+			animation: none;
+		}
+	}
+</style>
