@@ -267,7 +267,7 @@
 		variants[0] ? extractSize(variants[0]) || product?.sizes?.[0] || '' : product?.sizes?.[0] ?? ''
 	);
 	let activeImageIndex = $state(0);
-	let swipeDirection = $state(1); // 1 = next (slide from right), -1 = prev (slide from left)
+	let swipeDirection = $state(1);
 	let slideKey = $state(0);
 	let quantity = $state(1);
 	let orderRef = $state('');
@@ -287,7 +287,6 @@
 	let zoomActive = $state(false);
 	let zoomOrigin = $state('50% 50%');
 
-	// Touch swipe state for mobile gallery
 	let touchStartX = 0;
 	let touchStartY = 0;
 	let touchSwiped = false;
@@ -1105,13 +1104,14 @@
 							<button
 								type="button"
 								onclick={() => selectColor(color)}
-								class="inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-xs font-medium capitalize transition-all duration-200 active:scale-95 {active
-									? 'bg-[#2E3B29] text-[#FAF5EE] shadow-[0_6px_16px_rgba(46,59,41,0.2)]'
-									: 'bg-[#FAF5EE] text-[#1E251A] hover:bg-[#E9E3D6]'}"
+								aria-pressed={active}
+								class="variant-btn inline-flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold capitalize {active
+									? 'variant-btn-active variant-pulse-ring border-[#2E3B29] bg-[#2E3B29] text-[#FAF5EE] shadow-[0_6px_16px_rgba(46,59,41,0.22)]'
+									: 'border-[#1E251A]/18 bg-[#FAF5EE] text-[#1E251A] shadow-[0_1px_2px_rgba(30,37,26,0.06)] hover:border-[#2E3B29]/60 hover:bg-[#EFE9DF]'}"
 							>
 								{#if swatch}
 									<span
-										class="h-3.5 w-3.5 rounded-full shadow-[inset_0_0_0_1px_rgba(30,37,26,0.2)]"
+										class="h-3.5 w-3.5 rounded-full shadow-[inset_0_0_0_1px_rgba(30,37,26,0.25)]"
 										style="background-color: {swatch}"
 									></span>
 								{/if}
@@ -1140,9 +1140,10 @@
 							<button
 								type="button"
 								onclick={() => selectSize(size)}
-								class="cursor-pointer rounded-full px-4 py-2 text-xs font-medium transition-all duration-200 active:scale-95 {selectedSize === size
-									? 'bg-[#2E3B29] text-[#FAF5EE] shadow-[0_6px_16px_rgba(46,59,41,0.2)]'
-									: 'bg-[#FAF5EE] text-[#1E251A] hover:bg-[#E9E3D6]'}"
+								aria-pressed={selectedSize === size}
+								class="variant-btn cursor-pointer rounded-full border px-4 py-2 text-xs font-semibold {selectedSize === size
+									? 'variant-btn-active variant-pulse-ring border-[#2E3B29] bg-[#2E3B29] text-[#FAF5EE] shadow-[0_6px_16px_rgba(46,59,41,0.22)]'
+									: 'border-[#1E251A]/18 bg-[#FAF5EE] text-[#1E251A] shadow-[0_1px_2px_rgba(30,37,26,0.06)] hover:border-[#2E3B29]/60 hover:bg-[#EFE9DF]'}"
 							>
 								{size}
 							</button>
@@ -1170,11 +1171,21 @@
 									<button
 										type="button"
 										onclick={() => selectVariantByGroupValue(group.key, val)}
-										class="cursor-pointer rounded-full px-4 py-2 text-xs font-medium transition {isSelected
-											? 'bg-[#2E3B29] text-[#FAF5EE] shadow-[0_6px_16px_rgba(46,59,41,0.2)]'
-											: 'bg-[#FAF5EE] text-[#1E251A] hover:bg-[#E9E3D6]'}"
+										aria-pressed={isSelected}
+										class="variant-btn inline-flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold {isSelected
+											? 'variant-btn-active variant-pulse-ring border-[#2E3B29] bg-[#2E3B29] text-[#FAF5EE] shadow-[0_6px_16px_rgba(46,59,41,0.22)]'
+											: 'border-[#1E251A]/18 bg-[#FAF5EE] text-[#1E251A] shadow-[0_1px_2px_rgba(30,37,26,0.06)] hover:border-[#2E3B29]/60 hover:bg-[#EFE9DF]'}"
 									>
-										{val}
+										<span
+											class="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border {isSelected
+												? 'border-[#D3A25D] bg-[#D3A25D]'
+												: 'border-[#4E5C46]/45 bg-white'}"
+										>
+											{#if isSelected}
+												<span class="variant-dot-pop h-1.5 w-1.5 rounded-full bg-[#1E251A]"></span>
+											{/if}
+										</span>
+										<span>{val}</span>
 									</button>
 								{/each}
 							</div>
@@ -1236,35 +1247,37 @@
 			<!-- Desktop Action Row -->
 			<div class="mt-6 border-t border-[#1E251A]/[0.07] pt-5">
 				<div class="hidden items-center gap-2.5 sm:flex">
-					<div class="flex h-12 shrink-0 items-center rounded-full bg-[#FAF5EE] px-1.5">
+					<div class="qty-pill flex h-12 shrink-0 items-center rounded-full border border-[#1E251A]/10 bg-[#FAF5EE] px-1.5 hover:border-[#2E3B29]/30">
 						<button
 							type="button"
 							onclick={decrementQty}
 							disabled={isOutOfStock}
 							aria-label="Decrease quantity"
-							class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base font-semibold text-[#1E251A] transition {isOutOfStock
+							class="qty-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base font-semibold text-[#1E251A] {isOutOfStock
 								? 'cursor-not-allowed opacity-40'
-								: 'cursor-pointer hover:bg-[#E9E3D6] active:scale-90'}"
+								: 'cursor-pointer hover:bg-[#E9E3D6]'}"
 						>
 							−
 						</button>
-						<input
-							type="number"
-							min="1"
-							max="99"
-							bind:value={quantity}
-							disabled={isOutOfStock}
-							aria-label="Quantity"
-							class="w-9 shrink-0 bg-transparent text-center text-xs font-semibold tabular-nums text-[#1E251A] outline-none disabled:opacity-50"
-						/>
+						{#key quantity}
+							<input
+								type="number"
+								min="1"
+								max="99"
+								bind:value={quantity}
+								disabled={isOutOfStock}
+								aria-label="Quantity"
+								class="qty-pop w-9 shrink-0 bg-transparent text-center text-xs font-semibold tabular-nums text-[#1E251A] outline-none disabled:opacity-50"
+							/>
+						{/key}
 						<button
 							type="button"
 							onclick={incrementQty}
 							disabled={isOutOfStock}
 							aria-label="Increase quantity"
-							class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base font-semibold text-[#1E251A] transition {isOutOfStock
+							class="qty-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base font-semibold text-[#1E251A] {isOutOfStock
 								? 'cursor-not-allowed opacity-40'
-								: 'cursor-pointer hover:bg-[#E9E3D6] active:scale-90'}"
+								: 'cursor-pointer hover:bg-[#E9E3D6]'}"
 						>
 							+
 						</button>
@@ -1274,9 +1287,11 @@
 						type="button"
 						onclick={addToCart}
 						disabled={isOutOfStock}
-						class="h-12 shrink-0 whitespace-nowrap rounded-full px-5 text-xs font-semibold text-[#FAF5EE] transition {isOutOfStock
+						class="cta-btn h-12 shrink-0 whitespace-nowrap rounded-full px-5 text-xs font-semibold text-[#FAF5EE] {isOutOfStock
 							? 'cursor-not-allowed bg-[#4E5C46]/35 opacity-60'
-							: 'cursor-pointer bg-[#4E5C46] hover:bg-[#2E3B29] active:scale-[0.98]'}"
+							: addedToast
+								? 'cta-added-pop cursor-pointer bg-[#2E3B29] shadow-[0_10px_22px_-8px_rgba(46,59,41,0.5)]'
+								: 'cursor-pointer bg-[#4E5C46] shadow-[0_6px_16px_-8px_rgba(46,59,41,0.45)] hover:bg-[#2E3B29] hover:shadow-[0_10px_24px_-8px_rgba(46,59,41,0.55)]'}"
 					>
 						{isOutOfStock ? 'Out of Stock' : addedToast ? 'Added ✓' : 'Add to Cart'}
 					</button>
@@ -1285,9 +1300,9 @@
 						type="button"
 						onclick={buyNow}
 						disabled={isOutOfStock}
-						class="h-12 min-w-0 flex-1 whitespace-nowrap rounded-full px-5 text-xs font-semibold tracking-wide text-[#FAF5EE] transition {isOutOfStock
+						class="cta-btn h-12 min-w-0 flex-1 whitespace-nowrap rounded-full px-5 text-xs font-semibold tracking-wide text-[#FAF5EE] {isOutOfStock
 							? 'cursor-not-allowed bg-[#2E3B29]/35 opacity-60 shadow-none'
-							: 'cursor-pointer bg-[#2E3B29] shadow-[0_10px_24px_-10px_rgba(46,59,41,0.55)] hover:bg-[#1E251A] active:scale-[0.98]'}"
+							: 'cta-shimmer cursor-pointer bg-[#2E3B29] shadow-[0_10px_24px_-10px_rgba(46,59,41,0.55)] hover:bg-[#1E251A] hover:shadow-[0_14px_28px_-10px_rgba(30,37,26,0.65)]'}"
 					>
 						{isOutOfStock ? 'Unavailable' : 'Buy Now'}
 					</button>
@@ -1473,31 +1488,33 @@
 
 <!-- Mobile Sticky Purchase Bar -->
 <div class="fixed inset-x-0 bottom-[calc(5.75rem+env(safe-area-inset-bottom,0px))] z-40 flex items-center gap-2 border-t border-[#1E251A]/[0.07] bg-[#FFFFFF]/95 px-3 py-2.5 backdrop-blur-xl sm:hidden">
-	<div class="flex h-10 shrink-0 items-center rounded-full bg-[#FAF5EE] px-1">
+	<div class="qty-pill flex h-10 shrink-0 items-center rounded-full border border-[#1E251A]/10 bg-[#FAF5EE] px-1">
 		<button
 			type="button"
 			onclick={decrementQty}
 			disabled={isOutOfStock}
 			aria-label="Decrease quantity"
-			class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-[#1E251A] disabled:cursor-not-allowed disabled:opacity-40"
+			class="qty-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-[#1E251A] disabled:cursor-not-allowed disabled:opacity-40"
 		>
 			−
 		</button>
-		<input
-			type="number"
-			min="1"
-			max="99"
-			bind:value={quantity}
-			disabled={isOutOfStock}
-			aria-label="Quantity"
-			class="w-9 shrink-0 bg-transparent text-center text-xs font-semibold tabular-nums text-[#1E251A] outline-none disabled:opacity-50"
-		/>
+		{#key quantity}
+			<input
+				type="number"
+				min="1"
+				max="99"
+				bind:value={quantity}
+				disabled={isOutOfStock}
+				aria-label="Quantity"
+				class="qty-pop w-9 shrink-0 bg-transparent text-center text-xs font-semibold tabular-nums text-[#1E251A] outline-none disabled:opacity-50"
+			/>
+		{/key}
 		<button
 			type="button"
 			onclick={incrementQty}
 			disabled={isOutOfStock}
 			aria-label="Increase quantity"
-			class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-[#1E251A] disabled:cursor-not-allowed disabled:opacity-40"
+			class="qty-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-[#1E251A] disabled:cursor-not-allowed disabled:opacity-40"
 		>
 			+
 		</button>
@@ -1506,9 +1523,11 @@
 		type="button"
 		onclick={addToCart}
 		disabled={isOutOfStock}
-		class="h-10 min-w-0 flex-1 whitespace-nowrap rounded-full text-xs font-semibold text-[#FAF5EE] {isOutOfStock
+		class="cta-btn h-10 min-w-0 flex-1 whitespace-nowrap rounded-full text-xs font-semibold text-[#FAF5EE] {isOutOfStock
 			? 'cursor-not-allowed bg-[#4E5C46]/35 opacity-60'
-			: 'cursor-pointer bg-[#4E5C46]'}"
+			: addedToast
+				? 'cta-added-pop cursor-pointer bg-[#2E3B29]'
+				: 'cursor-pointer bg-[#4E5C46]'}"
 	>
 		{isOutOfStock ? 'Sold Out' : addedToast ? 'Added ✓' : 'Add'}
 	</button>
@@ -1516,9 +1535,9 @@
 		type="button"
 		onclick={buyNow}
 		disabled={isOutOfStock}
-		class="h-10 min-w-0 flex-[1.2] whitespace-nowrap rounded-full text-xs font-semibold text-[#FAF5EE] {isOutOfStock
+		class="cta-btn h-10 min-w-0 flex-[1.2] whitespace-nowrap rounded-full text-xs font-semibold text-[#FAF5EE] {isOutOfStock
 			? 'cursor-not-allowed bg-[#2E3B29]/35 opacity-60'
-			: 'cursor-pointer bg-[#2E3B29]'}"
+			: 'cta-shimmer cursor-pointer bg-[#2E3B29]'}"
 	>
 		{isOutOfStock ? 'Unavailable' : `Buy · ${totalPriceLabel}`}
 	</button>
@@ -1540,9 +1559,201 @@
 		}
 	}
 
+	.variant-btn {
+		transition:
+			transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
+			background-color 0.2s ease,
+			border-color 0.2s ease,
+			box-shadow 0.2s ease,
+			color 0.2s ease;
+	}
+
+	.variant-btn:hover {
+		transform: translateY(-2px);
+		box-shadow: 0 6px 14px rgba(30, 37, 26, 0.1);
+	}
+
+	.variant-btn:active {
+		transform: scale(0.94);
+	}
+
+	.variant-btn-active {
+		animation: variantPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+	}
+
+	@keyframes variantPop {
+		0% {
+			transform: scale(0.95);
+		}
+		60% {
+			transform: scale(1.04);
+		}
+		100% {
+			transform: scale(1);
+		}
+	}
+
+	.variant-dot-pop {
+		animation: dotPop 0.26s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+	}
+
+	@keyframes dotPop {
+		from {
+			transform: scale(0);
+			opacity: 0;
+		}
+		to {
+			transform: scale(1);
+			opacity: 1;
+		}
+	}
+
+	.variant-pulse-ring {
+		position: relative;
+	}
+
+	.variant-pulse-ring::after {
+		content: '';
+		position: absolute;
+		inset: -3px;
+		border-radius: 9999px;
+		border: 2px solid rgba(46, 59, 41, 0.35);
+		pointer-events: none;
+		animation: subtlePulseRing 2.6s ease-out infinite;
+	}
+
+	@keyframes subtlePulseRing {
+		0% {
+			transform: scale(0.98);
+			opacity: 0.7;
+		}
+		70% {
+			transform: scale(1.06);
+			opacity: 0;
+		}
+		100% {
+			transform: scale(1.06);
+			opacity: 0;
+		}
+	}
+
+	.qty-pill {
+		transition:
+			border-color 0.2s ease,
+			box-shadow 0.2s ease,
+			background-color 0.2s ease;
+	}
+
+	.qty-pill:hover {
+		box-shadow: 0 4px 12px rgba(30, 37, 26, 0.08);
+	}
+
+	.qty-btn {
+		transition:
+			transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
+			background-color 0.18s ease,
+			color 0.18s ease;
+	}
+
+	.qty-btn:not(:disabled):hover {
+		transform: scale(1.08);
+	}
+
+	.qty-btn:not(:disabled):active {
+		transform: scale(0.86);
+	}
+
+	.qty-pop {
+		animation: qtyBump 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+	}
+
+	@keyframes qtyBump {
+		0% {
+			transform: scale(0.8);
+			opacity: 0.6;
+		}
+		60% {
+			transform: scale(1.18);
+		}
+		100% {
+			transform: scale(1);
+			opacity: 1;
+		}
+	}
+
+	.cta-btn {
+		position: relative;
+		overflow: hidden;
+		transition:
+			transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
+			background-color 0.2s ease,
+			box-shadow 0.22s ease;
+	}
+
+	.cta-btn:not(:disabled):hover {
+		transform: translateY(-2px);
+	}
+
+	.cta-btn:not(:disabled):active {
+		transform: scale(0.95);
+	}
+
+	.cta-added-pop {
+		animation: ctaPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+	}
+
+	@keyframes ctaPop {
+		0% {
+			transform: scale(0.94);
+		}
+		55% {
+			transform: scale(1.05);
+		}
+		100% {
+			transform: scale(1);
+		}
+	}
+
+	.cta-shimmer::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		width: 45%;
+		background: linear-gradient(
+			115deg,
+			transparent 0%,
+			rgba(250, 245, 238, 0.24) 50%,
+			transparent 100%
+		);
+		transform: translateX(-160%) skewX(-18deg);
+		pointer-events: none;
+		animation: shimmerSweep 3.8s ease-in-out infinite;
+	}
+
+	@keyframes shimmerSweep {
+		0%, 62% {
+			transform: translateX(-160%) skewX(-18deg);
+		}
+		100% {
+			transform: translateX(320%) skewX(-18deg);
+		}
+	}
+
 	@media (prefers-reduced-motion: reduce) {
-		.gallery-slide-in {
-			animation: none;
+		.gallery-slide-in,
+		.variant-btn,
+		.variant-btn-active,
+		.variant-dot-pop,
+		.variant-pulse-ring::after,
+		.qty-pill,
+		.qty-btn,
+		.qty-pop,
+		.cta-btn,
+		.cta-added-pop,
+		.cta-shimmer::after {
+			animation: none !important;
+			transition: none !important;
+			transform: none !important;
 		}
 	}
 </style>

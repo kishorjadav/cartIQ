@@ -316,7 +316,7 @@
 	<div
 		class="mx-auto max-w-[1440px] px-0 pt-2 pb-[calc(5.5rem+env(safe-area-inset-bottom))] scroll-pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:px-10 md:pb-14 md:scroll-pb-14"
 	>
-		<div id="catalog" class="rounded-[22px] bg-[#FFFFFF] p-3 shadow-[0_14px_40px_-18px_rgba(30,37,26,0.08)] sm:rounded-[28px] sm:p-7 md:p-9">
+		<div id="catalog" class="rounded-[22px]  p-1  sm:rounded-[28px] sm:p-1">
 			<header class="mb-5 flex flex-col gap-3 border-b border-[#1E251A]/[0.07] pb-4 sm:mb-6 sm:pb-5 sm:flex-row sm:items-end sm:justify-between">
 				<div class="space-y-1">
 					<div class="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#4E5C46]">
@@ -324,7 +324,7 @@
 						<span>The Order Loft</span>
 					</div>
 					<h2 class="text-[2rem] font-semibold leading-none tracking-[-0.03em] text-[#1E251A] md:text-[2.45rem]">
-						Keepsakes <span class="font-normal text-[#4E5C46]">&amp; Editions</span>
+						Curated  <span class="font-normal text-[#4E5C46]">&amp; Picks</span>
 					</h2>
 				</div>
 
