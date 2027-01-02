@@ -1,4 +1,5 @@
 <script>
+	import { onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
 	import Header from '$lib/components/Header.svelte';
 	import EditorialCard from '$lib/components/EditorialCard.svelte';
@@ -23,8 +24,168 @@
 	let drawerOpen = $state(false);
 	let expandedSubGroups = $state({});
 
+	let deptRailEl = $state(null);
+	let deptCanScrollLeft = $state(false);
+	let deptCanScrollRight = $state(false);
+	let isDeptRailPaused = $state(false);
+	let prefersReducedMotion = $state(false);
+	let deptResumeTimer;
+	let deptRailDir = 1;
+	let deptRailHoldUntil = 0;
+	let isDeptAutoScrolling = false;
+
 	$effect(() => {
 		selectedCategory = data?.activeCategory ?? 'all';
+	});
+
+	$effect(() => {
+		if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+		const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+		prefersReducedMotion = mq.matches;
+		const onChange = () => {
+			prefersReducedMotion = mq.matches;
+		};
+		mq.addEventListener('change', onChange);
+		return () => mq.removeEventListener('change', onChange);
+	});
+
+	function updateDeptRailMetrics() {
+		if (!deptRailEl) return;
+		const { scrollLeft, scrollWidth, clientWidth } = deptRailEl;
+		const maxScroll = Math.max(0, scrollWidth - clientWidth);
+		const nextLeft = scrollLeft > 4;
+		const nextRight = maxScroll - scrollLeft > 4;
+		if (nextLeft !== deptCanScrollLeft) deptCanScrollLeft = nextLeft;
+		if (nextRight !== deptCanScrollRight) deptCanScrollRight = nextRight;
+	}
+
+	function pauseDeptAutoScroll(delayMs = 2600) {
+		isDeptRailPaused = true;
+		isDeptAutoScrolling = false;
+		if (deptRailEl) deptRailEl.removeAttribute('data-auto-scroll');
+		clearTimeout(deptResumeTimer);
+		if (delayMs > 0) {
+			deptResumeTimer = setTimeout(() => {
+				isDeptRailPaused = false;
+			}, delayMs);
+		}
+	}
+
+	function resumeDeptAutoScrollSoon(delayMs = 900) {
+		clearTimeout(deptResumeTimer);
+		deptResumeTimer = setTimeout(() => {
+			isDeptRailPaused = false;
+		}, delayMs);
+	}
+
+	function scrollDeptRailBy(dir) {
+		if (!deptRailEl) return;
+		deptRailDir = dir;
+		deptRailHoldUntil = performance.now() + 1200;
+		pauseDeptAutoScroll(3500);
+		const step = Math.max(260, Math.round(deptRailEl.clientWidth * 0.72));
+		deptRailEl.scrollBy({ left: dir * step, behavior: 'smooth' });
+	}
+
+	function handleDeptWheel(e) {
+		if (!deptRailEl) return;
+		const maxScroll = deptRailEl.scrollWidth - deptRailEl.clientWidth;
+		if (maxScroll <= 4) return;
+		if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+			const atStart = deptRailEl.scrollLeft <= 1 && e.deltaY < 0;
+			const atEnd = deptRailEl.scrollLeft >= maxScroll - 1 && e.deltaY > 0;
+			if (!atStart && !atEnd) {
+				e.preventDefault();
+				pauseDeptAutoScroll(2200);
+				deptRailEl.scrollLeft += e.deltaY;
+				updateDeptRailMetrics();
+			}
+		}
+	}
+
+	$effect(() => {
+		const _count = mainCategories.length;
+		if (!deptRailEl || typeof ResizeObserver === 'undefined') return;
+		updateDeptRailMetrics();
+		const ro = new ResizeObserver(() => updateDeptRailMetrics());
+		ro.observe(deptRailEl);
+		return () => ro.disconnect();
+	});
+
+	$effect(() => {
+		const count = mainCategories.length;
+		const el = deptRailEl;
+		if (!el || count < 2 || isDeptRailPaused || prefersReducedMotion) {
+			if (el) el.removeAttribute('data-auto-scroll');
+			return;
+		}
+
+		let rafId = 0;
+		let lastTime = performance.now();
+		let virtualPos = el.scrollLeft;
+		const speedPxPerSec = 30;
+
+		const step = (now) => {
+			const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+			lastTime = now;
+
+			const maxScroll = el.scrollWidth - el.clientWidth;
+			if (maxScroll <= 8) {
+				el.removeAttribute('data-auto-scroll');
+				rafId = requestAnimationFrame(step);
+				return;
+			}
+
+			if (!isDeptAutoScrolling && Math.abs(el.scrollLeft - virtualPos) > 2) {
+				virtualPos = el.scrollLeft;
+			}
+
+			if (now < deptRailHoldUntil) {
+				el.removeAttribute('data-auto-scroll');
+				isDeptAutoScrolling = false;
+				rafId = requestAnimationFrame(step);
+				return;
+			}
+
+			el.setAttribute('data-auto-scroll', 'true');
+			isDeptAutoScrolling = true;
+
+			virtualPos += deptRailDir * speedPxPerSec * dt;
+
+			if (virtualPos >= maxScroll) {
+				virtualPos = maxScroll;
+				deptRailDir = -1;
+				deptRailHoldUntil = now + 900;
+				isDeptAutoScrolling = false;
+				el.removeAttribute('data-auto-scroll');
+			} else if (virtualPos <= 0) {
+				virtualPos = 0;
+				deptRailDir = 1;
+				deptRailHoldUntil = now + 900;
+				isDeptAutoScrolling = false;
+				el.removeAttribute('data-auto-scroll');
+			}
+
+			el.scrollLeft = virtualPos;
+
+			const nextLeft = virtualPos > 4;
+			const nextRight = maxScroll - virtualPos > 4;
+			if (nextLeft !== deptCanScrollLeft) deptCanScrollLeft = nextLeft;
+			if (nextRight !== deptCanScrollRight) deptCanScrollRight = nextRight;
+
+			rafId = requestAnimationFrame(step);
+		};
+
+		rafId = requestAnimationFrame(step);
+		return () => {
+			cancelAnimationFrame(rafId);
+			isDeptAutoScrolling = false;
+			el.removeAttribute('data-auto-scroll');
+		};
+	});
+
+	onDestroy(() => {
+		clearTimeout(deptResumeTimer);
 	});
 
 	const COLOR_HEX = {
@@ -196,6 +357,7 @@
 	}
 
 	function selectCategory(slugOrAll) {
+		pauseDeptAutoScroll(3000);
 		const next = normalizeKey(slugOrAll) || 'all';
 		selectedCategory = next;
 		const url =
@@ -607,89 +769,135 @@
 
 			<!-- Main Departments Strip -->
 			<div class="mt-6">
-				<div class="mb-3.5 flex items-center justify-between">
-					<h2 class="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#4E5C46]">
-						Departments
-					</h2>
-					<span class="text-[11px] text-[#4E5C46]/75">
-						{mainCategories.length} {mainCategories.length === 1 ? 'department' : 'departments'}
-					</span>
+				<div class="mb-3.5 flex items-center justify-between gap-3">
+					<div class="flex items-center gap-3">
+						<h2 class="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#4E5C46]">
+							Departments
+						</h2>
+						<span class="text-[11px] text-[#4E5C46]/75">
+							{mainCategories.length} {mainCategories.length === 1 ? 'department' : 'departments'}
+						</span>
+					</div>
+
+					{#if deptCanScrollLeft || deptCanScrollRight}
+						<div class="flex items-center gap-1.5">
+							<button
+								type="button"
+								aria-label="Scroll departments left"
+								disabled={!deptCanScrollLeft}
+								onclick={() => scrollDeptRailBy(-1)}
+								class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[#FAF5EE] text-sm text-[#1E251A] ring-1 ring-[#1E251A]/12 transition hover:bg-[#2E3B29] hover:text-[#FAF5EE] active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
+							>
+								‹
+							</button>
+							<button
+								type="button"
+								aria-label="Scroll departments right"
+								disabled={!deptCanScrollRight}
+								onclick={() => scrollDeptRailBy(1)}
+								class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[#FAF5EE] text-sm text-[#1E251A] ring-1 ring-[#1E251A]/12 transition hover:bg-[#2E3B29] hover:text-[#FAF5EE] active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
+							>
+								›
+							</button>
+						</div>
+					{/if}
 				</div>
 
-				<div class="flex gap-5 overflow-x-auto pb-2">
-					<button
-						type="button"
-						onclick={() => selectCategory('all')}
-						class="group flex w-32 shrink-0 cursor-pointer flex-col items-center gap-2.5 text-center"
-					>
-						<div
-							class="relative flex h-36 w-32 flex-col items-center justify-between overflow-hidden rounded-[26px] p-3.5 transition duration-300 {isAllSelected
-								? 'bg-gradient-to-b from-[#4E5C46] via-[#2E3B29] to-[#1E251A] text-[#FAF5EE] shadow-[0_14px_28px_rgba(46,59,41,0.22)]'
-								: 'bg-gradient-to-b from-[#FAF5EE] to-[#E9E3D6] text-[#1E251A] hover:-translate-y-0.5 hover:shadow-[0_10px_24px_rgba(30,37,26,0.08)]'}"
-						>
-							<span class="text-[9px] font-semibold uppercase tracking-[0.2em] text-[#D3A25D]">
-								Archive
-							</span>
-							<svg viewBox="0 0 64 64" class="h-12 w-12 transition duration-300 group-hover:scale-105" fill="none" aria-hidden="true">
-								<rect x="9" y="10" width="20" height="28" rx="8" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.6" />
-								<rect x="34" y="10" width="21" height="16" rx="5" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.6" />
-								<rect x="34" y="31" width="21" height="22" rx="5" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.6" />
-								<circle cx="19" cy="48" r="6" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.6" />
-							</svg>
-							<span class="rounded-full bg-[#FFFFFF]/15 px-2.5 py-0.5 text-[10px] font-medium tabular-nums">
-								{rawProducts.length} items
-							</span>
-						</div>
-						<span class="text-xs font-medium tracking-[-0.01em] {isAllSelected ? 'font-semibold text-[#2E3B29]' : 'text-[#4E5C46]'}">
-							All Editions
-						</span>
-					</button>
+				<div
+					class="relative"
+					onpointerenter={() => pauseDeptAutoScroll(0)}
+					onpointerleave={() => resumeDeptAutoScrollSoon(900)}
+					onfocusin={() => pauseDeptAutoScroll(0)}
+					onfocusout={() => resumeDeptAutoScrollSoon(1200)}
+				>
+					{#if deptCanScrollLeft}
+						<div class="pointer-events-none absolute inset-y-2 left-0 z-10 w-12 bg-gradient-to-r from-[#FFFFFF] to-transparent"></div>
+					{/if}
+					{#if deptCanScrollRight}
+						<div class="pointer-events-none absolute inset-y-2 right-0 z-10 w-12 bg-gradient-to-l from-[#FFFFFF] to-transparent"></div>
+					{/if}
 
-					{#each mainCategories as main (main.id)}
-						{@const isSelected = activeMainCategory && String(activeMainCategory.id) === String(main.id)}
-						{@const theme = getDeptTheme(`${main.slug} ${main.name}`)}
+					<div
+						bind:this={deptRailEl}
+						onscroll={updateDeptRailMetrics}
+						onwheel={handleDeptWheel}
+						onpointerdown={() => pauseDeptAutoScroll(4000)}
+						class="no-scrollbar flex snap-x snap-mandatory gap-5 overflow-x-auto scroll-smooth px-1 py-2"
+					>
 						<button
 							type="button"
-							onclick={() => selectCategory(main.slug)}
-							class="group flex w-32 shrink-0 cursor-pointer flex-col items-center gap-2.5 text-center"
+							onclick={() => selectCategory('all')}
+							class="group flex w-32 shrink-0 snap-start cursor-pointer flex-col items-center gap-2.5 text-center"
 						>
 							<div
-								class="relative h-36 w-32 overflow-hidden rounded-[26px] bg-gradient-to-b {theme.surface} transition duration-300 {isSelected
-									? 'shadow-[0_14px_28px_rgba(46,59,41,0.2)] ring-2 ring-[#2E3B29]'
-									: 'hover:-translate-y-0.5 hover:shadow-[0_10px_24px_rgba(30,37,26,0.08)]'}"
+								class="relative flex h-36 w-32 flex-col items-center justify-between overflow-hidden rounded-[26px] p-3.5 transition duration-300 {isAllSelected
+									? 'bg-gradient-to-b from-[#4E5C46] via-[#2E3B29] to-[#1E251A] text-[#FAF5EE] shadow-[0_14px_28px_rgba(46,59,41,0.22)]'
+									: 'bg-gradient-to-b from-[#FAF5EE] to-[#E9E3D6] text-[#1E251A] hover:-translate-y-0.5 hover:shadow-[0_10px_24px_rgba(30,37,26,0.08)]'}"
 							>
-								{#if main.image_url}
-									<img
-										src={main.image_url}
-										alt={main.name}
-										referrerpolicy="no-referrer"
-										class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-									/>
-								{:else}
-									<div class="flex h-full w-full items-center justify-center" style="color:{theme.accent}">
-										<span class="text-2xl font-semibold">
-											{String(main.name || '?').slice(0, 1).toUpperCase()}
-										</span>
-									</div>
-								{/if}
-
-								<div
-									class="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between px-3 py-2 text-[10px] font-medium backdrop-blur-sm {isSelected
-										? 'bg-[#2E3B29]/90 text-[#FAF5EE]'
-										: 'bg-gradient-to-t from-[#1E251A]/75 via-[#1E251A]/35 to-transparent text-[#FAF5EE]'}"
-								>
-									<span class="truncate capitalize">{main.name}</span>
-									<span class="ml-1 shrink-0 rounded-full bg-[#FFFFFF]/20 px-1.5 py-0.5 text-[9px] tabular-nums">
-										{main.total_count ?? 0}
-									</span>
-								</div>
+								<span class="text-[9px] font-semibold uppercase tracking-[0.2em] text-[#D3A25D]">
+									Archive
+								</span>
+								<svg viewBox="0 0 64 64" class="h-12 w-12 transition duration-300 group-hover:scale-105" fill="none" aria-hidden="true">
+									<rect x="9" y="10" width="20" height="28" rx="8" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.6" />
+									<rect x="34" y="10" width="21" height="16" rx="5" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.6" />
+									<rect x="34" y="31" width="21" height="22" rx="5" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.6" />
+									<circle cx="19" cy="48" r="6" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.6" />
+								</svg>
+								<span class="rounded-full bg-[#FFFFFF]/15 px-2.5 py-0.5 text-[10px] font-medium tabular-nums">
+									{rawProducts.length} items
+								</span>
 							</div>
-
-							<span class="max-w-full truncate text-xs capitalize {isSelected ? 'font-semibold text-[#2E3B29]' : 'font-medium text-[#4E5C46]'}">
-								{main.name}
+							<span class="text-xs font-medium tracking-[-0.01em] {isAllSelected ? 'font-semibold text-[#2E3B29]' : 'text-[#4E5C46]'}">
+								All Editions
 							</span>
 						</button>
-					{/each}
+
+						{#each mainCategories as main (main.id)}
+							{@const isSelected = activeMainCategory && String(activeMainCategory.id) === String(main.id)}
+							{@const theme = getDeptTheme(`${main.slug} ${main.name}`)}
+							<button
+								type="button"
+								onclick={() => selectCategory(main.slug)}
+								class="group flex w-32 shrink-0 snap-start cursor-pointer flex-col items-center gap-2.5 text-center"
+							>
+								<div
+									class="relative h-36 w-32 overflow-hidden rounded-[26px] bg-gradient-to-b {theme.surface} transition duration-300 {isSelected
+										? 'shadow-[0_14px_28px_rgba(46,59,41,0.2)] ring-2 ring-[#2E3B29]'
+										: 'hover:-translate-y-0.5 hover:shadow-[0_10px_24px_rgba(30,37,26,0.08)]'}"
+								>
+									{#if main.image_url}
+										<img
+											src={main.image_url}
+											alt={main.name}
+											referrerpolicy="no-referrer"
+											class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+										/>
+									{:else}
+										<div class="flex h-full w-full items-center justify-center" style="color:{theme.accent}">
+											<span class="text-2xl font-semibold">
+												{String(main.name || '?').slice(0, 1).toUpperCase()}
+											</span>
+										</div>
+									{/if}
+
+									<div
+										class="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between px-3 py-2 text-[10px] font-medium backdrop-blur-sm {isSelected
+											? 'bg-[#2E3B29]/90 text-[#FAF5EE]'
+											: 'bg-gradient-to-t from-[#1E251A]/75 via-[#1E251A]/35 to-transparent text-[#FAF5EE]'}"
+									>
+										<span class="truncate capitalize">{main.name}</span>
+										<span class="ml-1 shrink-0 rounded-full bg-[#FFFFFF]/20 px-1.5 py-0.5 text-[9px] tabular-nums">
+											{main.total_count ?? 0}
+										</span>
+									</div>
+								</div>
+
+								<span class="max-w-full truncate text-xs capitalize {isSelected ? 'font-semibold text-[#2E3B29]' : 'font-medium text-[#4E5C46]'}">
+									{main.name}
+								</span>
+							</button>
+						{/each}
+					</div>
 				</div>
 			</div>
 
@@ -951,5 +1159,9 @@
 	}
 	.no-scrollbar::-webkit-scrollbar {
 		display: none;
+	}
+	[data-auto-scroll='true'] {
+		scroll-behavior: auto !important;
+		scroll-snap-type: none !important;
 	}
 </style>

@@ -164,6 +164,15 @@
 						</a>
 
 						<a
+							href="/blogs"
+							class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-sm text-[#1E251A] transition hover:bg-[#E9E3D6]/50"
+						>
+							<span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FFFFFF] text-[#2E3B29] shadow-[0_1px_4px_rgba(30,37,26,0.04)]">🛍</span>
+							<span class="flex-1">Blog</span>
+							<span class="text-[#4E5C46]/60">›</span>
+						</a>
+
+						<a
 							href="https://wa.me/919008527266"
 							target="_blank"
 							rel="noopener noreferrer"
@@ -341,6 +350,15 @@
 						>
 							<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FAF5EE] text-[#2E3B29]">🛍</span>
 							<span class="flex-1 font-medium">Shopping Cart</span>
+							<span class="text-[#4E5C46]/60">›</span>
+						</a>
+
+						<a
+							href="/blogs"
+							class="flex w-full items-center gap-3.5 rounded-2xl px-2 py-2.5 text-sm text-[#1E251A] transition hover:bg-[#FAF5EE]"
+						>
+							<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FAF5EE] text-[#2E3B29]">🛍</span>
+							<span class="flex-1 font-medium">Blogs</span>
 							<span class="text-[#4E5C46]/60">›</span>
 						</a>
 
