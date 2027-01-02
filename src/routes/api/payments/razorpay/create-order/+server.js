@@ -31,34 +31,41 @@ export async function POST({ request, locals }) {
 		return json({ ok: false, message: 'Order is already paid.' }, { status: 409 });
 	}
 
+	const currency = order.currency || 'INR';
 	const amountPaise = Math.round(Number(order.total_amount || 0) * 100);
 	if (amountPaise <= 0) {
 		return json({ ok: false, message: 'Invalid order total.' }, { status: 400 });
 	}
 
 	try {
-		const rpOrder = await createRazorpayOrder({
-			amountPaise,
-			currency: order.currency || 'INR',
-			receipt: order.order_number,
-			notes: { order_number: order.order_number }
-		});
+		const keyId = getRazorpayKeyId();
+		let razorpayOrderId = order.gateway_order_id;
 
-		await sql`
-			UPDATE orders
-			SET
-				payment_provider = 'razorpay',
-				gateway_order_id = ${rpOrder.id},
-				updated_at = NOW()
-			WHERE id = ${order.id}
-		`;
+		if (!razorpayOrderId) {
+			const rpOrder = await createRazorpayOrder({
+				amountPaise,
+				currency,
+				receipt: order.order_number,
+				notes: { order_number: order.order_number }
+			});
+			razorpayOrderId = rpOrder.id;
+
+			await sql`
+				UPDATE orders
+				SET
+					payment_provider = 'razorpay',
+					gateway_order_id = ${razorpayOrderId},
+					updated_at = NOW()
+				WHERE id = ${order.id}
+			`;
+		}
 
 		return json({
 			ok: true,
-			keyId: getRazorpayKeyId(),
-			razorpayOrderId: rpOrder.id,
+			keyId,
+			razorpayOrderId,
 			amountPaise,
-			currency: order.currency || 'INR',
+			currency,
 			orderNumber: order.order_number,
 			customer: {
 				name: order.customer_name || '',

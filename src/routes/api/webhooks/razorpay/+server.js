@@ -1,6 +1,17 @@
 import { json } from '@sveltejs/kit';
 import { getSql } from '$lib/server/db.js';
 import { verifyWebhookSignature } from '$lib/server/razorpay.js';
+import { notifyAdminDiscord } from '$lib/server/notifyAdmin.js';
+
+function parseOrderNotes(rawNotes) {
+	if (!rawNotes) return {};
+	if (typeof rawNotes === 'object') return rawNotes;
+	try {
+		return JSON.parse(rawNotes);
+	} catch {
+		return {};
+	}
+}
 
 export async function POST({ request }) {
 	const rawBody = await request.text();
@@ -41,7 +52,7 @@ export async function POST({ request }) {
 
 	if (event === 'payment.captured' || event === 'order.paid') {
 		if (gatewayOrderId) {
-			await sql`
+			const updated = await sql`
 				UPDATE orders
 				SET
 					payment_provider = 'razorpay',
@@ -52,7 +63,52 @@ export async function POST({ request }) {
 					paid_at = COALESCE(paid_at, NOW()),
 					updated_at = NOW()
 				WHERE gateway_order_id = ${gatewayOrderId}
+				RETURNING *
 			`;
+
+			const order = updated?.[0];
+			if (order) {
+				const claimed = await sql`
+					UPDATE orders
+					SET admin_notified_at = NOW()
+					WHERE id = ${order.id} AND admin_notified_at IS NULL
+					RETURNING id
+				`;
+
+				if (claimed.length > 0) {
+					const notesObj = parseOrderNotes(order.notes);
+					const region = order.currency === 'USD' ? 'US' : 'IN';
+					const pricing = notesObj?.pricing || {};
+					const shippingCharge = Number(pricing.shipping_fee ?? notesObj?.shipping?.fee ?? 0) || 0;
+					const rawItems = Array.isArray(notesObj?.items) ? notesObj.items : [];
+
+					try {
+						await notifyAdminDiscord({
+							id: order.id,
+							orderNumber: order.order_number,
+							region,
+							total: order.total_amount,
+							shippingCharge,
+							freeShipping: shippingCharge === 0,
+							customerName: order.customer_name,
+							customerPhone: order.customer_phone,
+							customerEmail: order.customer_email,
+							mediaNote: notesObj?.address || notesObj?.whatsapp || '',
+							items: rawItems.map((i) => ({
+								title: i.title || 'Item',
+								color: i.color || i.variant || '',
+								size: i.size || '',
+								qty: i.quantity || i.qty || 1,
+								unitPrice: i.price ?? i.unitPrice ?? 0
+							}))
+						});
+					} catch (err) {
+						console.error('[discord-webhook-notify]', err);
+						await sql`UPDATE orders SET admin_notified_at = NULL WHERE id = ${order.id}`;
+						return json({ ok: false, message: 'Notification failed' }, { status: 500 });
+					}
+				}
+			}
 		}
 	} else if (event === 'payment.failed') {
 		if (gatewayOrderId) {
